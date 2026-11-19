@@ -1,0 +1,498 @@
+{
+  "entities": {
+    "Fitting": {
+      "title": "Fitting",
+      "description": "Hydraulic fitting catalogue record mapping Jachris, regular, Gates, and supplier codes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier matching alphanumeric slug.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jachrisCode": {
+          "type": "string",
+          "description": "Original Jachris identification code (may be empty for generic Gates/adapter entries).",
+          "maxLength": 120
+        },
+        "regularCode": {
+          "type": "string",
+          "description": "Standard regular hydraulic fitting code.",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Fitting category such as Hose Fitting, Adapter, Ferrule, Flange, or Quick coupler.",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Technical fitting description.",
+          "maxLength": 500
+        },
+        "size": {
+          "type": "string",
+          "description": "Thread or hose dash connection size.",
+          "maxLength": 60
+        },
+        "angle": {
+          "type": "string",
+          "description": "Fitting bend angle such as Straight, 45°, or 90°.",
+          "maxLength": 40
+        },
+        "hoseType": {
+          "type": "string",
+          "description": "Associated hydraulic hose series or type.",
+          "maxLength": 80
+        },
+        "gatesCode": {
+          "type": "string",
+          "description": "Gates equivalent cross-reference code.",
+          "maxLength": 80
+        },
+        "supplierItemCode": {
+          "type": "string",
+          "description": "Supplier item reference code.",
+          "maxLength": 80
+        },
+        "threadType": {
+          "type": "string",
+          "description": "Thread standard such as JIC 37°, ORFS, BSPP, BSPT, NPT, DIN, SAE.",
+          "maxLength": 80
+        },
+        "connectionType": {
+          "type": "string",
+          "description": "Connection configuration such as Female Swivel, Male Rigid, or 4-Bolt Flange.",
+          "maxLength": 80
+        },
+        "technicalNotes": {
+          "type": "string",
+          "description": "Additional engineering or application notes.",
+          "maxLength": 1500
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Indicates whether the record is an explicitly marked starter sample record."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the administrator who created the record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "jachrisCode",
+        "regularCode",
+        "category",
+        "description",
+        "size",
+        "angle",
+        "hoseType",
+        "gatesCode",
+        "supplierItemCode",
+        "threadType",
+        "connectionType",
+        "technicalNotes",
+        "isSample",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HazmatStockItem": {
+      "title": "HazmatStockItem",
+      "description": "Hazmat warehouse stock cross-reference mapping Stock code, Customer stock code (Jachris), Hazmat code, and description.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stockCode": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "customerStockCode": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "hazmatCode": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "itemDescription": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "stockCode",
+        "customerStockCode",
+        "hazmatCode",
+        "itemDescription",
+        "section",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GatesReference": {
+      "title": "GatesReference",
+      "description": "Gates fitting end-configuration abbreviation dictionary entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "abbreviation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "number": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "abbreviation", "number", "description", "updatedBy", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Application user account profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address.",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "description": "Role-based access control role."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disabled"],
+          "description": "Account access status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Log of single-code fitting lookups performed by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "matchType": {
+          "type": "string",
+          "enum": ["EXACT_JACHRIS", "EXACT_REGULAR", "EXACT_SUPPLIER", "EXACT_GATES", "PARTIAL", "PATTERN", "NOT_FOUND"]
+        },
+        "matchedFittingId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "matchedJachrisCode": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "query", "matchType", "createdAt"]
+    },
+    "AiDecodingHistoryEntry": {
+      "title": "AiDecodingHistoryEntry",
+      "description": "Record of multi-line AI/OCR order decoding sessions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["TEXT", "OCR_DOCUMENT"]
+        },
+        "inputLinesCount": {
+          "type": "integer"
+        },
+        "confirmedCount": {
+          "type": "integer"
+        },
+        "aiSuggestedCount": {
+          "type": "integer"
+        },
+        "notFoundCount": {
+          "type": "integer"
+        },
+        "summaryPreview": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "results": {
+          "type": "array",
+          "description": "Bounded array of decoded order line result objects."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "sourceType",
+        "inputLinesCount",
+        "confirmedCount",
+        "aiSuggestedCount",
+        "notFoundCount",
+        "summaryPreview",
+        "results",
+        "createdAt"
+      ]
+    },
+    "ThreadGuideReference": {
+      "title": "ThreadGuideReference",
+      "description": "Verified hydraulic thread standard technical specification.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "standardName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shortCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "threadAngle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sealingMethod": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "identification": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "measurementGuidance": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "applicableFittings": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "standardName",
+        "shortCode",
+        "threadAngle",
+        "sealingMethod",
+        "identification",
+        "measurementGuidance",
+        "applicableFittings",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Global application settings managed by administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "catalogueName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "defaultPageSize": {
+          "type": "integer"
+        },
+        "enableAiPatternFallback": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "catalogueName", "defaultPageSize", "enableAiPatternFallback", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/fittings/{fittingId}": {
+      "schema": { "$ref": "#/entities/Fitting" },
+      "description": "Shared hydraulic fittings catalogue documents."
+    },
+    "/hazmatStock/{stockId}": {
+      "schema": { "$ref": "#/entities/HazmatStockItem" },
+      "description": "Hazmat stock cross-reference items."
+    },
+    "/gatesReferences/{refId}": {
+      "schema": { "$ref": "#/entities/GatesReference" },
+      "description": "Gates fitting end abbreviation reference dictionary."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing email PII and RBAC role."
+    },
+    "/searchHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "Per-user single-code search lookup history."
+    },
+    "/aiDecodingHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/AiDecodingHistoryEntry" },
+      "description": "Per-user AI/OCR multi-line decoding session history."
+    },
+    "/threadGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/ThreadGuideReference" },
+      "description": "Technical thread standard reference documents."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSetting" },
+      "description": "Application configuration documents."
+    }
+  }
+}
