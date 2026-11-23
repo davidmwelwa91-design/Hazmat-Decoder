@@ -9,10 +9,17 @@
 @layer base {
   :root {
     color-scheme: dark;
+    font-size: 16px;
+  }
+
+  html {
+    font-size: 16px;
   }
 
   body {
     font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
     background-color: #0B0D11;
     color: #E6E9EF;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -31,23 +38,104 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  select option {
+    background-color: #12161F;
+    color: #E6E9EF;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(59, 130, 246, 0.75);
+    outline-offset: 2px;
+  }
 }
 
-/* Custom slim industrial scrollbars */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Industrial scrollbars with explicit directional arrow buttons on both ends */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 14px;
+  height: 14px;
+}
+
+::-webkit-scrollbar-corner {
+  background: #0F1218;
 }
 
 ::-webkit-scrollbar-track {
   background: #0F1218;
+  border: 1px solid #1B212D;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #242A36;
-  border-radius: 4px;
+  background: #2C3547;
+  border-radius: 3px;
+  border: 2px solid #0F1218;
+  min-height: 28px;
+  min-width: 28px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #364052;
+  background: #3F4C66;
+}
+
+::-webkit-scrollbar-button:double-button {
+  display: none;
+}
+
+::-webkit-scrollbar-button:single-button {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background-color: #151B26;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 9px 9px;
+  border: 1px solid #242C3D;
+}
+
+::-webkit-scrollbar-button:single-button:hover {
+  background-color: #212A3A;
+}
+
+::-webkit-scrollbar-button:single-button:active {
+  background-color: #2563EB;
+}
+
+/* Up button (top of vertical scrollbar) */
+::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M6 3L10.5 8.5H1.5L6 3Z'/%3E%3C/svg%3E");
+}
+::-webkit-scrollbar-button:single-button:vertical:decrement:hover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M6 3L10.5 8.5H1.5L6 3Z'/%3E%3C/svg%3E");
+}
+
+/* Down button (bottom of vertical scrollbar) */
+::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M6 9L1.5 3.5H10.5L6 9Z'/%3E%3C/svg%3E");
+}
+::-webkit-scrollbar-button:single-button:vertical:increment:hover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M6 9L1.5 3.5H10.5L6 9Z'/%3E%3C/svg%3E");
+}
+
+/* Left button (left end of horizontal scrollbar) */
+::-webkit-scrollbar-button:single-button:horizontal:decrement {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M3 6L8.5 1.5V10.5L3 6Z'/%3E%3C/svg%3E");
+}
+::-webkit-scrollbar-button:single-button:horizontal:decrement:hover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M3 6L8.5 1.5V10.5L3 6Z'/%3E%3C/svg%3E");
+}
+
+/* Right button (right end of horizontal scrollbar) */
+::-webkit-scrollbar-button:single-button:horizontal:increment {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M9 6L3.5 10.5V1.5L9 6Z'/%3E%3C/svg%3E");
+}
+::-webkit-scrollbar-button:single-button:horizontal:increment:hover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M9 6L3.5 10.5V1.5L9 6Z'/%3E%3C/svg%3E");
 }

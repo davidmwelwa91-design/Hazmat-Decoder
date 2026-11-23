@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Edit2, Trash2, X } from 'lucide-react';
-import { FittingRecord } from '../types/fitting';
+import { FittingRecord, StockItemRecord } from '../types/fitting';
+import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from './FastMoversDashboard';
 
 interface FittingDetailModalProps {
   record: FittingRecord | null;
+  linkedStock?: StockItemRecord | null;
   isAdmin: boolean;
+  canViewFastMovers?: boolean;
   onClose: () => void;
   onEdit: (record: FittingRecord) => void;
   onDelete: (record: FittingRecord) => Promise<void>;
@@ -12,7 +15,9 @@ interface FittingDetailModalProps {
 
 export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   record,
+  linkedStock,
   isAdmin,
+  canViewFastMovers = true,
   onClose,
   onEdit,
   onDelete,
@@ -20,6 +25,20 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setDeleting(false);
+  }, [record?.id]);
+
+  useEffect(() => {
+    if (!record) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [record, onClose]);
 
   if (!record) return null;
 
@@ -30,12 +49,16 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const fields: Array<{ label: string; value: string; mono?: boolean }> = [
-    { label: 'Jachris code', value: record.jachrisCode, mono: true },
-    { label: 'Regular code', value: record.regularCode, mono: true },
-    { label: 'Gates code', value: record.gatesCode, mono: true },
-    { label: 'Hazmat / Supplier code', value: record.supplierItemCode, mono: true },
+  const codeFields: Array<{ label: string; value: string; highlight?: boolean }> = [
+    { label: 'Item code', value: record.jachrisCode, highlight: true },
+    { label: 'Regular code', value: record.regularCode },
+    { label: 'Gates code', value: record.gatesCode },
+    { label: 'Hazmat / Supplier code', value: record.supplierItemCode },
+  ];
+
+  const specFields: Array<{ label: string; value: string; mono?: boolean }> = [
     { label: 'Category', value: record.category },
+    { label: 'Brand', value: record.brand || linkedStock?.brand || '' },
     { label: 'Size', value: record.size, mono: true },
     { label: 'Angle', value: record.angle },
     { label: 'Hose type', value: record.hoseType },
@@ -44,12 +67,27 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-hidden">
-      <div className="w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl">
-        <div className="shrink-0 flex items-start justify-between gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#222834]">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fitting-detail-title"
+        onClick={(e) => e.stopPropagation()}
+        className="my-auto w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl"
+      >
+        <div className="shrink-0 flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[#222834]">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>Fitting record</span>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+              <span>{record.category || 'Fitting record'}</span>
+              {record.size && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-slate-300">{record.size}</span>
+                </>
+              )}
               {record.isSample && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -57,10 +95,13 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                 </>
               )}
             </div>
-            <h2 className="text-lg sm:text-xl font-semibold font-mono text-white mt-0.5 break-words">
+            <h2
+              id="fitting-detail-title"
+              className="text-xl sm:text-2xl font-semibold font-mono text-white mt-1 break-words"
+            >
               {record.jachrisCode || record.regularCode || record.gatesCode || record.supplierItemCode}
             </h2>
-            <p className="text-sm text-slate-300 mt-1 max-h-20 overflow-y-auto break-words">
+            <p className="text-base text-slate-300 mt-1 max-h-24 overflow-y-auto break-words leading-relaxed">
               {record.description || 'No description recorded'}
             </p>
           </div>
@@ -74,54 +115,143 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {fields.map((field) => (
-              <div
-                key={field.label}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md min-w-0"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs text-slate-500">{field.label}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
+          {/* Cross-reference Codes */}
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-slate-400">Cross-reference codes</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {codeFields.map((field) => (
+                <div
+                  key={field.label}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md min-w-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs text-slate-400">{field.label}</div>
+                    <div
+                      className={`text-sm font-mono mt-0.5 break-all ${
+                        field.value
+                          ? field.highlight
+                            ? 'text-blue-300 font-medium'
+                            : 'text-slate-100'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      {field.value || '—'}
+                    </div>
+                  </div>
+                  {field.value && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(field.label, field.value)}
+                      className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-white/5 rounded transition-colors cursor-pointer shrink-0"
+                      title={`Copy ${field.label}`}
+                    >
+                      {copiedKey === field.label ? (
+                        <Check className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Technical Specifications */}
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-slate-400">Specifications</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {specFields.map((field) => (
+                <div
+                  key={field.label}
+                  className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md min-w-0"
+                >
+                  <div className="text-xs text-slate-400">{field.label}</div>
                   <div
-                    className={`text-sm mt-0.5 overflow-x-auto break-words ${
+                    className={`text-sm mt-0.5 break-words ${
                       field.value
                         ? field.mono
                           ? 'font-mono text-slate-100'
                           : 'text-slate-100'
-                        : 'text-slate-600 italic'
+                        : 'text-slate-600'
                     }`}
                   >
-                    {field.value || 'Missing'}
+                    {field.value || '—'}
                   </div>
                 </div>
-                {field.value && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(field.label, field.value)}
-                    className="p-1.5 text-slate-400 hover:text-blue-400 rounded transition-colors cursor-pointer shrink-0"
-                    title={`Copy ${field.label}`}
-                  >
-                    {copiedKey === field.label ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
+          {/* Linked Stock Inventory Snapshot (if available) */}
+          {(linkedStock || record.stockItemCode) && (
+            <div className="space-y-2">
+              <div className="text-sm font-medium text-slate-400">
+                {canViewFastMovers ? 'Stock & Fast Mover Status' : 'Stock Snapshot'}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Stock Item Code</div>
+                  <div className="text-sm font-mono text-blue-300 mt-0.5">
+                    {record.stockItemCode || linkedStock?.itemCode || '—'}
+                  </div>
+                </div>
+                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Avg Monthly Demand</div>
+                  <div className="text-sm font-mono text-white mt-0.5">
+                    {(record.avgMonthlyDemand ?? linkedStock?.avgMonthlyDemand ?? 0).toFixed(2)}
+                  </div>
+                </div>
+                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Qty / Min / Max</div>
+                  <div className="text-sm font-mono text-slate-200 mt-0.5">
+                    {record.qtyOnHand ?? linkedStock?.qtyOnHand ?? 0} /{' '}
+                    {record.minStock ?? linkedStock?.minStock ?? 0} /{' '}
+                    {record.maxStock ?? linkedStock?.maxStock ?? 0}
+                  </div>
+                </div>
+                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Bin / Brand</div>
+                  <div className="text-sm text-slate-200 mt-0.5 truncate">
+                    {record.binLocation || linkedStock?.binLocation || '—'} ·{' '}
+                    {record.brand || linkedStock?.brand || '—'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {canViewFastMovers && (record.fastMoverStatus || linkedStock?.fastMoverStatus) && (
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded ${getFastMoverBadgeClasses(
+                      (record.fastMoverStatus || linkedStock?.fastMoverStatus)!
+                    )}`}
+                  >
+                    {record.fastMoverStatus || linkedStock?.fastMoverStatus}
+                  </span>
+                )}
+                {(record.stockAlertStatus || linkedStock?.stockAlertStatus) && (
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded ${getStockAlertBadgeClasses(
+                      (record.stockAlertStatus || linkedStock?.stockAlertStatus)!
+                    )}`}
+                  >
+                    {record.stockAlertStatus || linkedStock?.stockAlertStatus}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Technical Notes */}
           <div className="px-3.5 py-3 bg-[#090B0F] border border-[#222834] rounded-md">
-            <div className="text-xs text-slate-500 mb-1">Technical notes</div>
+            <div className="text-xs text-slate-400 mb-1">Technical notes</div>
             <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap break-words">
               {record.technicalNotes || 'No technical notes recorded.'}
             </p>
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-[#222834] bg-[#12161F]">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-t border-[#222834] bg-[#12161F]">
           <div>
             {isAdmin && (
               confirmDelete ? (
@@ -132,11 +262,14 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                     disabled={deleting}
                     onClick={async () => {
                       setDeleting(true);
-                      await onDelete(record);
-                      setDeleting(false);
-                      onClose();
+                      try {
+                        await onDelete(record);
+                        onClose();
+                      } finally {
+                        setDeleting(false);
+                      }
                     }}
-                    className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 text-white rounded cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded cursor-pointer"
                   >
                     {deleting ? 'Deleting...' : 'Confirm delete'}
                   </button>
@@ -165,7 +298,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
+              className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
             >
               Close
             </button>

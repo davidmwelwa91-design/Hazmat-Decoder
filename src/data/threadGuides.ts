@@ -1,8 +1,11 @@
 import { ThreadStandard } from '../types/fitting';
+import diagramFlareOrfs from '../assets/images/thread_flare_orfs_diagram_1795025386530.jpg';
+import diagramPipeBspNpt from '../assets/images/thread_pipe_bsp_npt_diagram_1795025386904.jpg';
+import diagramDinFlange from '../assets/images/thread_din_flange_diagram_1795025387192.jpg';
 
-const DIAGRAM_FLARE_ORFS = '/src/assets/images/thread_flare_orfs_diagram_1795025386530.jpg';
-const DIAGRAM_PIPE_BSP_NPT = '/src/assets/images/thread_pipe_bsp_npt_diagram_1795025386904.jpg';
-const DIAGRAM_DIN_FLANGE = '/src/assets/images/thread_din_flange_diagram_1795025387192.jpg';
+const DIAGRAM_FLARE_ORFS = diagramFlareOrfs;
+const DIAGRAM_PIPE_BSP_NPT = diagramPipeBspNpt;
+const DIAGRAM_DIN_FLANGE = diagramDinFlange;
 
 export const THREAD_GUIDES: ThreadStandard[] = [
   {

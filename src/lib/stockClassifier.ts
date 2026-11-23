@@ -1,0 +1,873 @@
+import {
+  FastMoverSettings,
+  FastMoverStatus,
+  ProductCategoryRecord,
+  StockAlertStatus,
+  StockMainCategory,
+} from '../types/fitting';
+
+export const STOCK_MAIN_CATEGORIES: StockMainCategory[] = [
+  'Hydraulic hoses',
+  'Hydraulic fittings and adapters',
+  'Hydraulic couplings',
+  'Hydraulic accessories',
+  'Hydraulic components',
+  'Other workshop consumables',
+  'Unclassified',
+];
+
+export const STOCK_CATEGORY_TAXONOMY: Record<StockMainCategory, string[]> = {
+  'Hydraulic hoses': [
+    '1-wire braid hoses',
+    '2-wire braid hoses',
+    '4-wire spiral hoses',
+    'High-pressure hydraulic hoses',
+    'Low-temperature and high-temperature hoses',
+    'Suction and return hoses',
+    'Special application hoses',
+    'Other hydraulic hose types',
+  ],
+  'Hydraulic fittings and adapters': [
+    'JIC fittings',
+    'BSP fittings',
+    'ORFS fittings',
+    'NPT fittings',
+    'Metric fittings',
+    'DIN fittings',
+    'SAE flange fittings',
+    'Straight adapters',
+    '45-degree fittings',
+    '90-degree fittings',
+    'Male fittings',
+    'Female fittings',
+    'Swivel fittings',
+  ],
+  'Hydraulic couplings': [
+    'Quick couplers',
+    'Flat-face couplers',
+    'Male couplers',
+    'Female couplers',
+    'Coupling adapters',
+  ],
+  'Hydraulic accessories': [
+    'Hose clamps',
+    'Hose protection',
+    'Hose guards',
+    'Hose sleeves',
+    'Hose connectors',
+    'Hydraulic seals',
+    'O-rings',
+  ],
+  'Hydraulic components': [
+    'Hydraulic pumps',
+    'Hydraulic motors',
+    'Hydraulic cylinders',
+    'Valves',
+    'Filters',
+    'Accumulators',
+    'Other hydraulic components',
+  ],
+  'Other workshop consumables': [
+    'Tapes',
+    'Lubricants',
+    'Cleaning products',
+    'Workshop consumables',
+    'Miscellaneous stock',
+  ],
+  Unclassified: ['Unclassified'],
+};
+
+export const DEFAULT_FAST_MOVER_SETTINGS: Omit<FastMoverSettings, 'updatedBy' | 'updatedAt'> = {
+  id: 'global',
+  hoseThreshold: 20,
+  fittingComponentThreshold: 15,
+  consumablesThreshold: 25,
+  consumablesEnabled: false,
+  unclassifiedEnabled: false,
+  categoryRuleOverrides: {},
+};
+
+export const DEFAULT_PRODUCT_CATEGORIES: Array<
+  Omit<ProductCategoryRecord, 'updatedBy' | 'updatedAt'>
+> = [
+  {
+    id: 'cat_hydraulic_hoses',
+    mainCategory: 'Hydraulic hoses',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Hydraulic hoses'],
+    fastMoverRuleGroup: 'HOSE',
+    description: 'Wire-braid, spiral, suction/return, high/low temp, and special hydraulic hoses.',
+  },
+  {
+    id: 'cat_hydraulic_fittings_and_adapters',
+    mainCategory: 'Hydraulic fittings and adapters',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Hydraulic fittings and adapters'],
+    fastMoverRuleGroup: 'FITTING_COMPONENT',
+    description: 'Crimp hose inserts, JIC/BSP/ORFS/NPT/Metric/DIN/SAE adapters, elbows, and swivels.',
+  },
+  {
+    id: 'cat_hydraulic_couplings',
+    mainCategory: 'Hydraulic couplings',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Hydraulic couplings'],
+    fastMoverRuleGroup: 'FITTING_COMPONENT',
+    description: 'Quick-disconnect, flat-face, claw, test point, and coupling adapters.',
+  },
+  {
+    id: 'cat_hydraulic_accessories',
+    mainCategory: 'Hydraulic accessories',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Hydraulic accessories'],
+    fastMoverRuleGroup: 'FITTING_COMPONENT',
+    description: 'Hose guards, sleeves, clamps, ferrules/connectors, bonded seals, and O-rings.',
+  },
+  {
+    id: 'cat_hydraulic_components',
+    mainCategory: 'Hydraulic components',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Hydraulic components'],
+    fastMoverRuleGroup: 'FITTING_COMPONENT',
+    description: 'Pumps, hydraulic motors, cylinders, valves, filters, accumulators, and gauges.',
+  },
+  {
+    id: 'cat_other_workshop_consumables',
+    mainCategory: 'Other workshop consumables',
+    subcategories: STOCK_CATEGORY_TAXONOMY['Other workshop consumables'],
+    fastMoverRuleGroup: 'CONSUMABLE',
+    description: 'Thread tapes, lubricants, solvents, PPE, and workshop consumables.',
+  },
+  {
+    id: 'cat_unclassified',
+    mainCategory: 'Unclassified',
+    subcategories: STOCK_CATEGORY_TAXONOMY.Unclassified,
+    fastMoverRuleGroup: 'UNCLASSIFIED',
+    description: 'Items requiring manual review or outside standard hydraulic classification.',
+  },
+];
+
+export function parseStockNumber(val: unknown): number {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : 0;
+  }
+  if (typeof val !== 'string') return 0;
+  const cleaned = val.trim().replace(/,/g, '').replace(/\s+/g, '');
+  if (!cleaned) return 0;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function shortHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function makeDeterministicStockDocId(
+  itemCode: string,
+  apn = '',
+  rowNumber = 0
+): string {
+  const trimmedCode = itemCode.trim();
+  const isMalformed = !trimmedCode || trimmedCode.toUpperCase() === '#REF!';
+  const seed = isMalformed
+    ? `MISSING_${apn.trim() || 'ROW_' + rowNumber}`
+    : trimmedCode.toUpperCase();
+  const slug = seed
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
+  const hash = shortHash(`${trimmedCode}|${apn}|${isMalformed ? rowNumber : ''}`);
+  return `stk_${slug || 'item'}_${hash}`.slice(0, 128);
+}
+
+export interface StockClassificationResult {
+  mainCategory: StockMainCategory;
+  subcategory: string;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  requiresReview: boolean;
+  reviewReason: string;
+  inferredSize: string;
+  inferredAngle: string;
+  inferredHoseType: string;
+  inferredThreadType: string;
+  inferredConnectionType: string;
+}
+
+function inferEngineeringAttributes(combined: string, uom: string): {
+  size: string;
+  angle: string;
+  hoseType: string;
+  threadType: string;
+  connectionType: string;
+} {
+  let angle = '';
+  if (/\b90\s*(?:DEG|°)?\b|90\b|\bELBOW\b/.test(combined)) angle = '90°';
+  else if (/\b45\s*(?:DEG|°)?\b|45\b/.test(combined)) angle = '45°';
+  else if (/\bSTR(?:AIGHT)?\b/.test(combined)) angle = 'Straight';
+
+  let size = '';
+  const inchFractionMatch = combined.match(/\b(\d+\/\d+|\d+-\d+\/\d+|\d+\s+\d+\/\d+)\s*IN\b/);
+  const mmSizeMatch = combined.match(/\b(\d{1,3})\s*MM\b/);
+  const dashCodeMatch = combined.match(/\b(\d{1,2})G[S|M|N|C|H|P]|\b(\d{1,2})(?:FJX|FJ|MJ|MBSP|FBSP|FL|FDL|FDS|MP|FP)\b/);
+  if (inchFractionMatch) size = `${inchFractionMatch[1]}"`;
+  else if (mmSizeMatch) size = `${mmSizeMatch[1]}mm`;
+  else if (dashCodeMatch) size = `-${dashCodeMatch[1] || dashCodeMatch[2]}`;
+
+  let hoseType = '';
+  if (/\b4SH\b/.test(combined)) hoseType = '4SH (4-Wire Spiral)';
+  else if (/\b4SP\b/.test(combined)) hoseType = '4SP (4-Wire Spiral)';
+  else if (/\bEFG6K\b/.test(combined)) hoseType = 'EFG6K (6000 PSI)';
+  else if (/\bEFG5K\b/.test(combined)) hoseType = 'EFG5K (5000 PSI)';
+  else if (/\bEFG4K\b/.test(combined)) hoseType = 'EFG4K (4000 PSI)';
+  else if (/\b2SC\b|\bR2AT\b|\b2SN\b|\bHHWB/.test(combined)) hoseType = '2-Wire Braid (2SC/R2AT)';
+  else if (/\b1SC\b|\bR1AT\b|\b1SN\b|\bHHWA/.test(combined)) hoseType = '1-Wire Braid (1SC/R1AT)';
+  else if (/\bR4\b|\bSUCTION\b/.test(combined)) hoseType = 'SAE 100R4 Suction';
+  else if (/\bPTFE\b|\bTEFLON\b/.test(combined)) hoseType = 'PTFE';
+  else if (/\bGS\b/.test(combined) && uom !== 'MT') hoseType = 'GS GlobalSpiral';
+
+  let threadType = '';
+  if (/\bORFS\b|\bORS\b|\bFF0?R\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b/.test(combined)) threadType = 'ORFS';
+  else if (/\bJIC\b|\bFJX\b|\bMJ\b/.test(combined)) threadType = 'JIC 37°';
+  else if (/\bBSPP\b/.test(combined)) threadType = 'BSPP';
+  else if (/\bBSPT\b/.test(combined)) threadType = 'BSPT';
+  else if (/\bBSP\b|\bFBSP\b|\bMBSP\b/.test(combined)) threadType = 'BSP';
+  else if (/\bNPTF?\b/.test(combined)) threadType = 'NPT';
+  else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b/.test(combined)) threadType = 'DIN 24° Cone';
+  else if (/\bC62\b|\bCODE\s*62\b/.test(combined)) threadType = 'SAE Code 62';
+  else if (/\bC61\b|\bCODE\s*61\b|\bSAE FLANGE\b|\bFL\b/.test(combined)) threadType = 'SAE Code 61';
+  else if (/\bKOMATSU\b/.test(combined)) threadType = 'Komatsu 30°';
+  else if (/\bMETRIC\b|\bM\d{2}X\d/.test(combined)) threadType = 'Metric';
+
+  let connectionType = '';
+  if (/\bSWIVEL\b|\bSW\b|\bFJX\b|\bFDLORX\b/.test(combined)) connectionType = 'Female Swivel';
+  else if (/\bFEM(?:ALE)?\b/.test(combined)) connectionType = 'Female';
+  else if (/\bMALE\b/.test(combined)) connectionType = 'Male';
+  else if (/\bFLANGE\b/.test(combined)) connectionType = '4-Bolt Flange';
+  else if (/\bFERRULE\b|\bCOLLAR\b/.test(combined)) connectionType = 'Ferrule / Crimp Collar';
+
+  return { size, angle, hoseType, threadType, connectionType };
+}
+
+export function classifyStockItem(row: {
+  itemCode: string;
+  description: string;
+  apn: string;
+  uomCode: string;
+  itemTypeCode?: string;
+  brand?: string;
+  binLocation?: string;
+}): StockClassificationResult {
+  const itemCode = (row.itemCode || '').trim();
+  const desc = (row.description || '').trim();
+  const apn = (row.apn || '').trim();
+  const uom = (row.uomCode || '').trim().toUpperCase();
+  const brand = (row.brand || '').trim().toUpperCase();
+  const bin = (row.binLocation || '').trim().toUpperCase();
+
+  const combined = `${itemCode} ${desc} ${apn} ${brand}`.toUpperCase();
+  const eng = inferEngineeringAttributes(combined, uom);
+
+  // 1. Flag missing / malformed core info first
+  const hasMalformedCode = !itemCode || itemCode.toUpperCase() === '#REF!';
+  const hasMissingDesc = !desc || /^[`/*'\\.\-_]+$/.test(desc);
+
+  if (hasMissingDesc) {
+    // Still try to infer from APN if available (e.g. HMS-LTJOB-15/24)
+    if (/^HMS-?LT|^HHW|^HHPL|^EFG/.test(apn.toUpperCase())) {
+      return {
+        mainCategory: 'Hydraulic hoses',
+        subcategory: apn.toUpperCase().includes('LT')
+          ? 'Low-temperature and high-temperature hoses'
+          : 'Other hydraulic hose types',
+        confidence: 'MEDIUM',
+        requiresReview: true,
+        reviewReason: 'Blank or corrupted description; inferred from APN.',
+        inferredSize: eng.size,
+        inferredAngle: eng.angle,
+        inferredHoseType: eng.hoseType,
+        inferredThreadType: eng.threadType,
+        inferredConnectionType: eng.connectionType,
+      };
+    }
+    return {
+      mainCategory: 'Unclassified',
+      subcategory: 'Unclassified',
+      confidence: 'LOW',
+      requiresReview: true,
+      reviewReason: hasMalformedCode
+        ? 'Missing/invalid Item Code and description.'
+        : 'Missing or garbled item description.',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  // 2. Clearly non-hydraulic industrial / vehicle / electronics -> Unclassified
+  if (
+    /\b(TELEHANDLER|CMOS\b|INTEGRATED CIRCUIT|STARTER MOTOR|ALTERNATOR|WHEEL BOLT|SEAT BELT|WINDSCREEN|WINDSHIELD|REAR AXLE|FRONT AXLE|AXLE;\s*JLG|MIXER COVER|MIRROR|WIPER BLADE|HEADLIGHT|TAILLIGHT|INDICATOR LAMP|BATTERY TERMINAL)\b/.test(
+      combined
+    ) &&
+    !/\b(HYD|HOSE|JIC|BSP|ORFS|NPT|FLANGE|COUPLER)\b/.test(combined)
+  ) {
+    return {
+      mainCategory: 'Unclassified',
+      subcategory: 'Unclassified',
+      confidence: 'HIGH',
+      requiresReview: true,
+      reviewReason: 'Non-hydraulic machine/electrical part detected; confirm classification.',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  // 3. Other workshop consumables
+  if (/\b(TAPE|PTFE TAPE|TEFLON TAPE|INSULATION TAPE|MASKING TAPE|THREAD TAPE)\b/.test(combined)) {
+    return {
+      mainCategory: 'Other workshop consumables',
+      subcategory: 'Tapes',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  if (
+    /\b(GREASE|LUBRICANT|ANTI[- ]SEIZE|LOCTITE|THREADLOCKER|PENETRATING OIL|WD-?40|HYDRAULIC OIL|TRANSMISSION OIL|ENGINE OIL|SILICONE SPRAY)\b/.test(
+      combined
+    ) &&
+    !/\b(HOSE|FITTING|GREASE NIPPLE|PUMP|FILTER)\b/.test(combined)
+  ) {
+    return {
+      mainCategory: 'Other workshop consumables',
+      subcategory: 'Lubricants',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  if (/\b(CLEANER|DEGREASER|SOLVENT|BRAKE CLEAN|RAG|RAGS|HAND CLEANER|WIPES)\b/.test(combined)) {
+    return {
+      mainCategory: 'Other workshop consumables',
+      subcategory: 'Cleaning products',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  if (
+    /\b(GLOVE|SAFETY GLASS|EMERY|SANDPAPER|ABRASIVE|GRINDING DISC|CUTTING DISC|HACKSAW|CABLE TIE|ZIP TIE|SPRAY PAINT|PAINT|MARKER PEN|RULER|SCREWDRIVER|SPANNER)\b/.test(
+      combined
+    )
+  ) {
+    return {
+      mainCategory: 'Other workshop consumables',
+      subcategory: 'Workshop consumables',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  // 4. Hydraulic accessories (Guards, Sleeves, Protectors, Clamps, Ferrules/Connectors, O-rings, Seals)
+  // Note: Check SGX spiral guards BEFORE fitting check because F69225 has "ADAPT 7/8IN JIC" text with SGX75 APN
+  if (/\bSGX\d*\b|SPIRAL GUARD|HOSE GUARD|SPRING GUARD|SPRINGWRAP|\bSG-\d+/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hose guards',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Hose Guard',
+    };
+  }
+
+  if (/\b(SLEEVE|FIRESLEEVE|FIRE SLEEVE|PYROJACKET|TEXSLEEVE|NYLON SLEEVE|CORDURA)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hose sleeves',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Hose Sleeve',
+    };
+  }
+
+  if (/\b(HOSE PROTEC|BURST SHIELD|WHIP CHECK|WHIPCHECK|ABRASION SHIELD)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hose protection',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Hose Protection',
+    };
+  }
+
+  if (/\b(CLAMP|STAUFF|T-BOLT|U-BOLT|P-CLIP|HOSE CLIP|WORM DRIVE|SADDLE CLAMP)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hose clamps',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Clamp',
+    };
+  }
+
+  // O-rings vs SAE flange / DIN fittings that have "O-RING;" as their ERP category prefix!
+  const looksLikeFittingNotOring =
+    /\b(FLANGE|JIC|BSP|DIN|ORFS|NPT|SAE|C61|C62|SWIVEL|FEMALE|MALE|ADAPT|ELBOW|TEE|90DEG|45DEG|\d+G\d*[MSFL]|\d+FDL|\d+FDS)\b/.test(
+      combined
+    );
+
+  if (
+    (/\b(O[- ]?RING|ORING)\b/.test(combined) || /\b(QOOS|MBK-\d|05\.018-)/.test(apn.toUpperCase())) &&
+    !looksLikeFittingNotOring
+  ) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'O-rings',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'O-Ring',
+    };
+  }
+
+  if (
+    /\b(BONDED SEAL|DOWTY|HYDRAULIC SEAL|ROD SEAL|PISTON SEAL|OIL SEAL|WIPER SEAL|SEAL KIT|BACK[- ]?UP RING|COPPER WASHER|BBDS|MBDS)\b/.test(
+      combined
+    )
+  ) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hydraulic seals',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Seal',
+    };
+  }
+
+  // Ferrules / Collars / Hose Connectors / Joiners / Menders
+  if (
+    /\b(FERRULE|COLLAR|CRIMP SLEEVE|CP2M|F06-FERR|HOSE CONNECTOR|HOSE MENDER|HOSE JOINER|BANJO BOLT)\b/.test(
+      combined
+    ) &&
+    !/\b(JIC|BSP|ORFS|NPT|DIN|FLANGE|QUICK COUPL)\b/.test(combined)
+  ) {
+    return {
+      mainCategory: 'Hydraulic accessories',
+      subcategory: 'Hose connectors',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType || 'Ferrule / Crimp Collar',
+    };
+  }
+
+  // 5. Hydraulic couplings
+  if (/\b(COUPLER|COUPLING|QUICK RELEASE|STUCCHI|FASTER|SNAP-TITE|MINIMESS|TEST POINT|CLAW)\b/.test(combined)) {
+    let subcategory = 'Quick couplers';
+    if (/\bFLAT[- ]?FACE\b/.test(combined)) subcategory = 'Flat-face couplers';
+    else if (/\bADAPT/.test(combined)) subcategory = 'Coupling adapters';
+    else if (/\bFEMALE\b|\bFEM\b/.test(combined)) subcategory = 'Female couplers';
+    else if (/\bMALE\b/.test(combined)) subcategory = 'Male couplers';
+    return {
+      mainCategory: 'Hydraulic couplings',
+      subcategory,
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType || 'Quick Coupling',
+    };
+  }
+
+  // 6. Hydraulic hoses vs Hose fittings!
+  // Crucial ERP distinction: Hose fittings often say "HOSE; 9/16IN JIC FEM SW STR; ..." with UOM=EACH and APN like 6GS6FJX.
+  // Bulk hoses typically have UOM=MT / M / MTR / RL, or HR* bin location, or bulk hose APN codes (HHW*, EFG*, 1SC, 2SC, 4SH, etc.)
+  const looksLikeFittingInsert =
+    /\b(JIC|BSP|BSPP|BSPT|ORFS|NPT|DIN|DKOL|DKOS|SAE|FLANGE|C61|C62|ADAPT|SWIVEL|FEMALE|FEM|MALE|FJX|FJ|MJ|MBSP|FBSP|FDL|FDS|ELBOW|TEE|PLUG|CAP|REDUCER|NIPPLE|BUSHING|UNION|CROSS|BULKHEAD|BANJO|HEX|INSERT|STEM|TAIL|\d+G\d*[MSFLX])\b/.test(
+      combined
+    );
+  const isMeterUom = uom === 'MT' || uom === 'M' || uom === 'MTR' || uom === 'RL' || uom === 'FT';
+  const hasBulkHoseCode =
+    /\b(HHWA|HHWB|HHWH|HHPL|HMS-?LT|EFG[3456]K|G1XH|G2XH|G4H|G6H|100R\d+|EN\s*85[367]|1SC|2SC|1SN|2SN|4SP|4SH|M2T|M3K|M4K|M5K|GMV|CHBN|CR1|CR2|MEGAFLEX|MEGATUFF|TUFF COAT)\b/.test(
+      combined
+    );
+  const isHoseBin = bin.startsWith('HR');
+
+  const isBulkOrAssyHose =
+    (hasBulkHoseCode && (isMeterUom || isHoseBin || !looksLikeFittingInsert)) ||
+    (isMeterUom && /\bHOSE\b/.test(combined)) ||
+    /\b(HOSE ASSY|HOSE ASSEMBLY|SUCTION HOSE|RETURN HOSE|WIRE BRAID HOSE|SPIRAL HOSE|HYDRAULIC HOSE)\b/.test(
+      combined
+    ) && (!looksLikeFittingInsert || isMeterUom);
+
+  if (isBulkOrAssyHose) {
+    let subcategory = 'Other hydraulic hose types';
+    if (/\b(LOW[- ]?TEMP|HIGH[- ]?TEMP|PTFE|TEFLON|LTJOB|POLAR)\b/.test(combined)) {
+      subcategory = 'Low-temperature and high-temperature hoses';
+    } else if (/\b(SUCTION|RETURN|100R4|R4\b|GMV)\b/.test(combined)) {
+      subcategory = 'Suction and return hoses';
+    } else if (/\b(4-?WIRE|4 WIRE|4SH|4SP|SPIRAL|EFG4K|EFG5K|EFG6K|R12|R13|R15|HHWH)\b/.test(combined)) {
+      subcategory = '4-wire spiral hoses';
+    } else if (/\b(2-?WIRE|2 WIRE|2SC|2SN|R2|R2AT|G2XH|HHWB|M2T|2W\b)\b/.test(combined)) {
+      subcategory = '2-wire braid hoses';
+    } else if (/\b(1-?WIRE|1 WIRE|1SC|1SN|R1|R1AT|G1XH|HHWA|1W\b)\b/.test(combined)) {
+      subcategory = '1-wire braid hoses';
+    } else if (/\b(HIGH[- ]?PRESSURE|WATERBLAST|JACKING|THERMOPLASTIC|100R7|100R8)\b/.test(combined)) {
+      subcategory = 'High-pressure hydraulic hoses';
+    } else if (/\b(PUSH[- ]?LOCK|HHPL|LOLA|LOL\b|AIR HOSE|GREASE HOSE|FUEL|WATER HOSE)\b/.test(combined)) {
+      subcategory = 'Special application hoses';
+    }
+    return {
+      mainCategory: 'Hydraulic hoses',
+      subcategory,
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Bulk / Assembly Hose',
+    };
+  }
+
+  // 7. Hydraulic components
+  if (/\b(HYDRAULIC PUMP|GEAR PUMP|PISTON PUMP|VANE PUMP|HAND PUMP|\bPUMP\b)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Hydraulic pumps',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Component',
+    };
+  }
+
+  if (/\b(HYDRAULIC MOTOR|ORBITAL MOTOR|GEAR MOTOR|PISTON MOTOR|DANFOSS MOTOR)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Hydraulic motors',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Component',
+    };
+  }
+
+  if (/\b(HYDRAULIC CYLINDER|RAM CYLINDER|ACTUATOR|\bCYLINDER\b)\b/.test(combined) && !/\bLOCK\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Hydraulic cylinders',
+      confidence: 'MEDIUM',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Component',
+    };
+  }
+
+  if (/\b(VALVE|BALL VAL|CHECK VAL|RELIEF VAL|SOLENOID|MANIFOLD|LPBV|HPBV|CARTRIDGE)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Valves',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Valve',
+    };
+  }
+
+  if (/\b(FILTER|ELEMENT|STRAINER|BREATHER|SPIN-?ON)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Filters',
+      confidence: 'MEDIUM',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Filter',
+    };
+  }
+
+  if (/\b(ACCUMULATOR|BLADDER)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Accumulators',
+      confidence: 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Accumulator',
+    };
+  }
+
+  if (/\b(PRESSURE GAUGE|GAUGE|TRANSDUCER|SIGHT GLASS|COOLER|HEAT EXCHANGER|HYDRAULIC TANK|RESERVOIR)\b/.test(combined)) {
+    return {
+      mainCategory: 'Hydraulic components',
+      subcategory: 'Other hydraulic components',
+      confidence: 'MEDIUM',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: 'Component',
+    };
+  }
+
+  // 8. Hydraulic fittings and adapters (Thread Standard priority -> Angle/Gender priority)
+  if (looksLikeFittingInsert || /\b(FITTING|TUBE|STEM|COLLAR|FERRULE|SPIGOT|SHANK|BARB)\b/.test(combined)) {
+    let subcategory = 'Straight adapters';
+    if (/\bJIC\b|\bFJX|\b\d+MJ|\b\d+FJ|\b04FJ\b/.test(combined)) {
+      subcategory = 'JIC fittings';
+    } else if (/\bORFS\b|\bORS\b|\bFFOR|\bFF0R|\bFLAT[- ]?FACE\b|\b\d+B?OR\d+/.test(combined)) {
+      subcategory = 'ORFS fittings';
+    } else if (/\bBSP\b|\bBSPP\b|\bBSPT\b|\bFBSP|\bMBSP/.test(combined)) {
+      subcategory = 'BSP fittings';
+    } else if (/\bNPT\b|\bNPTF\b|\bRED\s+\d+N\d+|\b\d+MP\b|\b\d+FP\b/.test(combined)) {
+      subcategory = 'NPT fittings';
+    } else if (/\bSAE\b|\bFLANGE\b|\bC61\b|\bC62\b|\bCODE\s*61|\bCODE\s*62|\b\d+GS\d+FL|\bFLH\b/.test(combined)) {
+      subcategory = 'SAE flange fittings';
+    } else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b/.test(combined)) {
+      subcategory = 'DIN fittings';
+    } else if (/\bMETRIC\b|\bKOMATSU\b|\bJIS\b|\bM\d{2}X|\bBANJO\b/.test(combined)) {
+      subcategory = 'Metric fittings';
+    } else if (/\b90\b|\b90DEG\b|90°|\bELBOW\b/.test(combined)) {
+      subcategory = '90-degree fittings';
+    } else if (/\b45\b|\b45DEG\b|45°/.test(combined)) {
+      subcategory = '45-degree fittings';
+    } else if (/\bSWIVEL\b|\bSW\b/.test(combined)) {
+      subcategory = 'Swivel fittings';
+    } else if (/\bFEMALE\b|\bFEM\b/.test(combined)) {
+      subcategory = 'Female fittings';
+    } else if (/\bMALE\b/.test(combined)) {
+      subcategory = 'Male fittings';
+    }
+
+    return {
+      mainCategory: 'Hydraulic fittings and adapters',
+      subcategory,
+      confidence: subcategory === 'Straight adapters' ? 'MEDIUM' : 'HIGH',
+      requiresReview: hasMalformedCode,
+      reviewReason: hasMalformedCode ? 'Malformed or blank Item Code.' : '',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  // Fallback for remaining workshop miscellaneous vs Unclassified
+  if (/\b(BOLT|NUT|WASHER|SCREW|STUD|GASKET|BRACKET)\b/.test(combined) && !/\bHYD\b/.test(combined)) {
+    return {
+      mainCategory: 'Unclassified',
+      subcategory: 'Unclassified',
+      confidence: 'LOW',
+      requiresReview: true,
+      reviewReason: 'General hardware/fastener — review whether hydraulic fitting or workshop stock.',
+      inferredSize: eng.size,
+      inferredAngle: eng.angle,
+      inferredHoseType: eng.hoseType,
+      inferredThreadType: eng.threadType,
+      inferredConnectionType: eng.connectionType,
+    };
+  }
+
+  return {
+    mainCategory: 'Unclassified',
+    subcategory: 'Unclassified',
+    confidence: 'LOW',
+    requiresReview: true,
+    reviewReason: 'Low classification confidence; manual admin review recommended.',
+    inferredSize: eng.size,
+    inferredAngle: eng.angle,
+    inferredHoseType: eng.hoseType,
+    inferredThreadType: eng.threadType,
+    inferredConnectionType: eng.connectionType,
+  };
+}
+
+/**
+ * Strict greater-than Fast Mover classification:
+ * - Hydraulic hoses: Avg Mth Deman > hoseThreshold (default 20; 20.00 is NON-FAST MOVER)
+ * - Fittings, couplings, accessories, components: Avg Mth Deman > fittingComponentThreshold (default 15; 15.00 is NON-FAST MOVER)
+ * - Other workshop consumables / Unclassified: disabled by default unless enabled in settings or category overrides
+ */
+export function computeFastMoverStatus(
+  avgMonthlyDemand: number,
+  mainCategory: StockMainCategory,
+  settings: Pick<
+    FastMoverSettings,
+    | 'hoseThreshold'
+    | 'fittingComponentThreshold'
+    | 'consumablesThreshold'
+    | 'consumablesEnabled'
+    | 'unclassifiedEnabled'
+    | 'categoryRuleOverrides'
+  > = DEFAULT_FAST_MOVER_SETTINGS
+): FastMoverStatus {
+  const demand = Number.isFinite(avgMonthlyDemand) ? avgMonthlyDemand : 0;
+  const override = settings.categoryRuleOverrides?.[mainCategory];
+  if (override) {
+    if (!override.enabled) return 'NON-FAST MOVER';
+    return demand > override.threshold ? 'FAST MOVER' : 'NON-FAST MOVER';
+  }
+
+  if (mainCategory === 'Hydraulic hoses') {
+    return demand > settings.hoseThreshold ? 'FAST MOVER' : 'NON-FAST MOVER';
+  }
+
+  if (
+    mainCategory === 'Hydraulic fittings and adapters' ||
+    mainCategory === 'Hydraulic couplings' ||
+    mainCategory === 'Hydraulic accessories' ||
+    mainCategory === 'Hydraulic components'
+  ) {
+    return demand > settings.fittingComponentThreshold ? 'FAST MOVER' : 'NON-FAST MOVER';
+  }
+
+  if (mainCategory === 'Other workshop consumables') {
+    if (!settings.consumablesEnabled) return 'NON-FAST MOVER';
+    return demand > settings.consumablesThreshold ? 'FAST MOVER' : 'NON-FAST MOVER';
+  }
+
+  // Unclassified
+  if (!settings.unclassifiedEnabled) return 'NON-FAST MOVER';
+  return demand > settings.fittingComponentThreshold ? 'FAST MOVER' : 'NON-FAST MOVER';
+}
+
+export function computeStockReplenishment(
+  qtyOnHand: number,
+  minStock: number,
+  maxStock: number,
+  avgMonthlyDemand = 0
+): {
+  stockAlertStatus: StockAlertStatus;
+  requiresReplenishment: boolean;
+  recommendedReplenishment: number | null;
+} {
+  const qty = Number.isFinite(qtyOnHand) ? qtyOnHand : 0;
+  const min = Number.isFinite(minStock) ? minStock : 0;
+  const max = Number.isFinite(maxStock) ? maxStock : 0;
+  const demand = Number.isFinite(avgMonthlyDemand) ? avgMonthlyDemand : 0;
+
+  let stockAlertStatus: StockAlertStatus = 'ADEQUATE';
+
+  if (qty <= 0) {
+    if (min > 0 || demand > 0) {
+      stockAlertStatus = 'CRITICAL';
+    } else {
+      // Where Min is zero/unavailable and zero demand, avoid misleading reorder alert
+      stockAlertStatus = 'NO MIN';
+    }
+  } else if (min <= 0) {
+    stockAlertStatus = 'ADEQUATE';
+  } else if (qty < min) {
+    stockAlertStatus = 'REORDER';
+  } else if (qty === min) {
+    stockAlertStatus = 'LOW STOCK';
+  } else {
+    stockAlertStatus = 'ADEQUATE';
+  }
+
+  const requiresReplenishment =
+    stockAlertStatus === 'CRITICAL' ||
+    stockAlertStatus === 'REORDER' ||
+    stockAlertStatus === 'LOW STOCK';
+
+  const recommendedReplenishment =
+    max > 0 && qty < max ? Math.round((max - qty) * 100) / 100 : null;
+
+  return {
+    stockAlertStatus,
+    requiresReplenishment,
+    recommendedReplenishment,
+  };
+}

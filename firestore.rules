@@ -37,11 +37,20 @@ service cloud.firestore {
         request.auth.token.email.lower() == 'davidmwelwa91@gmail.com';
     }
 
-    function isAdmin() {
+    function isMainAdmin() {
       return isBootstrappedAdmin() || (
         isVerifiedUser() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'main_admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isAdmin() {
+      return isMainAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['main_admin', 'admin'] &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
       );
     }
@@ -52,6 +61,14 @@ service cloud.firestore {
 
     function isReqString(data, key, minLen, maxLen) {
       return data[key] is string && data[key].size() >= minLen && data[key].size() <= maxLen;
+    }
+
+    function isNum(data, key) {
+      return data[key] is int || data[key] is float;
+    }
+
+    function isOptNullNum(data, key) {
+      return data[key] == null || data[key] is int || data[key] is float;
     }
 
     // --- Validation Blueprints ---
@@ -66,6 +83,9 @@ service cloud.firestore {
           'id', 'jachrisCode', 'regularCode', 'category', 'description',
           'size', 'angle', 'hoseType', 'gatesCode', 'supplierItemCode',
           'threadType', 'connectionType', 'technicalNotes', 'isSample',
+          'stockItemCode', 'mainCategory', 'subcategory', 'brand', 'uom',
+          'avgMonthlyDemand', 'averageCost', 'qtyOnHand', 'minStock', 'maxStock',
+          'binLocation', 'bulkLocation', 'fastMoverStatus', 'stockAlertStatus',
           'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -78,11 +98,26 @@ service cloud.firestore {
         isOptString(data, 'hoseType', 80) &&
         isOptString(data, 'gatesCode', 80) &&
         isOptString(data, 'supplierItemCode', 80) &&
+        (!('stockItemCode' in data) || isOptString(data, 'stockItemCode', 120)) &&
+        (!('mainCategory' in data) || isOptString(data, 'mainCategory', 80)) &&
+        (!('subcategory' in data) || isOptString(data, 'subcategory', 100)) &&
+        (!('brand' in data) || isOptString(data, 'brand', 100)) &&
+        (!('uom' in data) || isOptString(data, 'uom', 40)) &&
+        (!('avgMonthlyDemand' in data) || isNum(data, 'avgMonthlyDemand')) &&
+        (!('averageCost' in data) || isNum(data, 'averageCost')) &&
+        (!('qtyOnHand' in data) || isNum(data, 'qtyOnHand')) &&
+        (!('minStock' in data) || isNum(data, 'minStock')) &&
+        (!('maxStock' in data) || isNum(data, 'maxStock')) &&
+        (!('binLocation' in data) || isOptString(data, 'binLocation', 60)) &&
+        (!('bulkLocation' in data) || isOptString(data, 'bulkLocation', 60)) &&
+        (!('fastMoverStatus' in data) || data.fastMoverStatus in ['FAST MOVER', 'NON-FAST MOVER']) &&
+        (!('stockAlertStatus' in data) || data.stockAlertStatus in ['CRITICAL', 'REORDER', 'LOW STOCK', 'ADEQUATE', 'NO MIN']) &&
         (
           data.jachrisCode.size() > 0 ||
           data.regularCode.size() > 0 ||
           data.gatesCode.size() > 0 ||
-          data.supplierItemCode.size() > 0
+          data.supplierItemCode.size() > 0 ||
+          ('stockItemCode' in data && data.stockItemCode is string && data.stockItemCode.size() > 0)
         ) &&
         isOptString(data, 'threadType', 80) &&
         isOptString(data, 'connectionType', 80) &&
@@ -91,6 +126,134 @@ service cloud.firestore {
         isValidId(data.createdBy) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data) {
+      return data.keys().hasAll([
+          'id', 'itemCode', 'description', 'apn', 'uomCode', 'itemTypeCode',
+          'movementTypeCode', 'buyerCode', 'brand', 'conditionCode', 'warehouseCode',
+          'avgMonthlyDemand', 'averageCost', 'binLocation', 'bulkLocation',
+          'minStock', 'maxStock', 'qtyOnHand', 'mainCategory', 'subcategory',
+          'classificationConfidence', 'categoryOverridden', 'requiresReview', 'reviewReason',
+          'hasMissingInfo', 'missingFields', 'fastMoverStatus', 'stockAlertStatus',
+          'recommendedReplenishment', 'jachrisCode', 'regularCode', 'gatesCode',
+          'supplierItemCode', 'fittingId', 'size', 'angle', 'hoseType',
+          'threadType', 'connectionType', 'importBatchId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'itemCode', 'description', 'apn', 'uomCode', 'itemTypeCode',
+          'movementTypeCode', 'buyerCode', 'brand', 'conditionCode', 'warehouseCode',
+          'avgMonthlyDemand', 'averageCost', 'binLocation', 'bulkLocation',
+          'minStock', 'maxStock', 'qtyOnHand', 'mainCategory', 'subcategory',
+          'classificationConfidence', 'categoryOverridden', 'requiresReview', 'reviewReason',
+          'hasMissingInfo', 'missingFields', 'fastMoverStatus', 'stockAlertStatus',
+          'recommendedReplenishment', 'jachrisCode', 'regularCode', 'gatesCode',
+          'supplierItemCode', 'fittingId', 'size', 'angle', 'hoseType',
+          'threadType', 'connectionType', 'importBatchId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptString(data, 'itemCode', 120) &&
+        isOptString(data, 'description', 500) &&
+        isOptString(data, 'apn', 120) &&
+        isOptString(data, 'uomCode', 40) &&
+        isOptString(data, 'itemTypeCode', 40) &&
+        isOptString(data, 'movementTypeCode', 40) &&
+        isOptString(data, 'buyerCode', 40) &&
+        isOptString(data, 'brand', 100) &&
+        isOptString(data, 'conditionCode', 40) &&
+        isOptString(data, 'warehouseCode', 40) &&
+        isNum(data, 'avgMonthlyDemand') &&
+        isNum(data, 'averageCost') &&
+        isOptString(data, 'binLocation', 60) &&
+        isOptString(data, 'bulkLocation', 60) &&
+        isNum(data, 'minStock') &&
+        isNum(data, 'maxStock') &&
+        isNum(data, 'qtyOnHand') &&
+        isReqString(data, 'mainCategory', 1, 80) &&
+        isReqString(data, 'subcategory', 1, 100) &&
+        data.classificationConfidence in ['HIGH', 'MEDIUM', 'LOW'] &&
+        data.categoryOverridden is bool &&
+        data.requiresReview is bool &&
+        isOptString(data, 'reviewReason', 300) &&
+        data.hasMissingInfo is bool &&
+        data.missingFields is list && data.missingFields.size() <= 20 &&
+        data.fastMoverStatus in ['FAST MOVER', 'NON-FAST MOVER'] &&
+        data.stockAlertStatus in ['CRITICAL', 'REORDER', 'LOW STOCK', 'ADEQUATE', 'NO MIN'] &&
+        isOptNullNum(data, 'recommendedReplenishment') &&
+        isOptString(data, 'jachrisCode', 120) &&
+        isOptString(data, 'regularCode', 120) &&
+        isOptString(data, 'gatesCode', 80) &&
+        isOptString(data, 'supplierItemCode', 120) &&
+        isOptString(data, 'fittingId', 128) &&
+        isOptString(data, 'size', 60) &&
+        isOptString(data, 'angle', 40) &&
+        isOptString(data, 'hoseType', 80) &&
+        isOptString(data, 'threadType', 80) &&
+        isOptString(data, 'connectionType', 80) &&
+        isReqString(data, 'importBatchId', 1, 128) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProductCategory(data) {
+      return data.keys().hasAll(['id', 'mainCategory', 'subcategories', 'fastMoverRuleGroup', 'description', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'mainCategory', 'subcategories', 'fastMoverRuleGroup', 'description', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isReqString(data, 'mainCategory', 1, 80) &&
+        data.subcategories is list && data.subcategories.size() <= 40 &&
+        data.fastMoverRuleGroup in ['HOSE', 'FITTING_COMPONENT', 'CONSUMABLE', 'UNCLASSIFIED'] &&
+        isOptString(data, 'description', 300) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFastMoverSetting(data) {
+      return data.keys().hasAll([
+          'id', 'hoseThreshold', 'fittingComponentThreshold', 'consumablesThreshold',
+          'consumablesEnabled', 'unclassifiedEnabled', 'categoryRuleOverrides',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hoseThreshold', 'fittingComponentThreshold', 'consumablesThreshold',
+          'consumablesEnabled', 'unclassifiedEnabled', 'categoryRuleOverrides',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNum(data, 'hoseThreshold') && data.hoseThreshold >= 0 &&
+        isNum(data, 'fittingComponentThreshold') && data.fittingComponentThreshold >= 0 &&
+        isNum(data, 'consumablesThreshold') && data.consumablesThreshold >= 0 &&
+        data.consumablesEnabled is bool &&
+        data.unclassifiedEnabled is bool &&
+        data.categoryRuleOverrides is map &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockImportHistory(data) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'sourceType', 'totalRows', 'importedCount', 'updatedCount',
+          'skippedDuplicateCount', 'requiresReviewCount', 'missingInfoCount',
+          'fastMoversDetected', 'importedBy', 'importedByEmail', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fileName', 'sourceType', 'totalRows', 'importedCount', 'updatedCount',
+          'skippedDuplicateCount', 'requiresReviewCount', 'missingInfoCount',
+          'fastMoversDetected', 'importedBy', 'importedByEmail', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'fileName', 1, 200) &&
+        data.sourceType in ['EXCEL', 'CSV', 'DEFAULT_SEED'] &&
+        data.totalRows is int && data.totalRows >= 0 &&
+        data.importedCount is int && data.importedCount >= 0 &&
+        data.updatedCount is int && data.updatedCount >= 0 &&
+        data.skippedDuplicateCount is int && data.skippedDuplicateCount >= 0 &&
+        data.requiresReviewCount is int && data.requiresReviewCount >= 0 &&
+        data.missingInfoCount is int && data.missingInfoCount >= 0 &&
+        data.fastMoversDetected is int && data.fastMoversDetected >= 0 &&
+        isValidId(data.importedBy) &&
+        isOptString(data, 'importedByEmail', 256) &&
+        data.createdAt is timestamp;
     }
 
     function isValidHazmatStock(data) {
@@ -141,7 +304,7 @@ service cloud.firestore {
         isReqString(data, 'email', 3, 256) &&
         isOptString(data, 'displayName', 120) &&
         (!('photoURL' in data) || isOptString(data, 'photoURL', 500)) &&
-        (data.role == 'admin' || data.role == 'user') &&
+        (data.role == 'main_admin' || data.role == 'admin' || data.role == 'user') &&
         (data.status == 'active' || data.status == 'disabled') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -222,7 +385,7 @@ service cloud.firestore {
 
     // --- Collection Rules ---
 
-    // Shared Fittings Catalogue (Admin writes, verified signed-in users read)
+    // Shared Fittings Catalogue (Admin & Main Admin writes, verified signed-in users read)
     match /fittings/{fittingId} {
       allow get: if isValidId(fittingId) && isVerifiedUser();
       allow list: if isVerifiedUser();
@@ -243,12 +406,108 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'jachrisCode', 'regularCode', 'category', 'description',
           'size', 'angle', 'hoseType', 'gatesCode', 'supplierItemCode',
-          'threadType', 'connectionType', 'technicalNotes', 'isSample', 'updatedAt'
+          'threadType', 'connectionType', 'technicalNotes', 'isSample',
+          'stockItemCode', 'mainCategory', 'subcategory', 'brand', 'uom',
+          'avgMonthlyDemand', 'averageCost', 'qtyOnHand', 'minStock', 'maxStock',
+          'binLocation', 'bulkLocation', 'fastMoverStatus', 'stockAlertStatus',
+          'updatedAt'
         ]);
       allow delete: if isValidId(fittingId) && isAdmin();
     }
 
-    // Hazmat Stock Cross-Reference (Admin writes, verified signed-in users read)
+    // ERP Stock Items (Admin & Main Admin writes, verified signed-in users read)
+    match /stockItems/{stockId} {
+      allow get: if isValidId(stockId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(stockId) &&
+        isAdmin() &&
+        isValidStockItem(incoming()) &&
+        incoming().id == stockId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(stockId) &&
+        isAdmin() &&
+        isValidStockItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'itemCode', 'description', 'apn', 'uomCode', 'itemTypeCode',
+          'movementTypeCode', 'buyerCode', 'brand', 'conditionCode', 'warehouseCode',
+          'avgMonthlyDemand', 'averageCost', 'binLocation', 'bulkLocation',
+          'minStock', 'maxStock', 'qtyOnHand', 'mainCategory', 'subcategory',
+          'classificationConfidence', 'categoryOverridden', 'requiresReview', 'reviewReason',
+          'hasMissingInfo', 'missingFields', 'fastMoverStatus', 'stockAlertStatus',
+          'recommendedReplenishment', 'jachrisCode', 'regularCode', 'gatesCode',
+          'supplierItemCode', 'fittingId', 'size', 'angle', 'hoseType',
+          'threadType', 'connectionType', 'importBatchId', 'updatedAt'
+        ]);
+      allow delete: if isValidId(stockId) && isAdmin();
+    }
+
+    // Product Categories (Verified users read, Main Admin manages)
+    match /productCategories/{catId} {
+      allow get: if isValidId(catId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(catId) &&
+        isMainAdmin() &&
+        isValidProductCategory(incoming()) &&
+        incoming().id == catId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(catId) &&
+        isMainAdmin() &&
+        isValidProductCategory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'mainCategory', 'subcategories', 'fastMoverRuleGroup',
+          'description', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(catId) && isMainAdmin();
+    }
+
+    // Fast Mover Threshold Settings (Verified users read, Main Admin manages)
+    match /fastMoverSettings/{settingId} {
+      allow get: if isValidId(settingId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(settingId) &&
+        isMainAdmin() &&
+        isValidFastMoverSetting(incoming()) &&
+        incoming().id == settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) &&
+        isMainAdmin() &&
+        isValidFastMoverSetting(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'hoseThreshold', 'fittingComponentThreshold', 'consumablesThreshold',
+          'consumablesEnabled', 'unclassifiedEnabled', 'categoryRuleOverrides',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isMainAdmin();
+    }
+
+    // Stock Import History (Admin & Main Admin audit log)
+    match /importHistory/{importId} {
+      allow get: if isValidId(importId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(importId) &&
+        isAdmin() &&
+        isValidStockImportHistory(incoming()) &&
+        incoming().id == importId &&
+        incoming().importedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(importId) && isMainAdmin();
+    }
+
+    // Hazmat Stock Cross-Reference (Admin & Main Admin writes, verified signed-in users read)
     match /hazmatStock/{stockId} {
       allow get: if isValidId(stockId) && isVerifiedUser();
       allow list: if isVerifiedUser();
@@ -273,7 +532,7 @@ service cloud.firestore {
       allow delete: if isValidId(stockId) && isAdmin();
     }
 
-    // Gates End Abbreviations Reference (Admin writes, verified signed-in users read)
+    // Gates End Abbreviations Reference (Admin & Main Admin writes, verified signed-in users read)
     match /gatesReferences/{refId} {
       allow get: if isValidId(refId) && isVerifiedUser();
       allow list: if isVerifiedUser();
@@ -295,10 +554,10 @@ service cloud.firestore {
       allow delete: if isValidId(refId) && isAdmin();
     }
 
-    // Users Collection (PII isolated to owner or admin)
+    // Users Collection (PII isolated to owner or Main Admin; only Main Admin manages roles/status)
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && (isOwner(userId) || isMainAdmin());
+      allow list: if isMainAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
       allow create: if isValidId(userId) &&
         isVerifiedUser() &&
         isOwner(userId) &&
@@ -308,7 +567,7 @@ service cloud.firestore {
         incoming().status == 'active' &&
         (
           incoming().role == 'user' ||
-          (isBootstrappedAdmin() && incoming().role == 'admin')
+          (isBootstrappedAdmin() && incoming().role == 'main_admin')
         );
       allow update: if isValidId(userId) &&
         isVerifiedUser() &&
@@ -319,55 +578,58 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           (
-            isAdmin() &&
+            isMainAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'updatedAt'])
           ) ||
           (
             isOwner(userId) &&
-            incoming().role == existing().role &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+            (
+              (incoming().role == existing().role && incoming().status == existing().status &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+              (isBootstrappedAdmin() && incoming().role == 'main_admin' && incoming().status == existing().status &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'photoURL', 'updatedAt']))
+            )
           )
         );
-      allow delete: if isValidId(userId) && isAdmin();
+      allow delete: if isValidId(userId) && isMainAdmin();
     }
 
-    // Search History (Owner-scoped or admin)
+    // Search History (Owner-scoped or Main Admin)
     match /searchHistory/{entryId} {
-      allow get: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isMainAdmin());
       allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
       allow create: if isValidId(entryId) &&
         isVerifiedUser() &&
         isValidSearchHistory(incoming()) &&
         incoming().id == entryId &&
         incoming().createdAt == request.time;
-      allow delete: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isMainAdmin());
     }
 
-    // AI Decoding History (Owner-scoped or admin)
+    // AI Decoding History (Owner-scoped or Main Admin)
     match /aiDecodingHistory/{entryId} {
-      allow get: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isMainAdmin());
       allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
       allow create: if isValidId(entryId) &&
         isVerifiedUser() &&
         isValidAiDecodingHistory(incoming()) &&
         incoming().id == entryId &&
         incoming().createdAt == request.time;
-      allow delete: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(entryId) && isVerifiedUser() && (existing().userId == request.auth.uid || isMainAdmin());
     }
 
-    // Thread Guides (Verified users read, admins manage)
+    // Thread Guides (Verified users read, Main Admin manages)
     match /threadGuides/{guideId} {
       allow get: if isValidId(guideId) && isVerifiedUser();
       allow list: if isVerifiedUser();
       allow create: if isValidId(guideId) &&
-        isAdmin() &&
+        isMainAdmin() &&
         isValidThreadGuide(incoming()) &&
         incoming().id == guideId &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(guideId) &&
-        isAdmin() &&
+        isMainAdmin() &&
         isValidThreadGuide(incoming()) &&
         incoming().id == existing().id &&
         incoming().updatedBy == request.auth.uid &&
@@ -377,21 +639,21 @@ service cloud.firestore {
           'identification', 'measurementGuidance', 'applicableFittings',
           'updatedBy', 'updatedAt'
         ]);
-      allow delete: if isValidId(guideId) && isAdmin();
+      allow delete: if isValidId(guideId) && isMainAdmin();
     }
 
-    // Application Settings (Verified users read, admins manage)
+    // Application Settings (Verified users read, Main Admin manages)
     match /appSettings/{settingId} {
       allow get: if isValidId(settingId) && isVerifiedUser();
       allow list: if isVerifiedUser();
       allow create: if isValidId(settingId) &&
-        isAdmin() &&
+        isMainAdmin() &&
         isValidAppSetting(incoming()) &&
         incoming().id == settingId &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) &&
-        isAdmin() &&
+        isMainAdmin() &&
         isValidAppSetting(incoming()) &&
         incoming().id == existing().id &&
         incoming().updatedBy == request.auth.uid &&
@@ -400,7 +662,7 @@ service cloud.firestore {
           'catalogueName', 'defaultPageSize', 'enableAiPatternFallback',
           'updatedBy', 'updatedAt'
         ]);
-      allow delete: if isValidId(settingId) && isAdmin();
+      allow delete: if isValidId(settingId) && isMainAdmin();
     }
   }
 }

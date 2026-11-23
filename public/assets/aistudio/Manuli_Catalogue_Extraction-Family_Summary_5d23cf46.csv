@@ -1,0 +1,19 @@
+Catalogue,Category / Family,Family Code,Quick Description,Reference Count / Notes
+Fittings,Minifit,MN,Compact two-piece fittings for small-bore braided hydraulic hoses (DN 5–12).,68 individual references indexed; pages 107-112
+Fittings,Multifit,MF,Universal two-piece fitting for wire-braid and wire-spiral hydraulic hoses.,1447 individual references indexed; pages 113-175
+Fittings,Interlock Plus,IP,Heavy-duty two-piece interlock fitting for very-high-pressure spiral hose.,734 individual references indexed; pages 176-221
+Fittings,Interlock Super,IS,Swaged fitting for very-large-bore wire-spiral hydraulic hose.,29 individual references indexed; pages 222-225
+Fittings,Spiralfit,SP,No-skive fitting for wire-spiral and large-bore hydraulic hose.,392 individual references indexed; pages 226-247
+Fittings,Spiralfit GX,SPGX,No-skive GX fitting for wire-spiral and large-bore hydraulic hose.,14 individual references indexed; pages 248-249
+Fittings,Pushlock,PL,Low-pressure hose insert fitting; does not require a swaged ferrule.,32 individual references indexed; pages 250-251
+Fittings,Accessories,ACC,Hydraulic fitting accessory or component listed in the Manuli catalogue.,53 individual references indexed; pages 252-255
+Fittings,One-Piece Kompact,OPK,Compact no-skive one-piece fitting for high-pressure wire-braid and wire-spiral hose.,531 individual references indexed; pages 256-280
+Fittings,One-Piece Flat,OPF,"Compact no-skive, flat-crimp one-piece fitting for wire-braid hose.",563 individual references indexed; pages 281-307
+Fittings,EasyFit,EF,"Threadless axial push-fit connector for quick, direct-to-port installation.",70 individual references indexed; pages 308-311
+Fittings,FastFit,FF,Tool-free plug-and-cartridge quick connector for hydraulic hose assemblies.,71 individual references indexed; pages 312-318
+Fittings,FastFit Disconnectable,FFD,Disconnectable version of the FastFit plug-and-cartridge connector.,8 individual references indexed; pages 319-321
+Fittings,RotoFit,RF,Swivel joint designed to prevent hose twist and reduce torsional stress.,97 individual references indexed; pages 322-332
+Fittings,Adjustable Flange,AF,Rotatable flange fitting for easier hose orientation after installation.,8 individual references indexed; pages 333-334
+Source,Manuli Hydraulic Fittings V2 PDF,,Individual references transcribed from numerical index; compound slash entries separated into individual references. Page-specific configuration details should be checked before ordering.,
+Source,Manuli Hydraulic Hoses V2-1 PDF,,Hose references extracted from technical-data tables. Asterisk suffixes on part references omitted as footnote markers.,
+Coverage note,,,"Catalogue says fittings range comprises over 6,000 references; this workbook captures the individual part references visible in the numerical index and detailed technical-data pages, not every size/connection permutation where a family code is a template.",

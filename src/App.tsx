@@ -1,44 +1,78 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
+  Cloud,
   Database,
+  ExternalLink,
+  Flame,
   Home,
   Layers,
   Loader2,
   LogIn,
   LogOut,
   Menu,
+  RefreshCw,
   Settings,
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
-import { auth, db, googleProvider } from './lib/firebase';
 import {
+  auth,
+  db,
+  FIRESTORE_PRICING_URL,
+  FIRESTORE_UPGRADE_URL,
+  googleProvider,
+  isFirestoreQuotaError,
+} from './lib/firebase';
+import {
+  auditAndSyncHazmatWithAi,
+  BOOTSTRAPPED_ADMIN_EMAIL,
   createFitting,
   DashboardStats,
   deleteFitting,
   ensureUserProfile,
   fetchAppSettings,
   fetchCatalogueSearchIndex,
-  fetchDashboardStats,
+  fetchFastMoverSettings,
   fetchGatesReferencesIndex,
   fetchHazmatStockIndex,
+  fetchStockImportHistory,
+  fetchStockItemsIndex,
   importAttachedSoftrDatabase,
+  importDefaultMiningStockCsv,
   mergeThreadGuidesWithFirestore,
   subscribeUserSearchHistory,
+  syncAeroquipCatalog,
   syncGatesAdaptersCatalog,
   syncHazmatPdfCatalog,
   syncJicCategoryCatalogue,
+  syncManuliCatalog,
+  syncStockItemsToFittingsCatalogue,
   updateFitting,
 } from './lib/firestoreService';
-import { inferFittingCategory } from './lib/fittingClassifier';
 import {
+  computeStatsFromCatalogue,
+  FIRESTORE_CACHE_TTL_MS,
+  loadCachedWorkspaceSnapshot,
+  saveCachedWorkspaceSnapshot,
+} from './lib/localCache';
+import { buildLocalWorkspaceFallback } from './lib/localCatalogueFallback';
+import { inferFittingCategory } from './lib/fittingClassifier';
+import { DEFAULT_FAST_MOVER_SETTINGS } from './lib/stockClassifier';
+import { isStockEligibleForFittingsCatalogue } from './lib/stockToCatalogue';
+import { ClientStockAnalysisResult } from './lib/clientStock';
+import { getUserCapabilities } from './lib/permissions';
+import {
+  FastMoverSettings,
   FittingInput,
   FittingRecord,
   GatesReferenceRecord,
   HazmatStockRecord,
   SearchHistoryEntry,
+  StockImportHistoryEntry,
+  StockItemRecord,
   ThreadStandard,
   UserProfile,
 } from './types/fitting';
@@ -47,12 +81,19 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
 import { FittingsCatalogue } from './components/FittingsCatalogue';
 import { ThreadGuide } from './components/ThreadGuide';
+import { FastMoversDashboard } from './components/FastMoversDashboard';
+import { InventoryAnalytics } from './components/InventoryAnalytics';
 import { FittingFormModal } from './components/FittingFormModal';
 import { FittingDetailModal } from './components/FittingDetailModal';
 import { ImportExportModal } from './components/ImportExportModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 
-type NavTab = 'home' | 'fittings' | 'thread-guide';
+type NavTab =
+  | 'home'
+  | 'fittings'
+  | 'thread-guide'
+  | 'fast-movers'
+  | 'analytics';
 
 const HAZMAT_LOGO_PATH = '/assets/aistudio/download__1__b52e4d97.webp';
 const APP_TAGLINE = 'Engineering reliability. Keeping industry moving';
@@ -72,6 +113,15 @@ function AppShell() {
   const [catalogue, setCatalogue] = useState<FittingRecord[]>([]);
   const [hazmatStock, setHazmatStock] = useState<HazmatStockRecord[]>([]);
   const [gatesReferences, setGatesReferences] = useState<GatesReferenceRecord[]>([]);
+  const [stockItems, setStockItems] = useState<StockItemRecord[]>([]);
+  const [fastMoverSettings, setFastMoverSettings] = useState<FastMoverSettings>({
+    ...DEFAULT_FAST_MOVER_SETTINGS,
+    updatedBy: '',
+  });
+  const [importHistory, setImportHistory] = useState<StockImportHistoryEntry[]>([]);
+  const [selectedStockItem, setSelectedStockItem] = useState<StockItemRecord | null>(null);
+  const [clientStockAnalysis, setClientStockAnalysis] =
+    useState<ClientStockAnalysisResult | null>(null);
   const [stats, setStats] = useState<DashboardStats>({
     totalCodes: 0,
     missingRegularCode: 0,
@@ -87,10 +137,19 @@ function AppShell() {
     total: number;
   } | null>(null);
   const [defaultPageSize, setDefaultPageSize] = useState(25);
-  const [refreshToken, setRefreshToken] = useState(0);
   const [searchHistory, setSearchHistory] = useState<SearchHistoryEntry[]>([]);
   const [threadGuides, setThreadGuides] = useState<ThreadStandard[]>(THREAD_GUIDES);
   const autoImportedRef = useRef(false);
+  const autoStockSeededRef = useRef(false);
+  const autoStockToCatalogueSyncedRef = useRef(false);
+  const [syncingStockToCat, setSyncingStockToCat] = useState(false);
+  const [dataSourceMode, setDataSourceMode] = useState<'firestore' | 'cached' | 'local-fallback'>('firestore');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [quotaBanner, setQuotaBanner] = useState<{
+    active: boolean;
+    dismissed: boolean;
+    detail: string;
+  }>({ active: false, dismissed: false, detail: '' });
 
   // Modals state
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -101,215 +160,560 @@ function AppShell() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
 
-  const isAdmin = userProfile?.role === 'admin' && userProfile?.status === 'active';
+  const capabilities = useMemo(() => getUserCapabilities(userProfile), [userProfile]);
+  const isAdmin = capabilities.isCatalogueAdmin;
 
-  const loadWorkspaceData = useCallback(async (profile: UserProfile) => {
-    setStatsLoading(true);
-    try {
-      const [currentStats, indexRecords, stockRecords, gatesRecords, settings] = await Promise.all([
-        fetchDashboardStats(),
-        fetchCatalogueSearchIndex(),
-        fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
-        fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
-        fetchAppSettings().catch(() => null),
-      ]);
+  const applyWorkspaceSnapshot = useCallback(
+    (snapshot: {
+      catalogue: FittingRecord[];
+      hazmatStock: HazmatStockRecord[];
+      gatesReferences: GatesReferenceRecord[];
+      stockItems: StockItemRecord[];
+      fastMoverSettings: FastMoverSettings;
+      defaultPageSize?: number;
+      stats: DashboardStats;
+      syncedAt: number;
+      source: 'firestore' | 'local-fallback';
+    }, modeOverride?: 'firestore' | 'cached' | 'local-fallback') => {
+      setStats(snapshot.stats);
+      setCatalogue(snapshot.catalogue);
+      setHazmatStock(snapshot.hazmatStock);
+      setGatesReferences(snapshot.gatesReferences);
+      setStockItems(snapshot.stockItems);
+      setFastMoverSettings(snapshot.fastMoverSettings);
+      if (snapshot.defaultPageSize) {
+        setDefaultPageSize(snapshot.defaultPageSize);
+      }
+      setLastSyncedAt(snapshot.syncedAt);
+      setDataSourceMode(
+        modeOverride ?? (snapshot.source === 'local-fallback' ? 'local-fallback' : 'cached')
+      );
+    },
+    []
+  );
 
-      // Automatically populate the attached Softr CSVs (2,286 Fittings + 818 Hazmat Stock + 209 Gates)
-      // when an Admin connects to an empty or sample-only database.
-      const needsInitialDatabaseImport =
-        profile.role === 'admin' &&
-        !autoImportedRef.current &&
-        (currentStats.totalCodes === 0 ||
-          (currentStats.sampleCount > 0 && currentStats.totalCodes <= 20));
+  const activateQuotaFallback = useCallback(
+    async (err: unknown) => {
+      const detail = err instanceof Error ? err.message : String(err || 'Firestore daily quota exceeded.');
+      setQuotaBanner((prev) => ({
+        active: true,
+        dismissed: prev.active ? prev.dismissed : false,
+        detail,
+      }));
 
-      const needsHazmatPdfSync =
-        profile.role === 'admin' &&
-        !autoImportedRef.current &&
-        !needsInitialDatabaseImport &&
-        indexRecords.length > 0 &&
-        (localStorage.getItem('hazmat_pdf_synced_v1') !== '1' ||
-          !indexRecords.some((f) => f.supplierItemCode === 'R2AT04') ||
-          indexRecords.some(
-            (f) => f.jachrisCode === 'HHWB0025' && f.supplierItemCode !== 'R2AT16'
-          ));
+      const cached = await loadCachedWorkspaceSnapshot();
+      if (cached && cached.catalogue.length > 0) {
+        applyWorkspaceSnapshot(
+          cached,
+          cached.source === 'local-fallback' ? 'local-fallback' : 'cached'
+        );
+        return;
+      }
 
-      const needsGatesAdaptersSync =
-        profile.role === 'admin' &&
-        !autoImportedRef.current &&
-        !needsInitialDatabaseImport &&
-        indexRecords.length > 0 &&
-        (localStorage.getItem('gates_adapters_synced_v1') !== '1' ||
-          !indexRecords.some((f) => f.supplierItemCode === 'G60301-0404X') ||
-          indexRecords.some(
-            (f) => /^G609[0-5]\d-/.test(f.supplierItemCode) && f.category === 'Adapter / plug'
-          ) ||
-          indexRecords.some(
-            (f) =>
-              /^G(?:63980|64094|64097|64098|64099|64790|64792|64793|64794|64795|65097|65099|65597|65599|73050|73060)-/.test(
-                f.supplierItemCode
-              ) && f.category !== 'Adapter / plug'
-          ));
+      try {
+        setSyncStatus({
+          active: true,
+          stage: 'Firestore daily quota reached — loading local multi-brand catalogue...',
+          processed: 0,
+          total: 1,
+        });
+        const fallback = await buildLocalWorkspaceFallback();
+        applyWorkspaceSnapshot(fallback, 'local-fallback');
+      } finally {
+        setSyncStatus(null);
+      }
+    },
+    [applyWorkspaceSnapshot]
+  );
 
-      const needsJicCategorySync =
-        profile.role === 'admin' &&
-        !autoImportedRef.current &&
-        !needsInitialDatabaseImport &&
-        indexRecords.length > 0 &&
-        (localStorage.getItem('jic_category_synced_v1') !== '1' ||
-          indexRecords.some((f) => {
-            if (f.isSample || f.category === 'JIC') return false;
-            const inferred = inferFittingCategory({
-              category: f.category,
-              description: f.description,
-              threadType: f.threadType,
-              connectionType: f.connectionType,
-              code: [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]
-                .filter(Boolean)
-                .join(' '),
-            });
-            return inferred === 'JIC';
-          }));
-
-      if (needsInitialDatabaseImport) {
-        autoImportedRef.current = true;
-        try {
-          setSyncStatus({
-            active: true,
-            stage: 'Importing attached Fittings, Hazmat Stock & Gates CSVs to Firestore...',
-            processed: 0,
-            total: 1,
-          });
-          await importAttachedSoftrDatabase(
-            indexRecords,
-            stockRecords,
-            (stage, processed, total) => {
-              setSyncStatus({ active: true, stage, processed, total });
+  const loadWorkspaceData = useCallback(
+    async (profile: UserProfile, forceCloud = false) => {
+      setStatsLoading(true);
+      try {
+        // Check IndexedDB snapshot first so normal page reloads don't scan 10,000+ Firestore docs
+        if (!forceCloud) {
+          const cached = await loadCachedWorkspaceSnapshot();
+          if (cached && cached.catalogue.length > 0) {
+            const ageMs = Date.now() - cached.syncedAt;
+            const cacheValid =
+              (cached.source === 'firestore' && ageMs < FIRESTORE_CACHE_TTL_MS) ||
+              (cached.source === 'local-fallback' && ageMs < 15 * 60 * 1000);
+            if (cacheValid) {
+              applyWorkspaceSnapshot(
+                cached,
+                cached.source === 'local-fallback' ? 'local-fallback' : 'cached'
+              );
+              if (cached.source === 'local-fallback') {
+                setQuotaBanner((prev) => ({
+                  active: true,
+                  dismissed: prev.dismissed,
+                  detail: prev.detail || 'Using local multi-brand fallback until cloud quota resets.',
+                }));
+              }
+              return;
             }
-          );
-          try {
-            localStorage.setItem('hazmat_pdf_synced_v1', '1');
-            localStorage.setItem('gates_adapters_synced_v1', '1');
-            localStorage.setItem('jic_category_synced_v1', '1');
-          } catch {
-            // Ignore storage errors
           }
-          const [freshStats, freshIndex, freshStock, freshGates] = await Promise.all([
-            fetchDashboardStats(),
-            fetchCatalogueSearchIndex(),
-            fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
-            fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
-          ]);
-          setStats(freshStats);
-          setCatalogue(freshIndex);
-          setHazmatStock(freshStock);
-          setGatesReferences(freshGates);
-          setRefreshToken((t) => t + 1);
-        } finally {
-          setSyncStatus(null);
         }
-      } else if (needsHazmatPdfSync || needsGatesAdaptersSync || needsJicCategorySync) {
-        autoImportedRef.current = true;
-        try {
-          let workingCatalogue = indexRecords;
-          if (needsHazmatPdfSync) {
-            setSyncStatus({
-              active: true,
-              stage: 'Matching & syncing Hazmat PDF codes across catalogue...',
-              processed: 0,
-              total: 1,
-            });
-            await syncHazmatPdfCatalog(workingCatalogue, stockRecords, (stage, processed, total) => {
-              setSyncStatus({ active: true, stage, processed, total });
-            });
-            try {
-              localStorage.setItem('hazmat_pdf_synced_v1', '1');
-            } catch {
-              // Ignore storage errors
-            }
-            if (needsGatesAdaptersSync || needsJicCategorySync) {
-              workingCatalogue = await fetchCatalogueSearchIndex();
-            }
-          }
 
-          if (needsGatesAdaptersSync) {
-            setSyncStatus({
-              active: true,
-              stage: 'Syncing Gates Adapter codes & categories to Firestore...',
-              processed: 0,
-              total: 1,
-            });
-            await syncGatesAdaptersCatalog(workingCatalogue, (stage, processed, total) => {
-              setSyncStatus({ active: true, stage, processed, total });
-            });
-            try {
-              localStorage.setItem('gates_adapters_synced_v1', '1');
-            } catch {
-              // Ignore storage errors
-            }
-            if (needsJicCategorySync) {
-              workingCatalogue = await fetchCatalogueSearchIndex();
-            }
-          }
+        const [
+          indexRecords,
+          stockRecords,
+          gatesRecords,
+          settings,
+          loadedStockItems,
+          loadedFmSettings,
+          loadedImportHistory,
+        ] = await Promise.all([
+          fetchCatalogueSearchIndex(),
+          fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
+          fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
+          fetchAppSettings().catch(() => null),
+          fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
+          fetchFastMoverSettings().catch(() => ({
+            ...DEFAULT_FAST_MOVER_SETTINGS,
+            updatedBy: '',
+          })),
+          profile.role === 'main_admin' || profile.role === 'admin'
+            ? fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[])
+            : Promise.resolve([] as StockImportHistoryEntry[]),
+        ]);
 
-          if (needsJicCategorySync) {
+        const currentStats = computeStatsFromCatalogue(indexRecords);
+        setFastMoverSettings(loadedFmSettings);
+        setImportHistory(loadedImportHistory);
+
+        let finalCatalogue = indexRecords;
+        let finalStats = currentStats;
+        let finalHazmatStock = stockRecords;
+        let finalGatesRefs = gatesRecords;
+        let activeStockItems = loadedStockItems;
+
+        const isMainAdminUser = profile.role === 'main_admin' && profile.status === 'active';
+
+        const needsInitialDatabaseImport =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          (currentStats.totalCodes === 0 ||
+            (currentStats.sampleCount > 0 && currentStats.totalCodes <= 20));
+
+        const needsHazmatPdfSync =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('hazmat_pdf_synced_v3') !== '1' ||
+            !indexRecords.some((f) => f.supplierItemCode === 'R2AT04') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'BKHR-16') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'METF18L08') ||
+            indexRecords.some(
+              (f) => f.jachrisCode === 'HHWB0025' && f.supplierItemCode !== 'R2AT16'
+            ));
+
+        const needsGatesAdaptersSync =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('gates_adapters_synced_v1') !== '1' ||
+            !indexRecords.some((f) => f.supplierItemCode === 'G60301-0404X') ||
+            indexRecords.some(
+              (f) => /^G609[0-5]\d-/.test(f.supplierItemCode) && f.category === 'Adapter / plug'
+            ) ||
+            indexRecords.some(
+              (f) =>
+                /^G(?:63980|64094|64097|64098|64099|64790|64792|64793|64794|64795|65097|65099|65597|65599|73050|73060)-/.test(
+                  f.supplierItemCode
+                ) && f.category !== 'Adapter / plug'
+            ));
+
+        const needsJicCategorySync =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('jic_category_synced_v1') !== '1' ||
+            indexRecords.some((f) => {
+              if (f.isSample || f.category === 'JIC') return false;
+              const inferred = inferFittingCategory({
+                category: f.category,
+                description: f.description,
+                threadType: f.threadType,
+                connectionType: f.connectionType,
+                code: [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]
+                  .filter(Boolean)
+                  .join(' '),
+              });
+              return inferred === 'JIC';
+            }));
+
+        const needsHazmatAiAudit =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('hazmat_ai_audit_v2') !== '1' ||
+            !indexRecords.some((f) => f.regularCode === 'CAHU0016' || f.supplierItemCode === 'R816') ||
+            !indexRecords.some((f) => f.regularCode === 'LWB 20' || f.supplierItemCode === 'LWB 20') ||
+            !indexRecords.some((f) => f.regularCode === 'KOMF0808' || f.supplierItemCode === 'KOMF0808') ||
+            !indexRecords.some(
+              (f) =>
+                f.category === 'Quick coupler' &&
+                /CLAW/i.test(f.description) &&
+                /FEMALE/i.test(f.description)
+            ) ||
+            indexRecords.some(
+              (f) =>
+                !f.isSample &&
+                ((f.category === 'DIN' &&
+                  /(SPRING GUARD|BALL VAL|LPBV|HPBV|NPTM20)/i.test(
+                    `${f.description} ${f.regularCode} ${f.supplierItemCode}`
+                  )) ||
+                  (f.category !== 'Hose ferrule' &&
+                    /\b(COLLAR|LAROX)\b/i.test(`${f.description} ${f.regularCode}`)))
+            ));
+
+        const needsAeroquipSync =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('aeroquip_catalogue_synced_v1') !== '1' ||
+            !indexRecords.some((f) => f.supplierItemCode === 'FCM4432' && f.brand === 'Aeroquip') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'FCP0138' && f.brand === 'Aeroquip') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'FBM3011' && f.brand === 'Aeroquip'));
+
+        const needsManuliSync =
+          isMainAdminUser &&
+          !autoImportedRef.current &&
+          !needsInitialDatabaseImport &&
+          indexRecords.length > 0 &&
+          (localStorage.getItem('manuli_catalogue_synced_v1') !== '1' ||
+            !indexRecords.some((f) => f.supplierItemCode === 'H01007006' && f.brand === 'Manuli') ||
+            !indexRecords.some(
+              (f) => f.supplierItemCode === 'OPK20512-06A04' && f.brand === 'Manuli'
+            ) ||
+            !indexRecords.some((f) => f.supplierItemCode === 'M22512' && f.brand === 'Manuli'));
+
+        if (needsInitialDatabaseImport) {
+          autoImportedRef.current = true;
+          try {
             setSyncStatus({
               active: true,
-              stage: 'Checking catalogue for JIC fittings & updating JIC category...',
+              stage: 'Importing attached Fittings, Hazmat Stock & Gates CSVs to Firestore...',
               processed: 0,
               total: 1,
             });
-            await syncJicCategoryCatalogue(
-              workingCatalogue,
+            await importAttachedSoftrDatabase(
+              indexRecords,
               stockRecords,
               (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               }
             );
+            const afterSoftrIndex = await fetchCatalogueSearchIndex();
+            await syncAeroquipCatalog(afterSoftrIndex, (stage, processed, total) => {
+              setSyncStatus({ active: true, stage, processed, total });
+            });
+            await syncManuliCatalog(afterSoftrIndex, (stage, processed, total) => {
+              setSyncStatus({ active: true, stage, processed, total });
+            });
             try {
+              localStorage.setItem('hazmat_pdf_synced_v1', '1');
+              localStorage.setItem('hazmat_pdf_synced_v3', '1');
+              localStorage.setItem('gates_adapters_synced_v1', '1');
               localStorage.setItem('jic_category_synced_v1', '1');
+              localStorage.setItem('hazmat_ai_audit_v2', '1');
+              localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
+              localStorage.setItem('manuli_catalogue_synced_v1', '1');
             } catch {
               // Ignore storage errors
             }
+            const [freshIndex, freshStock, freshGates] = await Promise.all([
+              fetchCatalogueSearchIndex(),
+              fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
+              fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
+            ]);
+            finalCatalogue = freshIndex;
+            finalStats = computeStatsFromCatalogue(freshIndex);
+            finalHazmatStock = freshStock;
+            finalGatesRefs = freshGates;
+          } finally {
+            setSyncStatus(null);
           }
+        } else if (
+          needsHazmatPdfSync ||
+          needsGatesAdaptersSync ||
+          needsJicCategorySync ||
+          needsHazmatAiAudit ||
+          needsAeroquipSync ||
+          needsManuliSync
+        ) {
+          autoImportedRef.current = true;
+          try {
+            let changedCatalogue = false;
+            if (needsHazmatPdfSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Matching & syncing Hazmat Fittings codes from STOCK file...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncHazmatPdfCatalog(indexRecords, stockRecords, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.insertedFromPdf > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('hazmat_pdf_synced_v1', '1');
+                localStorage.setItem('hazmat_pdf_synced_v3', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
 
-          const [freshStats, freshIndex, freshStock] = await Promise.all([
-            fetchDashboardStats(),
-            fetchCatalogueSearchIndex(),
-            fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
-          ]);
-          setStats(freshStats);
-          setCatalogue(freshIndex);
-          setHazmatStock(freshStock);
-          setGatesReferences(gatesRecords);
-          setRefreshToken((t) => t + 1);
-        } finally {
-          setSyncStatus(null);
+            if (needsGatesAdaptersSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Syncing Gates Adapter codes & categories to Firestore...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncGatesAdaptersCatalog(indexRecords, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.insertedMissing > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('gates_adapters_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsJicCategorySync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Checking catalogue for JIC fittings & updating JIC category...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncJicCategoryCatalogue(
+                indexRecords,
+                stockRecords,
+                (stage, processed, total) => {
+                  setSyncStatus({ active: true, stage, processed, total });
+                }
+              );
+              if (r.updatedToJic > 0 || r.updatedOtherCategories > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('jic_category_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsHazmatAiAudit) {
+              setSyncStatus({
+                active: true,
+                stage: 'Using AI to audit Hazmat stock descriptions & categories...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await auditAndSyncHazmatWithAi(
+                indexRecords,
+                stockRecords,
+                (stage, processed, total) => {
+                  setSyncStatus({ active: true, stage, processed, total });
+                }
+              );
+              if (r.missingAddedCount > 0 || r.recategorizedCount > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('hazmat_ai_audit_v2', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsAeroquipSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Adding Aeroquip fittings & hoses to catalogue (deduplicated)...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncAeroquipCatalog(indexRecords, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsManuliSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Adding Manuli hoses & fittings to catalogue (deduplicated)...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncManuliCatalog(indexRecords, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('manuli_catalogue_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (changedCatalogue || needsHazmatPdfSync) {
+              const [freshIndex, freshStock] = await Promise.all([
+                fetchCatalogueSearchIndex(),
+                needsHazmatPdfSync
+                  ? fetchHazmatStockIndex().catch(() => stockRecords)
+                  : Promise.resolve(stockRecords),
+              ]);
+              finalCatalogue = freshIndex;
+              finalStats = computeStatsFromCatalogue(freshIndex);
+              finalHazmatStock = freshStock;
+            }
+          } finally {
+            setSyncStatus(null);
+          }
         }
-      } else {
-        setStats(currentStats);
-        setCatalogue(indexRecords);
-        setHazmatStock(stockRecords);
-        setGatesReferences(gatesRecords);
-      }
 
-      if (settings?.defaultPageSize) {
-        setDefaultPageSize(settings.defaultPageSize);
-      }
-
-      try {
-        const guidesSnap = await getDocs(collection(db, 'threadGuides'));
-        if (!guidesSnap.empty) {
-          setThreadGuides(
-            mergeThreadGuidesWithFirestore(guidesSnap.docs.map((d) => d.data() as Partial<ThreadStandard>))
-          );
+        // Automatically seed Mining stock list Copy.xlsx (1,259 rows) when Main Admin logs in and stockItems is empty
+        if (
+          isMainAdminUser &&
+          loadedStockItems.length === 0 &&
+          !autoStockSeededRef.current
+        ) {
+          autoStockSeededRef.current = true;
+          try {
+            setSyncStatus({
+              active: true,
+              stage: 'Importing Mining stock list Copy.xlsx into Firestore stock catalogue...',
+              processed: 0,
+              total: 1,
+            });
+            await importDefaultMiningStockCsv(
+              loadedStockItems,
+              finalCatalogue,
+              loadedFmSettings,
+              profile.email,
+              (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
+            );
+            const [freshStockItems, freshHistory] = await Promise.all([
+              fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
+              fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[]),
+            ]);
+            activeStockItems = freshStockItems;
+            setImportHistory(freshHistory);
+          } catch {
+            // Non-fatal; admin can trigger manually in Import/Export
+          } finally {
+            setSyncStatus(null);
+          }
         }
-      } catch {
-        // Verified static THREAD_GUIDES remains active
+
+        const hasUnlinkedEligibleStock = activeStockItems.some(
+          (s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId
+        );
+        const needsStockHazmatCodeSync =
+          activeStockItems.length > 0 && localStorage.getItem('hazmat_stock_file_v3') !== '1';
+        if (
+          isMainAdminUser &&
+          (hasUnlinkedEligibleStock || needsStockHazmatCodeSync) &&
+          !autoStockToCatalogueSyncedRef.current
+        ) {
+          autoStockToCatalogueSyncedRef.current = true;
+          try {
+            setSyncStatus({
+              active: true,
+              stage: 'Syncing Fittings Catalogue & Mining Stock with Hazmat STOCK codes...',
+              processed: 0,
+              total: activeStockItems.length,
+            });
+            const res = await syncStockItemsToFittingsCatalogue(
+              activeStockItems,
+              finalCatalogue,
+              (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
+            );
+            try {
+              localStorage.setItem('hazmat_stock_file_v3', '1');
+            } catch {
+              // Ignore storage errors
+            }
+            if (res.insertedToCatalogue > 0 || res.linkedExisting > 0) {
+              const [freshIndex, freshStockItems] = await Promise.all([
+                fetchCatalogueSearchIndex(),
+                fetchStockItemsIndex().catch(() => activeStockItems),
+              ]);
+              finalCatalogue = freshIndex;
+              finalStats = computeStatsFromCatalogue(freshIndex);
+              activeStockItems = freshStockItems;
+            }
+          } catch {
+            // Non-fatal; admin can retry from Fittings or Import/Export
+          } finally {
+            setSyncStatus(null);
+          }
+        }
+
+        const syncedAt = Date.now();
+        applyWorkspaceSnapshot(
+          {
+            catalogue: finalCatalogue,
+            hazmatStock: finalHazmatStock,
+            gatesReferences: finalGatesRefs,
+            stockItems: activeStockItems,
+            fastMoverSettings: loadedFmSettings,
+            defaultPageSize: settings?.defaultPageSize,
+            stats: finalStats,
+            syncedAt,
+            source: 'firestore',
+          },
+          'firestore'
+        );
+        setQuotaBanner({ active: false, dismissed: false, detail: '' });
+
+        // Persist full snapshot to IndexedDB so reloads use 0 read units
+        void saveCachedWorkspaceSnapshot({
+          syncedAt,
+          source: 'firestore',
+          catalogue: finalCatalogue,
+          hazmatStock: finalHazmatStock,
+          gatesReferences: finalGatesRefs,
+          stockItems: activeStockItems,
+          fastMoverSettings: loadedFmSettings,
+          defaultPageSize: settings?.defaultPageSize,
+          stats: finalStats,
+        });
+
+        try {
+          const guidesSnap = await getDocs(collection(db, 'threadGuides'));
+          if (!guidesSnap.empty) {
+            setThreadGuides(
+              mergeThreadGuidesWithFirestore(guidesSnap.docs.map((d) => d.data() as Partial<ThreadStandard>))
+            );
+          }
+        } catch {
+          // Verified static THREAD_GUIDES remains active
+        }
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          await activateQuotaFallback(err);
+          return;
+        }
+        throw err;
+      } finally {
+        setStatsLoading(false);
       }
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
+    },
+    [activateQuotaFallback, applyWorkspaceSnapshot]
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -320,42 +724,77 @@ function AppShell() {
         setCatalogue([]);
         setHazmatStock([]);
         setGatesReferences([]);
+        setStockItems([]);
+        setImportHistory([]);
         setSearchHistory([]);
+        setClientStockAnalysis(null);
+        setQuotaBanner({ active: false, dismissed: false, detail: '' });
         setAuthReady(true);
         return;
       }
 
       try {
-        const profile = await ensureUserProfile({
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL,
-        });
+        let profile: UserProfile;
+        try {
+          profile = await ensureUserProfile({
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName,
+            photoURL: user.photoURL,
+          });
+        } catch (profileErr) {
+          if (isFirestoreQuotaError(profileErr)) {
+            const isBootstrapAdmin =
+              (user.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+            profile = {
+              uid: user.uid,
+              email: user.email || '',
+              displayName: user.displayName || user.email || 'Hazmat User',
+              photoURL: user.photoURL || undefined,
+              role: isBootstrapAdmin ? 'main_admin' : 'user',
+              status: 'active',
+            };
+          } else {
+            throw profileErr;
+          }
+        }
+
         setUserProfile(profile);
         setAuthReady(true);
         if (profile.status === 'active') {
           await loadWorkspaceData(profile);
         }
       } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          await activateQuotaFallback(err);
+          setAuthReady(true);
+          return;
+        }
         setAuthError(err instanceof Error ? err.message : 'Unable to initialize user profile.');
         setAuthReady(true);
       }
     });
 
     return () => unsub();
-  }, [loadWorkspaceData]);
+  }, [activateQuotaFallback, loadWorkspaceData]);
 
   useEffect(() => {
     if (!firebaseUser || userProfile?.status !== 'active') return;
-    const unsub = subscribeUserSearchHistory(firebaseUser.uid, setSearchHistory);
+    const unsub = subscribeUserSearchHistory(firebaseUser.uid, setSearchHistory, (err) => {
+      if (isFirestoreQuotaError(err)) {
+        setQuotaBanner((prev) => ({
+          active: true,
+          dismissed: prev.active ? prev.dismissed : false,
+          detail: prev.detail || 'Firestore daily quota exceeded during history sync.',
+        }));
+      }
+    });
     return () => unsub();
   }, [firebaseUser, userProfile?.status]);
 
-  const refreshCatalogue = async () => {
+  const refreshCatalogue = async (forceCloud = true) => {
     if (!userProfile) return;
-    await loadWorkspaceData(userProfile);
-    setRefreshToken((t) => t + 1);
+    await loadWorkspaceData(userProfile, forceCloud);
   };
 
   const handleSignIn = async () => {
@@ -385,11 +824,65 @@ function AppShell() {
     await refreshCatalogue();
   };
 
+  const handleManualSyncStockToCatalogue = async () => {
+    if (!isAdmin || stockItems.length === 0) return;
+    setSyncingStockToCat(true);
+    setSyncStatus({
+      active: true,
+      stage: 'Adding uploaded fittings & hoses to Fittings Catalogue...',
+      processed: 0,
+      total: stockItems.length,
+    });
+    try {
+      await syncStockItemsToFittingsCatalogue(
+        stockItems,
+        catalogue,
+        (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
+      );
+      await refreshCatalogue();
+    } finally {
+      setSyncStatus(null);
+      setSyncingStockToCat(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!capabilities.canViewFastMovers && activeTab === 'fast-movers') {
+      setActiveTab('home');
+    }
+  }, [capabilities.canViewFastMovers, activeTab]);
+
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
-    { id: 'fittings', label: 'Fittings', icon: <Layers className="w-4 h-4" /> },
+    { id: 'fittings', label: 'Catalogue', icon: <Layers className="w-4 h-4" /> },
+    ...(capabilities.canViewFastMovers
+      ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', icon: <Flame className="w-4 h-4" /> }]
+      : []),
+    { id: 'analytics', label: 'Inventory Analytics', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'thread-guide', label: 'Thread guide', icon: <BookOpen className="w-4 h-4" /> },
   ];
+
+  const linkedDetailStock = useMemo(() => {
+    if (!detailRecord) return null;
+    const byId = stockItems.find((s) => s.fittingId === detailRecord.id);
+    if (byId) return byId;
+    const keys = [
+      detailRecord.stockItemCode,
+      detailRecord.jachrisCode,
+      detailRecord.gatesCode,
+      detailRecord.regularCode,
+      detailRecord.supplierItemCode,
+    ]
+      .filter(Boolean)
+      .map((c) => c!.trim().toUpperCase());
+    return (
+      stockItems.find((s) =>
+        [s.itemCode, s.apn, s.jachrisCode, s.regularCode, s.gatesCode, s.supplierItemCode]
+          .filter(Boolean)
+          .some((c) => keys.includes(c.trim().toUpperCase()))
+      ) ?? null
+    );
+  }, [detailRecord, stockItems]);
 
   const isDisabledAccount = userProfile?.status === 'disabled';
 
@@ -413,8 +906,8 @@ function AppShell() {
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-white truncate">Hazmat</div>
-          <div className="text-xs text-slate-400 truncate">Fittings Decoder</div>
+          <div className="text-base font-semibold text-white truncate">Hazmat</div>
+          <div className="text-sm text-slate-400 truncate">Fittings Decoder</div>
         </div>
       </div>
 
@@ -430,7 +923,7 @@ function AppShell() {
                 setActiveTab(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 text-[15px] font-medium rounded-md transition-colors cursor-pointer ${
                 active
                   ? 'bg-blue-600 text-white'
                   : 'text-slate-300 hover:text-white hover:bg-white/[0.04]'
@@ -450,20 +943,20 @@ function AppShell() {
                 setImportModalOpen(true);
                 setMobileMenuOpen(false);
               }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
+              className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
             >
               <Database className="w-4 h-4" />
               <span>Import & Export</span>
             </button>
 
-            {isAdmin && (
+            {capabilities.canManageUsersAndBackend && (
               <button
                 type="button"
                 onClick={() => {
                   setAdminModalOpen(true);
                   setMobileMenuOpen(false);
                 }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
+                className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
                 <span>Admin & Users</span>
@@ -486,25 +979,52 @@ function AppShell() {
                   className="w-8 h-8 rounded-md object-cover border border-[#2A3242] shrink-0"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-md bg-[#181E29] border border-[#2A3242] flex items-center justify-center text-xs font-semibold text-slate-200 shrink-0">
+                <div className="w-8 h-8 rounded-md bg-[#181E29] border border-[#2A3242] flex items-center justify-center text-sm font-semibold text-slate-200 shrink-0">
                   {(userProfile.displayName || userProfile.email || 'U')[0].toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-white truncate">
+                <div className="text-sm font-medium text-white truncate">
                   {userProfile.displayName}
                 </div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {userProfile.role === 'admin' ? 'Administrator' : 'Standard user'}
+                <div
+                  className={`text-xs truncate ${
+                    capabilities.isMainAdmin
+                      ? 'text-amber-300 font-medium'
+                      : capabilities.isCatalogueAdmin
+                        ? 'text-blue-400'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {capabilities.roleLabel}
                 </div>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => void handleSignOut()}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-[#151A24] hover:bg-[#1C2330] border border-[#252D3D] rounded-md transition-colors cursor-pointer"
+              disabled={statsLoading}
+              onClick={() => void refreshCatalogue(true)}
+              className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+              title="Pull latest updates from Cloud Firestore"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Cloud className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <span className="truncate">
+                  {dataSourceMode === 'local-fallback'
+                    ? 'Local Fallback'
+                    : dataSourceMode === 'cached' && lastSyncedAt
+                      ? `Cached ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Cloud Synced'}
+                </span>
+              </span>
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${statsLoading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 hover:text-white bg-[#151A24] hover:bg-[#1C2330] border border-[#252D3D] rounded-md transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
               Sign out
             </button>
           </div>
@@ -512,9 +1032,9 @@ function AppShell() {
           <button
             type="button"
             onClick={() => void handleSignIn()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer"
           >
-            <LogIn className="w-3.5 h-3.5" />
+            <LogIn className="w-4 h-4" />
             Sign in with Google
           </button>
         )}
@@ -530,10 +1050,10 @@ function AppShell() {
       </aside>
 
       {/* Mobile / Tablet Compact Header */}
-      <header className="lg:hidden flex items-center justify-between px-4 py-3 bg-[#0E1118] border-b border-[#1F2532] sticky top-0 z-40">
+      <header className="lg:hidden flex items-center justify-between px-4 py-2.5 bg-[#0E1118] border-b border-[#1F2532] sticky top-0 z-40">
         <div className="flex items-center gap-2.5 min-w-0">
           {!logoFailed && (
-            <div className="h-8 bg-white rounded px-1.5 py-0.5 border border-[#2A3242] flex items-center justify-center shrink-0">
+            <div className="h-7 bg-white rounded px-1.5 py-0.5 border border-[#2A3242] flex items-center justify-center shrink-0">
               <img
                 src={HAZMAT_LOGO_PATH}
                 alt="Hazmat Innovations"
@@ -569,11 +1089,61 @@ function AppShell() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 w-full flex flex-col justify-between p-4 sm:p-6 lg:p-8 max-w-[1440px]">
+      <main className="flex-1 min-w-0 w-full flex flex-col justify-between p-4 sm:p-6 lg:p-8 max-w-[1640px] mx-auto">
         <div className="flex-1 min-w-0 w-full">
+          {quotaBanner.active && !quotaBanner.dismissed && (
+            <div className="mb-5 p-4 bg-amber-950/35 border border-amber-700/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 text-sm text-amber-100">
+                <div className="font-semibold text-amber-300">
+                  Firestore Daily Read Quota Exceeded — Running in Local / Cached Mode
+                </div>
+                <p className="text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+                  Your free-tier Firestore daily read limit (50,000 read units/day) was reached and resets tomorrow. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={FIRESTORE_UPGRADE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded transition-colors"
+                >
+                  Upgrade Plan
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href={FIRESTORE_PRICING_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181E29] hover:bg-[#232B3A] text-slate-200 border border-[#2F384A] rounded transition-colors"
+                >
+                  Quota Info
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <button
+                  type="button"
+                  disabled={statsLoading}
+                  onClick={() => void refreshCatalogue(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#181E29] hover:bg-[#232B3A] text-amber-200 border border-amber-700/50 rounded cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
+                  Retry Sync
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuotaBanner((prev) => ({ ...prev, dismissed: true }))}
+                  aria-label="Dismiss quota notice"
+                  className="p-1 text-amber-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {syncStatus?.active && (
             <div className="mb-5 p-4 bg-blue-950/30 border border-blue-800/50 rounded-lg space-y-2">
-              <div className="flex items-center justify-between text-xs text-blue-200">
+              <div className="flex items-center justify-between text-sm text-blue-200">
                 <span className="inline-flex items-center gap-2 font-medium">
                   <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
                   {syncStatus.stage}
@@ -610,58 +1180,80 @@ function AppShell() {
                   HZ
                 </div>
               )}
-              <h1 className="text-lg font-semibold text-white tracking-tight">
+              <h1 className="text-xl font-semibold text-white tracking-tight">
                 Hazmat Fittings Decoder
               </h1>
-              <p className="mt-1.5 text-sm font-medium text-blue-300">
+              <p className="mt-1.5 text-base font-medium text-blue-300">
                 {APP_TAGLINE}
               </p>
-              <div className="mt-5 inline-flex items-center gap-2 text-xs text-slate-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+              <div className="mt-5 inline-flex items-center gap-2 text-sm text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
                 <span>Connecting to Hazmat Firestore workspace...</span>
               </div>
             </div>
           ) : isDisabledAccount ? (
             <div className="max-w-lg mx-auto mt-16 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-3">
-              <h2 className="text-lg font-semibold text-white">Account Disabled</h2>
-              <p className="text-sm text-slate-400">
+              <h2 className="text-xl font-semibold text-white">Account Disabled</h2>
+              <p className="text-base text-slate-400">
                 Your access has been disabled by an administrator. Contact your Hazmat system owner to reactivate your account.
               </p>
             </div>
           ) : !firebaseUser && activeTab !== 'thread-guide' ? (
-            <div className="max-w-xl mx-auto mt-12 bg-[#12161F] border border-[#252C3A] rounded-lg p-8 space-y-5">
-              <div className="flex items-center gap-3.5">
+            <div className="max-w-3xl mx-auto mt-8 sm:mt-14 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 sm:p-8 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 {!logoFailed && (
-                  <div className="bg-white rounded-md px-2.5 py-1.5 border border-[#2A3242] flex items-center justify-center shrink-0">
+                  <div className="bg-white rounded-md px-3 py-2 border border-[#2A3242] flex items-center justify-center shrink-0 self-start">
                     <img
                       src={HAZMAT_LOGO_PATH}
                       alt="Hazmat Innovations"
                       referrerPolicy="no-referrer"
                       onError={() => setLogoFailed(true)}
-                      className="h-10 w-auto object-contain"
+                      className="h-11 w-auto object-contain"
                     />
                   </div>
                 )}
-                <div>
-                  <h1 className="text-xl font-semibold text-white">
+                <div className="min-w-0">
+                  <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
                     Hazmat Fittings Decoder – Fitting Translator
                   </h1>
-                  <p className="text-xs font-medium text-blue-300 mt-0.5">
+                  <p className="text-sm font-medium text-blue-300 mt-1">
                     {APP_TAGLINE}
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Sign in to query the Firestore fittings catalogue, run AI order decoding, and manage records.
                   </p>
                 </div>
               </div>
 
+              <p className="text-base text-slate-300 leading-relaxed">
+                Sign in with your Google workspace account to look up cross-referenced hydraulic codes, decode scanned order sheets with AI, and inspect verified thread specifications.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
+                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-sm font-semibold text-white">Cross-Reference Lookup</div>
+                  <div className="text-sm text-slate-400 mt-1">
+                    Translate Item, Regular, Gates, and Hazmat stock codes.
+                  </div>
+                </div>
+                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-sm font-semibold text-white">AI Order &amp; OCR Decoding</div>
+                  <div className="text-sm text-slate-400 mt-1">
+                    Extract part lines from PDFs, photos, and requisition text.
+                  </div>
+                </div>
+                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-sm font-semibold text-white">11 Thread Standards</div>
+                  <div className="text-sm text-slate-400 mt-1">
+                    JIC, ORFS, BSP, NPT, DIN, Komatsu, and SAE flanges.
+                  </div>
+                </div>
+              </div>
+
               {authError && (
-                <div className="p-3 bg-red-950/40 border border-red-800/60 rounded text-xs text-red-200">
+                <div className="p-3 bg-red-950/40 border border-red-800/60 rounded text-sm text-red-200">
                   {authError}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => void handleSignIn()}
@@ -673,7 +1265,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('thread-guide')}
-                  className="px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
                 >
                   Open Thread guide
                 </button>
@@ -686,6 +1278,7 @@ function AppShell() {
                   catalogue={catalogue}
                   hazmatStock={hazmatStock}
                   gatesReferences={gatesReferences}
+                  stockItems={stockItems}
                   stats={stats}
                   statsLoading={statsLoading}
                   isAdmin={isAdmin}
@@ -706,10 +1299,11 @@ function AppShell() {
               {activeTab === 'fittings' && (
                 <FittingsCatalogue
                   catalogue={catalogue}
-                  totalCount={stats.totalCodes}
+                  stockItems={stockItems}
+                  fastMoverSettings={fastMoverSettings}
                   defaultPageSize={defaultPageSize}
                   isAdmin={isAdmin}
-                  refreshToken={refreshToken}
+                  canViewFastMovers={capabilities.canViewFastMovers}
                   onAddFitting={() => {
                     setFormMode('create');
                     setEditingRecord(null);
@@ -725,6 +1319,52 @@ function AppShell() {
                   }}
                   onDeleteFitting={handleDeleteRecord}
                   onOpenImportExport={() => setImportModalOpen(true)}
+                  onSyncStockToCatalogue={handleManualSyncStockToCatalogue}
+                  syncingStock={syncingStockToCat}
+                  onStockUpdated={refreshCatalogue}
+                  selectedStockItemExternally={selectedStockItem}
+                  onClearExternalStockSelection={() => setSelectedStockItem(null)}
+                />
+              )}
+
+              {activeTab === 'fast-movers' && capabilities.canViewFastMovers && (
+                <FastMoversDashboard
+                  stockItems={stockItems}
+                  catalogue={catalogue}
+                  fastMoverSettings={fastMoverSettings}
+                  isAdmin={isAdmin}
+                  canViewFastMovers={capabilities.canViewFastMovers}
+                  canConfigureThresholds={capabilities.canManageSettingsAndRules}
+                  clientAnalysis={clientStockAnalysis}
+                  onClientAnalysisChange={setClientStockAnalysis}
+                  onOpenStockItem={(item) => {
+                    const matchedStock = stockItems.find((s) => s.id === item.id);
+                    if (matchedStock) {
+                      setSelectedStockItem(matchedStock);
+                      setActiveTab('fittings');
+                      return;
+                    }
+                    if (item.fittingId) {
+                      const matchedFitting = catalogue.find((f) => f.id === item.fittingId);
+                      if (matchedFitting) {
+                        setDetailRecord(matchedFitting);
+                      }
+                    }
+                  }}
+                  onOpenThresholdSettings={() => setAdminModalOpen(true)}
+                  onStockUpdated={refreshCatalogue}
+                />
+              )}
+
+              {activeTab === 'analytics' && (
+                <InventoryAnalytics
+                  stockItems={stockItems}
+                  canViewFastMovers={capabilities.canViewFastMovers}
+                  canViewPrices={capabilities.canViewPrices}
+                  onOpenStockItem={(item) => {
+                    setSelectedStockItem(item);
+                    setActiveTab('fittings');
+                  }}
                 />
               )}
 
@@ -733,9 +1373,9 @@ function AppShell() {
           )}
         </div>
 
-        <footer className="mt-10 pt-4 border-t border-[#1F2532] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+        <footer className="mt-10 pt-4 border-t border-[#1F2532] flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-400">
           <span>Hazmat Fittings Decoder · {APP_TAGLINE}</span>
-          <span className="font-medium text-slate-300">David Mwelwa - Software Developer</span>
+          <span className="font-medium text-slate-300 border-[#90a1b9]">David Mwelwa - Software Developer</span>
         </footer>
       </main>
 
@@ -751,7 +1391,9 @@ function AppShell() {
 
       <FittingDetailModal
         record={detailRecord}
+        linkedStock={linkedDetailStock}
         isAdmin={isAdmin}
+        canViewFastMovers={capabilities.canViewFastMovers}
         onClose={() => setDetailRecord(null)}
         onEdit={(rec) => {
           setFormMode('edit');
@@ -764,9 +1406,16 @@ function AppShell() {
 
       <ImportExportModal
         isOpen={importModalOpen}
-        isAdmin={isAdmin}
+        canUploadCatalogue={capabilities.canUploadCatalogue}
+        canRunSystemSyncs={capabilities.canRunSystemSyncs}
+        canViewFastMovers={capabilities.canViewFastMovers}
+        canViewPrices={capabilities.canViewPrices}
         catalogue={catalogue}
         hazmatStock={hazmatStock}
+        stockItems={stockItems}
+        fastMoverSettings={fastMoverSettings}
+        importHistory={importHistory}
+        userEmail={userProfile?.email || ''}
         sampleCount={stats.sampleCount}
         onClose={() => setImportModalOpen(false)}
         onCompleted={refreshCatalogue}
@@ -775,7 +1424,10 @@ function AppShell() {
       {userProfile && (
         <AdminPanelModal
           isOpen={adminModalOpen}
+          isMainAdmin={capabilities.isMainAdmin}
           currentUid={userProfile.uid}
+          stockItems={stockItems}
+          fastMoverSettings={fastMoverSettings}
           onClose={() => setAdminModalOpen(false)}
           onSettingsUpdated={refreshCatalogue}
         />

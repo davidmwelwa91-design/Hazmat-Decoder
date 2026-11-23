@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'user';
+export type UserRole = 'main_admin' | 'admin' | 'user';
 export type UserStatus = 'active' | 'disabled';
 
 export interface UserProfile {
@@ -11,6 +11,19 @@ export interface UserProfile {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export type StockMainCategory =
+  | 'Hydraulic hoses'
+  | 'Hydraulic fittings and adapters'
+  | 'Hydraulic couplings'
+  | 'Hydraulic accessories'
+  | 'Hydraulic components'
+  | 'Other workshop consumables'
+  | 'Unclassified';
+
+export type FastMoverStatus = 'FAST MOVER' | 'NON-FAST MOVER';
+
+export type StockAlertStatus = 'CRITICAL' | 'REORDER' | 'LOW STOCK' | 'ADEQUATE' | 'NO MIN';
 
 export interface FittingRecord {
   id: string;
@@ -27,12 +40,161 @@ export interface FittingRecord {
   connectionType: string;
   technicalNotes: string;
   isSample: boolean;
+  // Integrated Stock Catalogue fields (optional, populated when linked/imported from stock list)
+  stockItemCode?: string;
+  mainCategory?: StockMainCategory;
+  subcategory?: string;
+  brand?: string;
+  uom?: string;
+  avgMonthlyDemand?: number;
+  averageCost?: number;
+  qtyOnHand?: number;
+  minStock?: number;
+  maxStock?: number;
+  binLocation?: string;
+  bulkLocation?: string;
+  fastMoverStatus?: FastMoverStatus;
+  stockAlertStatus?: StockAlertStatus;
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
 export type FittingInput = Omit<FittingRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>;
+
+export interface StockItemRecord {
+  id: string;
+  itemCode: string;
+  description: string;
+  apn: string;
+  uomCode: string;
+  itemTypeCode: string;
+  movementTypeCode: string;
+  buyerCode: string;
+  brand: string;
+  conditionCode: string;
+  warehouseCode: string;
+  avgMonthlyDemand: number;
+  averageCost: number;
+  binLocation: string;
+  bulkLocation: string;
+  minStock: number;
+  maxStock: number;
+  qtyOnHand: number;
+  // Classification & Fitting Integration
+  mainCategory: StockMainCategory;
+  subcategory: string;
+  classificationConfidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  categoryOverridden: boolean;
+  requiresReview: boolean;
+  reviewReason: string;
+  hasMissingInfo: boolean;
+  missingFields: string[];
+  // Fast Mover & Stock Replenishment
+  fastMoverStatus: FastMoverStatus;
+  stockAlertStatus: StockAlertStatus;
+  recommendedReplenishment: number | null;
+  // Linked fitting cross-reference & inferred engineering attributes
+  jachrisCode: string;
+  regularCode: string;
+  gatesCode: string;
+  supplierItemCode: string;
+  fittingId: string;
+  size: string;
+  angle: string;
+  hoseType: string;
+  threadType: string;
+  connectionType: string;
+  importBatchId: string;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type StockItemInput = Omit<StockItemRecord, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>;
+
+export interface ProductCategoryRecord {
+  id: string;
+  mainCategory: StockMainCategory;
+  subcategories: string[];
+  fastMoverRuleGroup: 'HOSE' | 'FITTING_COMPONENT' | 'CONSUMABLE' | 'UNCLASSIFIED';
+  description: string;
+  updatedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface FastMoverSettings {
+  id: string;
+  hoseThreshold: number;
+  fittingComponentThreshold: number;
+  consumablesThreshold: number;
+  consumablesEnabled: boolean;
+  unclassifiedEnabled: boolean;
+  categoryRuleOverrides: Record<string, { enabled: boolean; threshold: number }>;
+  updatedBy: string;
+  updatedAt?: unknown;
+}
+
+export interface StockImportHistoryEntry {
+  id: string;
+  fileName: string;
+  sourceType: 'EXCEL' | 'CSV' | 'DEFAULT_SEED';
+  totalRows: number;
+  importedCount: number;
+  updatedCount: number;
+  skippedDuplicateCount: number;
+  requiresReviewCount: number;
+  missingInfoCount: number;
+  fastMoversDetected: number;
+  importedBy: string;
+  importedByEmail: string;
+  createdAt?: unknown;
+}
+
+export interface RawStockSpreadsheetRow {
+  rowNumber: number;
+  itemCode: string;
+  description: string;
+  apn: string;
+  uomCode: string;
+  itemTypeCode: string;
+  movementTypeCode: string;
+  buyerCode: string;
+  brand: string;
+  conditionCode: string;
+  warehouseCode: string;
+  avgMonthlyDemand: number;
+  averageCost: number;
+  binLocation: string;
+  bulkLocation: string;
+  minStock: number;
+  maxStock: number;
+  qtyOnHand: number;
+  missingFields: string[];
+  rawWarnings: string[];
+}
+
+export interface StockImportPreviewItem {
+  docId: string;
+  action: 'INSERT' | 'UPDATE' | 'SKIP_DUPLICATE';
+  record: StockItemInput;
+  existingDocId?: string;
+}
+
+export interface StockImportPreviewResult {
+  fileName: string;
+  totalRows: number;
+  validRows: number;
+  toInsertCount: number;
+  toUpdateCount: number;
+  duplicateInFileCount: number;
+  unchangedSkippedCount: number;
+  requiresReviewCount: number;
+  missingInfoCount: number;
+  fastMoversCount: number;
+  categoryBreakdown: Record<StockMainCategory, number>;
+  previewItems: StockImportPreviewItem[];
+}
 
 export interface HazmatStockRecord {
   id: string;
@@ -70,6 +232,7 @@ export type MatchPriorityType =
   | 'NOT_FOUND';
 
 export interface PatternInterpretation {
+  detectedBrand?: string;
   detectedStandard?: string;
   detectedSize?: string;
   detectedAngle?: string;
@@ -86,6 +249,7 @@ export interface SingleDecodeResult {
   exactMatch?: FittingRecord;
   partialMatches: FittingRecord[];
   similarMatches: FittingRecord[];
+  crossBrandMatches?: FittingRecord[];
   hazmatStockMatches?: HazmatStockRecord[];
   autoAddedFitting?: FittingRecord;
   patternInterpretation?: PatternInterpretation;
@@ -102,6 +266,7 @@ export interface AiOrderLineResult {
   uncertain: boolean;
   uncertaintyReason: string;
   fittingDescription: string;
+  brand?: string;
   category?: string;
   jachrisCode: string;
   regularCode: string;
@@ -170,3 +335,4 @@ export interface AppSettings {
   updatedBy: string;
   updatedAt?: unknown;
 }
+

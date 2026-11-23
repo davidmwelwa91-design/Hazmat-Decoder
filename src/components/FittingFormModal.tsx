@@ -85,6 +85,15 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
     }
   }, [isOpen, mode, initialRecord, prefill]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -95,7 +104,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
       !form.gatesCode.trim() &&
       !form.supplierItemCode.trim()
     ) {
-      setError('Enter at least one code (Jachris, Regular, Gates, or Hazmat / Supplier code).');
+      setError('Enter at least one code (Item, Regular, Gates, or Hazmat / Supplier code).');
       return;
     }
     setSaving(true);
@@ -111,15 +120,23 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-hidden">
-      <div className="w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className="my-auto w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl"
+      >
         <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#222834]">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="text-xl font-semibold text-white">
               {mode === 'edit' ? 'Edit fitting record' : 'Add new fitting'}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Duplicate Jachris codes are automatically checked before saving to Firestore.
+            <p className="text-sm text-slate-400 mt-0.5">
+              Duplicate item codes are automatically checked before saving to Firestore.
             </p>
           </div>
           <button
@@ -143,8 +160,8 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Jachris code
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                Item code
               </label>
               <input
                 type="text"
@@ -157,7 +174,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Regular code</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Regular code</label>
               <input
                 type="text"
                 maxLength={120}
@@ -169,7 +186,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Gates code</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Gates code</label>
               <input
                 type="text"
                 maxLength={80}
@@ -181,7 +198,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Hazmat / Supplier code</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Hazmat / Supplier code</label>
               <input
                 type="text"
                 maxLength={80}
@@ -193,7 +210,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Category</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Category</label>
               <input
                 type="text"
                 list="fitting-categories"
@@ -211,7 +228,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Size</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Size</label>
               <input
                 type="text"
                 maxLength={60}
@@ -223,7 +240,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Angle</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Angle</label>
               <input
                 type="text"
                 list="fitting-angles"
@@ -241,7 +258,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Hose type</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Hose type</label>
               <input
                 type="text"
                 maxLength={80}
@@ -253,7 +270,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Thread type</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Thread type</label>
               <input
                 type="text"
                 list="fitting-threads"
@@ -271,7 +288,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Connection type</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Connection type</label>
               <input
                 type="text"
                 maxLength={80}
@@ -284,7 +301,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Description</label>
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">Description</label>
             <input
               type="text"
               maxLength={500}
@@ -296,7 +313,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Technical notes</label>
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">Technical notes</label>
             <textarea
               rows={3}
               maxLength={1500}

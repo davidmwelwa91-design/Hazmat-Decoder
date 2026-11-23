@@ -76,6 +76,20 @@
           "type": "boolean",
           "description": "Indicates whether the record is an explicitly marked starter sample record."
         },
+        "stockItemCode": { "type": "string", "maxLength": 120 },
+        "mainCategory": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "uom": { "type": "string", "maxLength": 40 },
+        "avgMonthlyDemand": { "type": "number" },
+        "averageCost": { "type": "number" },
+        "qtyOnHand": { "type": "number" },
+        "minStock": { "type": "number" },
+        "maxStock": { "type": "number" },
+        "binLocation": { "type": "string", "maxLength": 60 },
+        "bulkLocation": { "type": "string", "maxLength": 60 },
+        "fastMoverStatus": { "type": "string", "enum": ["FAST MOVER", "NON-FAST MOVER"] },
+        "stockAlertStatus": { "type": "string", "enum": ["CRITICAL", "REORDER", "LOW STOCK", "ADEQUATE", "NO MIN"] },
         "createdBy": {
           "type": "string",
           "description": "UID of the administrator who created the record.",
@@ -239,8 +253,8 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "user"],
-          "description": "Role-based access control role."
+          "enum": ["main_admin", "admin", "user"],
+          "description": "Role-based access control role (Main Admin, Admin, or Standard User)."
         },
         "status": {
           "type": "string",
@@ -459,12 +473,144 @@
         }
       },
       "required": ["id", "catalogueName", "defaultPageSize", "enableAiPatternFallback", "updatedBy", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Hazmat ERP inventory stock item integrated with hydraulic classification, fast mover analysis, and fitting cross-references.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemCode": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "apn": { "type": "string", "maxLength": 120 },
+        "uomCode": { "type": "string", "maxLength": 40 },
+        "itemTypeCode": { "type": "string", "maxLength": 40 },
+        "movementTypeCode": { "type": "string", "maxLength": 40 },
+        "buyerCode": { "type": "string", "maxLength": 40 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "conditionCode": { "type": "string", "maxLength": 40 },
+        "warehouseCode": { "type": "string", "maxLength": 40 },
+        "avgMonthlyDemand": { "type": "number" },
+        "averageCost": { "type": "number" },
+        "binLocation": { "type": "string", "maxLength": 60 },
+        "bulkLocation": { "type": "string", "maxLength": 60 },
+        "minStock": { "type": "number" },
+        "maxStock": { "type": "number" },
+        "qtyOnHand": { "type": "number" },
+        "mainCategory": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 100 },
+        "classificationConfidence": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "categoryOverridden": { "type": "boolean" },
+        "requiresReview": { "type": "boolean" },
+        "reviewReason": { "type": "string", "maxLength": 300 },
+        "hasMissingInfo": { "type": "boolean" },
+        "missingFields": { "type": "array" },
+        "fastMoverStatus": { "type": "string", "enum": ["FAST MOVER", "NON-FAST MOVER"] },
+        "stockAlertStatus": { "type": "string", "enum": ["CRITICAL", "REORDER", "LOW STOCK", "ADEQUATE", "NO MIN"] },
+        "recommendedReplenishment": { "type": ["number", "null"] },
+        "jachrisCode": { "type": "string", "maxLength": 120 },
+        "regularCode": { "type": "string", "maxLength": 120 },
+        "gatesCode": { "type": "string", "maxLength": 80 },
+        "supplierItemCode": { "type": "string", "maxLength": 120 },
+        "fittingId": { "type": "string", "maxLength": 128 },
+        "size": { "type": "string", "maxLength": 60 },
+        "angle": { "type": "string", "maxLength": 40 },
+        "hoseType": { "type": "string", "maxLength": 80 },
+        "threadType": { "type": "string", "maxLength": 80 },
+        "connectionType": { "type": "string", "maxLength": 80 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemCode", "description", "apn", "uomCode", "brand", "warehouseCode",
+        "avgMonthlyDemand", "averageCost", "minStock", "maxStock", "qtyOnHand",
+        "mainCategory", "subcategory", "classificationConfidence", "categoryOverridden",
+        "requiresReview", "hasMissingInfo", "missingFields", "fastMoverStatus",
+        "stockAlertStatus", "recommendedReplenishment", "jachrisCode", "regularCode",
+        "gatesCode", "supplierItemCode", "fittingId", "importBatchId",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ProductCategory": {
+      "title": "ProductCategory",
+      "description": "Structured hydraulic inventory main category and subcategory definitions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mainCategory": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subcategories": { "type": "array" },
+        "fastMoverRuleGroup": { "type": "string", "enum": ["HOSE", "FITTING_COMPONENT", "CONSUMABLE", "UNCLASSIFIED"] },
+        "description": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "mainCategory", "subcategories", "fastMoverRuleGroup", "description", "updatedBy", "updatedAt"]
+    },
+    "FastMoverSetting": {
+      "title": "FastMoverSetting",
+      "description": "Configurable Fast Mover monthly demand thresholds and category classification rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hoseThreshold": { "type": "number" },
+        "fittingComponentThreshold": { "type": "number" },
+        "consumablesThreshold": { "type": "number" },
+        "consumablesEnabled": { "type": "boolean" },
+        "unclassifiedEnabled": { "type": "boolean" },
+        "categoryRuleOverrides": { "type": "object" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hoseThreshold", "fittingComponentThreshold", "consumablesThreshold", "consumablesEnabled", "unclassifiedEnabled", "categoryRuleOverrides", "updatedBy", "updatedAt"]
+    },
+    "StockImportHistory": {
+      "title": "StockImportHistory",
+      "description": "Audit log of stock workbook imports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sourceType": { "type": "string", "enum": ["EXCEL", "CSV", "DEFAULT_SEED"] },
+        "totalRows": { "type": "integer" },
+        "importedCount": { "type": "integer" },
+        "updatedCount": { "type": "integer" },
+        "skippedDuplicateCount": { "type": "integer" },
+        "requiresReviewCount": { "type": "integer" },
+        "missingInfoCount": { "type": "integer" },
+        "fastMoversDetected": { "type": "integer" },
+        "importedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "importedByEmail": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "fileName", "sourceType", "totalRows", "importedCount", "updatedCount",
+        "skippedDuplicateCount", "requiresReviewCount", "missingInfoCount",
+        "fastMoversDetected", "importedBy", "importedByEmail", "createdAt"
+      ]
     }
   },
   "firestore": {
     "/fittings/{fittingId}": {
       "schema": { "$ref": "#/entities/Fitting" },
       "description": "Shared hydraulic fittings catalogue documents."
+    },
+    "/stockItems/{stockId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "ERP stock catalogue items with fast-mover and replenishment metrics."
+    },
+    "/productCategories/{catId}": {
+      "schema": { "$ref": "#/entities/ProductCategory" },
+      "description": "Product category and subcategory definitions."
+    },
+    "/fastMoverSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/FastMoverSetting" },
+      "description": "Configurable fast-mover thresholds and rules."
+    },
+    "/importHistory/{importId}": {
+      "schema": { "$ref": "#/entities/StockImportHistory" },
+      "description": "Audit log of stock spreadsheet imports."
     },
     "/hazmatStock/{stockId}": {
       "schema": { "$ref": "#/entities/HazmatStockItem" },

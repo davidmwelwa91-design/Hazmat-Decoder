@@ -23,38 +23,67 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, isFirestoreQuotaError, OperationType } from './firebase';
+import { clearCachedWorkspaceSnapshot } from './localCache';
+import { parseApiJsonResponse } from './apiResponse';
 import {
   AiDecodingHistoryEntry,
   AppSettings,
+  FastMoverSettings,
   FittingInput,
   FittingRecord,
   GatesReferenceInput,
   GatesReferenceRecord,
   HazmatStockInput,
   HazmatStockRecord,
+  ProductCategoryRecord,
   SearchHistoryEntry,
+  StockImportHistoryEntry,
+  StockImportPreviewResult,
+  StockItemInput,
+  StockItemRecord,
+  StockMainCategory,
   ThreadStandard,
   UserProfile,
+  UserRole,
 } from '../types/fitting';
 import { SAMPLE_FITTINGS } from '../data/sampleFittings';
 import { THREAD_GUIDES } from '../data/threadGuides';
 import {
+  buildStockImportPreview,
   parseFittingsCsvText,
   parseGatesCsvText,
   parseHazmatStockCsvText,
+  parseStockCsvText,
 } from './spreadsheet';
-import { inferFittingCategory } from './fittingClassifier';
+import {
+  CANONICAL_CATEGORIES,
+  inferBestCategoryFromDescription,
+  inferFittingCategory,
+} from './fittingClassifier';
+import {
+  computeFastMoverStatus,
+  DEFAULT_FAST_MOVER_SETTINGS,
+  DEFAULT_PRODUCT_CATEGORIES,
+} from './stockClassifier';
 import {
   applyHazmatMatchToFitting,
   buildHazmatMasterList,
   compactCode,
   createHazmatIndex,
   extractHazmatAttributes,
+  HazmatIndex,
   hazmatStockItemToFittingInput,
+  isGenericHazmatLabel,
   isHazmatItemRepresentedInCatalogue,
   matchFittingToHazmatEntry,
 } from './hazmatMatcher';
+import {
+  isStockEligibleForFittingsCatalogue,
+  stockItemToFittingInput,
+} from './stockToCatalogue';
+import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
+import { loadAndBuildManuliCatalogueInputs } from './manuliCatalogue';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
 
@@ -101,12 +130,15 @@ export function makeDeterministicFittingId(input: {
   regularCode: string;
   gatesCode: string;
   supplierItemCode: string;
+  stockItemCode?: string;
 }): string {
+  const stockCode = (input.stockItemCode || '').trim();
   const primary =
     input.jachrisCode.trim() ||
     input.gatesCode.trim() ||
     input.regularCode.trim() ||
     input.supplierItemCode.trim() ||
+    stockCode ||
     'item';
   const slug = primary
     .toUpperCase()
@@ -114,13 +146,13 @@ export function makeDeterministicFittingId(input: {
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 72);
-  const composite = `${input.jachrisCode}|${input.gatesCode}|${input.regularCode}|${input.supplierItemCode}`.toUpperCase();
+  const composite = `${input.jachrisCode}|${input.gatesCode}|${input.regularCode}|${input.supplierItemCode}|${stockCode}`.toUpperCase();
   const h = shortHash(composite);
   return `fit_${slug || 'rec'}_${h}`.slice(0, LIMITS.id);
 }
 
 export function sanitizeFittingInput(input: Partial<FittingInput>): FittingInput {
-  return {
+  const base: FittingInput = {
     jachrisCode: cleanStr(input.jachrisCode, LIMITS.jachrisCode),
     regularCode: cleanStr(input.regularCode, LIMITS.regularCode),
     category: cleanStr(input.category, LIMITS.category),
@@ -135,6 +167,21 @@ export function sanitizeFittingInput(input: Partial<FittingInput>): FittingInput
     technicalNotes: cleanStr(input.technicalNotes, LIMITS.technicalNotes),
     isSample: Boolean(input.isSample),
   };
+  if (input.stockItemCode !== undefined) base.stockItemCode = cleanStr(input.stockItemCode, 120);
+  if (input.mainCategory !== undefined) base.mainCategory = input.mainCategory;
+  if (input.subcategory !== undefined) base.subcategory = cleanStr(input.subcategory, 100);
+  if (input.brand !== undefined) base.brand = cleanStr(input.brand, 100);
+  if (input.uom !== undefined) base.uom = cleanStr(input.uom, 40);
+  if (typeof input.avgMonthlyDemand === 'number') base.avgMonthlyDemand = input.avgMonthlyDemand;
+  if (typeof input.averageCost === 'number') base.averageCost = input.averageCost;
+  if (typeof input.qtyOnHand === 'number') base.qtyOnHand = input.qtyOnHand;
+  if (typeof input.minStock === 'number') base.minStock = input.minStock;
+  if (typeof input.maxStock === 'number') base.maxStock = input.maxStock;
+  if (input.binLocation !== undefined) base.binLocation = cleanStr(input.binLocation, 60);
+  if (input.bulkLocation !== undefined) base.bulkLocation = cleanStr(input.bulkLocation, 60);
+  if (input.fastMoverStatus !== undefined) base.fastMoverStatus = input.fastMoverStatus;
+  if (input.stockAlertStatus !== undefined) base.stockAlertStatus = input.stockAlertStatus;
+  return base;
 }
 
 // --- User Profiles & RBAC ---
@@ -157,7 +204,7 @@ export async function ensureUserProfile(firebaseUser: {
         uid: firebaseUser.uid,
         email: cleanStr(firebaseUser.email || '', 256),
         displayName: cleanStr(firebaseUser.displayName || firebaseUser.email || 'Hazmat User', 120),
-        role: isBootstrapAdmin ? 'admin' : 'user',
+        role: isBootstrapAdmin ? 'main_admin' : 'user',
         status: 'active',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -171,9 +218,9 @@ export async function ensureUserProfile(firebaseUser: {
     }
 
     const existing = snap.data() as UserProfile;
-    if (isBootstrapAdmin && existing.role !== 'admin') {
-      await updateDoc(ref, { role: 'admin', updatedAt: serverTimestamp() });
-      return { ...existing, role: 'admin' };
+    if (isBootstrapAdmin && existing.role !== 'main_admin') {
+      await updateDoc(ref, { role: 'main_admin', updatedAt: serverTimestamp() });
+      return { ...existing, role: 'main_admin' };
     }
     return existing;
   } catch (error) {
@@ -193,7 +240,7 @@ export async function fetchAllUsers(): Promise<UserProfile[]> {
 
 export async function updateUserRoleOrStatus(
   uid: string,
-  updates: { role?: 'admin' | 'user'; status?: 'active' | 'disabled' }
+  updates: { role?: UserRole; status?: 'active' | 'disabled' }
 ): Promise<void> {
   const path = `users/${uid}`;
   try {
@@ -296,7 +343,7 @@ export async function fetchFittingsPage(params: FittingsPageParams): Promise<Fit
  * Fetches catalogue records for cross-field partial search, filter dropdown discovery,
  * and grounding AI decoding requests.
  */
-export async function fetchCatalogueSearchIndex(maxDocs = 12000): Promise<FittingRecord[]> {
+export async function fetchCatalogueSearchIndex(maxDocs = 25000): Promise<FittingRecord[]> {
   const path = 'fittings';
   const PAGE_LIMIT = 5000;
   try {
@@ -394,6 +441,7 @@ export async function createFitting(input: FittingInput): Promise<FittingRecord>
       updatedAt: serverTimestamp(),
     };
     await setDoc(doc(db, 'fittings', id), payload);
+    void clearCachedWorkspaceSnapshot();
     const saved = await getDoc(doc(db, 'fittings', id));
     return saved.data() as FittingRecord;
   } catch (error) {
@@ -420,6 +468,7 @@ export async function updateFitting(id: string, input: FittingInput): Promise<Fi
       ...clean,
       updatedAt: serverTimestamp(),
     });
+    void clearCachedWorkspaceSnapshot();
     const saved = await getDoc(doc(db, 'fittings', id));
     return saved.data() as FittingRecord;
   } catch (error) {
@@ -431,6 +480,7 @@ export async function deleteFitting(id: string): Promise<void> {
   const path = `fittings/${id}`;
   try {
     await deleteDoc(doc(db, 'fittings', id));
+    void clearCachedWorkspaceSnapshot();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -501,13 +551,15 @@ function makeFittingDedupKey(input: {
   gatesCode: string;
   regularCode: string;
   supplierItemCode: string;
+  stockItemCode?: string;
 }): string {
   const j = input.jachrisCode.trim().toUpperCase();
   const r = input.regularCode.trim().toUpperCase();
   const g = input.gatesCode.trim().toUpperCase();
   const s = input.supplierItemCode.trim().toUpperCase();
-  if (j && !r && !g && !s) return `J:${j}`;
-  return `C:${j}|${g}|${r}|${s}`;
+  const st = (input.stockItemCode || '').trim().toUpperCase();
+  if (j && !r && !g && !s && !st) return `J:${j}`;
+  return `C:${j}|${g}|${r}|${s}|${st}`;
 }
 
 export async function bulkImportFittings(
@@ -542,7 +594,13 @@ export async function bulkImportFittings(
 
   for (const rawRow of rows) {
     const clean = sanitizeFittingInput({ ...rawRow, isSample: false });
-    if (!clean.jachrisCode && !clean.regularCode && !clean.gatesCode && !clean.supplierItemCode) {
+    if (
+      !clean.jachrisCode &&
+      !clean.regularCode &&
+      !clean.gatesCode &&
+      !clean.supplierItemCode &&
+      !clean.stockItemCode
+    ) {
       summary.errors++;
       continue;
     }
@@ -558,15 +616,19 @@ export async function bulkImportFittings(
       const jHits = existingByJachris.get(clean.jachrisCode.toUpperCase()) || [];
       if (jHits.length === 1) {
         const candidate = jHits[0];
-        const sameReg =
-          !clean.regularCode ||
-          !candidate.regularCode ||
+        const hasMatchingReg =
+          Boolean(clean.regularCode && candidate.regularCode) &&
           compactCode(clean.regularCode) === compactCode(candidate.regularCode);
-        const sameSup =
-          !clean.supplierItemCode ||
-          !candidate.supplierItemCode ||
+        const hasMatchingSup =
+          Boolean(clean.supplierItemCode && candidate.supplierItemCode) &&
           compactCode(clean.supplierItemCode) === compactCode(candidate.supplierItemCode);
-        if (sameReg || sameSup) {
+        const conflictReg =
+          Boolean(clean.regularCode && candidate.regularCode) &&
+          compactCode(clean.regularCode) !== compactCode(candidate.regularCode);
+        const conflictSup =
+          Boolean(clean.supplierItemCode && candidate.supplierItemCode) &&
+          compactCode(clean.supplierItemCode) !== compactCode(candidate.supplierItemCode);
+        if ((hasMatchingReg || hasMatchingSup) && !conflictReg && !conflictSup) {
           existing = candidate;
         }
       }
@@ -615,19 +677,24 @@ export async function bulkImportFittings(
     }
   }
 
+  if (operations.length > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
   return summary;
 }
 
 export async function bulkImportHazmatStock(
   items: HazmatStockInput[],
   existingStock: HazmatStockRecord[],
-  onProgress?: (processed: number, total: number) => void
+  onProgress?: (processed: number, total: number) => void,
+  removeStale = false
 ): Promise<number> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Admin authentication required.');
 
   const existingIds = new Set(existingStock.map((s) => s.id));
   const seenKeys = new Set<string>();
+  const targetIds = new Set<string>();
   const toWrite: Array<{ id: string; data: HazmatStockInput; exists: boolean }> = [];
 
   for (let idx = 0; idx < items.length; idx++) {
@@ -651,6 +718,7 @@ export async function bulkImportHazmatStock(
       .slice(0, 60);
     const id = `hs_${slug}_${shortHash(uniqueDedup)}`.slice(0, LIMITS.id);
 
+    targetIds.add(id);
     toWrite.push({
       id,
       exists: existingIds.has(id),
@@ -684,6 +752,22 @@ export async function bulkImportHazmatStock(
       onProgress?.(Math.min(i + chunk.length, toWrite.length), toWrite.length);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'hazmatStock');
+    }
+  }
+
+  if (removeStale && toWrite.length > 0) {
+    const staleIds = existingStock.filter((s) => !targetIds.has(s.id)).map((s) => s.id);
+    for (let i = 0; i < staleIds.length; i += CHUNK_SIZE) {
+      const chunk = staleIds.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const staleId of chunk) {
+        batch.delete(doc(db, 'hazmatStock', staleId));
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, 'hazmatStock');
+      }
     }
   }
 
@@ -736,10 +820,22 @@ export interface AttachedDatabaseImportResult {
   samplesCleared: number;
 }
 
+export const HAZMAT_STOCK_FILE_PATH = '/assets/aistudio/STOCK_d02281dd';
+
+async function loadAuthoritativeHazmatMasterList(): Promise<HazmatStockInput[]> {
+  const res = await fetch(HAZMAT_STOCK_FILE_PATH);
+  if (!res.ok) {
+    throw new Error(`Could not load Hazmat Stock file (${HAZMAT_STOCK_FILE_PATH}).`);
+  }
+  const csvText = await res.text();
+  const parsed = parseHazmatStockCsvText(csvText);
+  return buildHazmatMasterList(parsed);
+}
+
 /**
  * Fetches and imports the user's attached CSV datasets from /assets/aistudio/:
  * - Fittings_c3c05d12.csv (2,286 fittings)
- * - Hazmat_stock_8873d804.csv (818 Hazmat stock cross-references)
+ * - STOCK_d02281dd (authoritative Hazmat Stock cross-references & Hazmat Fittings codes)
  * - Gates_1_8d7fdf13.csv (209 Gates end abbreviations)
  */
 export async function importAttachedSoftrDatabase(
@@ -750,10 +846,10 @@ export async function importAttachedSoftrDatabase(
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Admin authentication required.');
 
-  onProgress?.('Fetching attached CSV files...', 0, 1);
+  onProgress?.('Fetching attached CSV & Hazmat STOCK files...', 0, 1);
   const [fittingsRes, stockRes, gatesRes] = await Promise.all([
     fetch('/assets/aistudio/Fittings_c3c05d12.csv'),
-    fetch('/assets/aistudio/Hazmat_stock_8873d804.csv'),
+    fetch(HAZMAT_STOCK_FILE_PATH),
     fetch('/assets/aistudio/Gates_1_8d7fdf13.csv'),
   ]);
 
@@ -812,7 +908,8 @@ export async function importAttachedSoftrDatabase(
     hazmatStockImported = await bulkImportHazmatStock(
       masterStock,
       existingHazmatStock,
-      (processed, total) => onProgress?.('Importing Hazmat stock cross-references', processed, total)
+      (processed, total) => onProgress?.('Importing Hazmat stock cross-references', processed, total),
+      true
     );
   }
 
@@ -851,28 +948,28 @@ export async function syncHazmatPdfCatalog(
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Admin authentication required.');
 
-  onProgress?.('Loading Hazmat Stock PDF & CSV reference...', 0, 1);
-  const stockRes = await fetch('/assets/aistudio/Hazmat_stock_8873d804.csv');
-  const stockCsv = stockRes.ok ? await stockRes.text() : '';
-  const parsedCsvStock = stockCsv ? parseHazmatStockCsvText(stockCsv) : [];
-  const masterStock = buildHazmatMasterList(parsedCsvStock);
+  onProgress?.('Loading Hazmat Fittings codes from STOCK file...', 0, 1);
+  const masterStock = await loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]);
 
   if (masterStock.length === 0) {
     return { updatedExisting: 0, insertedFromPdf: 0, hazmatStockCount: 0 };
   }
 
-  // 1. Update hazmatStock collection with merged CSV + PDF rows
+  // 1. Update hazmatStock collection with authoritative STOCK file rows
   const hazmatStockCount = await bulkImportHazmatStock(
     masterStock,
     existingHazmatStock,
-    (processed, total) => onProgress?.('Syncing Hazmat Stock reference sheet', processed, total)
+    (processed, total) => onProgress?.('Syncing Hazmat Stock reference sheet', processed, total),
+    true
   );
 
   // 2. Match & update existing fittings records with their Hazmat code names
   const hazmatIndex = createHazmatIndex(masterStock);
   const nonSample = existingCatalogue.filter((f) => !f.isSample);
   const updates: Array<{ id: string; data: FittingInput }> = [];
-  const simulatedCatalogue: Array<Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode'>> = [];
+  const simulatedCatalogue: Array<
+    Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode' | 'category' | 'description'>
+  > = [];
 
   for (const rec of nonSample) {
     const match = matchFittingToHazmatEntry(rec, hazmatIndex);
@@ -1198,6 +1295,708 @@ export async function syncJicCategoryCatalogue(
   };
 }
 
+export interface AeroquipSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  skippedDuplicates: number;
+  totalCatalogItems: number;
+}
+
+/**
+ * Idempotently imports all Aeroquip Performance Products (by Danfoss) fittings,
+ * adapters, couplings, service parts, and preassembled hose assemblies into `fittings`
+ * with zero duplicates against existing catalogue records.
+ */
+export async function syncAeroquipCatalog(
+  existingCatalogue: FittingRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<AeroquipSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Preparing Aeroquip Fittings & Hoses catalogue...', 0, 1);
+  const aeroquipItems = buildAeroquipCatalogueInputs();
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const byExactCode = new Map<string, FittingRecord>();
+  const byCompactCode = new Map<string, FittingRecord>();
+
+  for (const rec of nonSample) {
+    for (const raw of [
+      rec.supplierItemCode,
+      rec.regularCode,
+      rec.jachrisCode,
+      rec.gatesCode,
+      rec.stockItemCode || '',
+    ]) {
+      const up = raw.trim().toUpperCase();
+      if (up && !byExactCode.has(up)) {
+        byExactCode.set(up, rec);
+      }
+      const cmp = compactCode(raw);
+      if (cmp && !byCompactCode.has(cmp)) {
+        byCompactCode.set(cmp, rec);
+      }
+    }
+  }
+
+  const updates: Array<{ id: string; data: FittingInput }> = [];
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of aeroquipItems) {
+    const code = item.supplierItemCode.trim().toUpperCase();
+    const cmp = compactCode(code);
+    const existing = byExactCode.get(code) || (cmp ? byCompactCode.get(cmp) : undefined);
+
+    if (existing) {
+      const nextBrand = existing.brand?.trim() ? existing.brand : item.brand;
+      const nextDesc = existing.description?.trim() ? existing.description : item.description;
+      const nextNotes = existing.technicalNotes?.trim()
+        ? existing.technicalNotes
+        : item.technicalNotes;
+      const nextMainCat = existing.mainCategory || item.mainCategory;
+      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
+      const nextCategory =
+        existing.category && existing.category !== 'Other' ? existing.category : item.category;
+
+      const changed =
+        nextBrand !== (existing.brand || '') ||
+        nextDesc !== existing.description ||
+        nextNotes !== existing.technicalNotes ||
+        nextMainCat !== existing.mainCategory ||
+        nextSubcat !== (existing.subcategory || '') ||
+        nextCategory !== existing.category;
+
+      if (changed) {
+        updates.push({
+          id: existing.id,
+          data: sanitizeFittingInput({
+            ...existing,
+            category: nextCategory,
+            description: nextDesc,
+            technicalNotes: nextNotes,
+            brand: nextBrand,
+            mainCategory: nextMainCat,
+            subcategory: nextSubcat,
+            isSample: false,
+          }),
+        });
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    toInsert.push(item);
+  }
+
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Enriching matching Aeroquip records in catalogue',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      nonSample,
+      (processed, total) => onProgress?.('Adding Aeroquip fittings & hoses to catalogue', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    skippedDuplicates,
+    totalCatalogItems: aeroquipItems.length,
+  };
+}
+
+export interface ManuliSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  skippedDuplicates: number;
+  hosesCount: number;
+  fittingsCount: number;
+  totalCatalogItems: number;
+}
+
+/**
+ * Idempotently imports all Manuli Hydraulics hoses, fittings, couplings,
+ * ferrules, swivel joints, and accessories into `fittings` under brand "Manuli"
+ * with zero duplicates against existing catalogue records.
+ */
+export async function syncManuliCatalog(
+  existingCatalogue: FittingRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<ManuliSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Loading & classifying Manuli Hydraulics CSV catalogues...', 0, 1);
+  const { hoses, fittings, items: manuliItems } = await loadAndBuildManuliCatalogueInputs();
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const byExactCode = new Map<string, FittingRecord>();
+  const byCompactCode = new Map<string, FittingRecord>();
+
+  for (const rec of nonSample) {
+    for (const raw of [
+      rec.supplierItemCode,
+      rec.regularCode,
+      rec.jachrisCode,
+      rec.gatesCode,
+      rec.stockItemCode || '',
+    ]) {
+      const up = raw.trim().toUpperCase();
+      if (up && !byExactCode.has(up)) {
+        byExactCode.set(up, rec);
+      }
+      const cmp = compactCode(raw);
+      if (cmp && !byCompactCode.has(cmp)) {
+        byCompactCode.set(cmp, rec);
+      }
+    }
+  }
+
+  const updates: Array<{ id: string; data: FittingInput }> = [];
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of manuliItems) {
+    const code = item.supplierItemCode.trim().toUpperCase();
+    const cmp = compactCode(code);
+    const existing = byExactCode.get(code) || (cmp ? byCompactCode.get(cmp) : undefined);
+
+    if (existing) {
+      const nextBrand = existing.brand?.trim() ? existing.brand : item.brand;
+      const nextDesc = existing.description?.trim() ? existing.description : item.description;
+      const nextNotes = existing.technicalNotes?.trim()
+        ? existing.technicalNotes
+        : item.technicalNotes;
+      const nextMainCat = existing.mainCategory || item.mainCategory;
+      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
+      const nextCategory =
+        existing.category && existing.category !== 'Other' ? existing.category : item.category;
+
+      const changed =
+        nextBrand !== (existing.brand || '') ||
+        nextDesc !== existing.description ||
+        nextNotes !== existing.technicalNotes ||
+        nextMainCat !== existing.mainCategory ||
+        nextSubcat !== (existing.subcategory || '') ||
+        nextCategory !== existing.category;
+
+      if (changed) {
+        updates.push({
+          id: existing.id,
+          data: sanitizeFittingInput({
+            ...existing,
+            category: nextCategory,
+            description: nextDesc,
+            technicalNotes: nextNotes,
+            brand: nextBrand,
+            mainCategory: nextMainCat,
+            subcategory: nextSubcat,
+            isSample: false,
+          }),
+        });
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    toInsert.push(item);
+  }
+
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Enriching matching Manuli records in catalogue',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      nonSample,
+      (processed, total) => onProgress?.('Adding Manuli hoses & fittings to catalogue', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    skippedDuplicates,
+    hosesCount: hoses.length,
+    fittingsCount: fittings.length,
+    totalCatalogItems: manuliItems.length,
+  };
+}
+
+export interface HazmatAiAuditChange {
+  code: string;
+  description: string;
+  action: 'ADDED' | 'RECATEGORIZED';
+  previousCategory?: string;
+  newCategory: string;
+  reasoning: string;
+}
+
+export interface HazmatAiAuditResult {
+  totalHazmatItems: number;
+  alreadyInCatalogCount: number;
+  missingAddedCount: number;
+  recategorizedCount: number;
+  aiClassifiedGroups: number;
+  aiUsed: boolean;
+  aiWarning?: string;
+  changes: HazmatAiAuditChange[];
+}
+
+interface AiCategoryDecision {
+  key: string;
+  recommendedCategory: string;
+  interpretedDescription: string;
+  threadType: string;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  reasoning: string;
+}
+
+function buildAuditGroupKey(item: {
+  section: string;
+  itemDescription: string;
+  stockCode: string;
+  hazmatCode: string;
+}): string {
+  const code = (item.stockCode || item.hazmatCode || '').trim().toUpperCase();
+  const prefixMatch = code.match(/^(?:[A-Z]+|\d+)/);
+  const prefix = prefixMatch ? prefixMatch[0].slice(0, 6) : code.slice(0, 6);
+  return `${item.section.trim().toUpperCase()}|${item.itemDescription.trim().toUpperCase()}|${prefix}`;
+}
+
+/**
+ * Audits the entire Firestore `fittings` catalogue against `STOCK_d02281dd`
+ * (and PDF additions), using Gemini AI (/api/categorize-fittings) + deterministic
+ * domain rules to read descriptions/codes, add any missing items, and recategorize
+ * misclassified records (e.g. Hazmat "COLLARS" -> "Hose ferrule", guards/valves -> "Other").
+ */
+export async function auditAndSyncHazmatWithAi(
+  existingCatalogue: FittingRecord[],
+  existingHazmatStock: HazmatStockRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<HazmatAiAuditResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Reading Hazmat STOCK file & reference list...', 0, 1);
+  const masterStock = await loadAuthoritativeHazmatMasterList();
+
+  // 1. Sync hazmatStock reference collection first
+  await bulkImportHazmatStock(
+    masterStock,
+    existingHazmatStock,
+    (processed, total) => onProgress?.('Syncing Hazmat Stock reference table', processed, total),
+    true
+  );
+
+  // 2. Collect unique description/code groups from masterStock + questionable existing catalogue items for AI interpretation
+  const groupSamples = new Map<
+    string,
+    {
+      key: string;
+      stockCode: string;
+      customerStockCode: string;
+      hazmatCode: string;
+      description: string;
+      section: string;
+      currentCategory: string;
+    }
+  >();
+
+  for (const st of masterStock) {
+    const gk = buildAuditGroupKey(st);
+    if (!groupSamples.has(gk)) {
+      const sampleFit = hazmatStockItemToFittingInput(st);
+      groupSamples.set(gk, {
+        key: gk,
+        stockCode: st.stockCode,
+        customerStockCode: st.customerStockCode,
+        hazmatCode: st.hazmatCode,
+        description: st.itemDescription || st.stockCode,
+        section: st.section,
+        currentCategory: sampleFit.category,
+      });
+    }
+  }
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  for (const rec of nonSample) {
+    const descUp = (rec.description || '').toUpperCase();
+    const codeUp = `${rec.regularCode} ${rec.supplierItemCode}`.toUpperCase();
+    const isSuspicious =
+      descUp.includes('COLLAR') ||
+      descUp.includes('GUARD') ||
+      descUp.includes('BALL VAL') ||
+      descUp.includes('WASHER') ||
+      descUp.includes('REDUCER') ||
+      descUp.includes('PLUG') ||
+      /\b(KOMF|KWBB|LAROX|NPTM|NF25|NM25|LWB|BKHR|HPBV|LPBV|PGRE|SGX|D560000|D220000|D660022|D770000|DIBT|D1BT|9F-04|G14S|G1210)\b/.test(
+        codeUp
+      );
+    if (isSuspicious) {
+      const gk = `CAT|${rec.category.toUpperCase()}|${descUp.slice(0, 40)}|${codeUp.trim().slice(0, 6)}`;
+      if (!groupSamples.has(gk)) {
+        groupSamples.set(gk, {
+          key: gk,
+          stockCode: rec.regularCode || rec.jachrisCode || rec.supplierItemCode,
+          customerStockCode: rec.jachrisCode,
+          hazmatCode: rec.supplierItemCode,
+          description: rec.description || rec.regularCode || rec.supplierItemCode,
+          section: '',
+          currentCategory: rec.category,
+        });
+      }
+    }
+  }
+
+  // 3. Ask Gemini AI (/api/categorize-fittings) to interpret each unique group's description & part code
+  const aiDecisionMap = new Map<string, AiCategoryDecision>();
+  let aiUsed = false;
+  let aiWarning: string | undefined;
+
+  const allGroups = Array.from(groupSamples.values());
+  const AI_BATCH_SIZE = 100;
+  onProgress?.('Asking Gemini AI to read descriptions & interpret categories...', 0, allGroups.length);
+
+  try {
+    for (let i = 0; i < allGroups.length; i += AI_BATCH_SIZE) {
+      const chunk = allGroups.slice(i, i + AI_BATCH_SIZE);
+      const resp = await fetch('/api/categorize-fittings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: chunk }),
+      });
+      const data = await parseApiJsonResponse<{ results?: AiCategoryDecision[] }>(
+        resp,
+        'AI categorization'
+      );
+      const list: AiCategoryDecision[] = Array.isArray(data.results) ? data.results : [];
+      for (const decision of list) {
+        if (
+          decision?.key &&
+          (CANONICAL_CATEGORIES as readonly string[]).includes(decision.recommendedCategory)
+        ) {
+          aiDecisionMap.set(decision.key, decision);
+        }
+      }
+      aiUsed = true;
+      onProgress?.(
+        'Gemini AI interpreting fitting descriptions...',
+        Math.min(i + chunk.length, allGroups.length),
+        allGroups.length
+      );
+    }
+  } catch (err) {
+    aiWarning =
+      err instanceof Error
+        ? `AI service unavailable (${err.message}); applied deterministic description rules.`
+        : 'AI service unavailable; applied deterministic description rules.';
+  }
+
+  const resolveCategoryWithAi = (
+    item: {
+      stockCode: string;
+      customerStockCode: string;
+      hazmatCode: string;
+      itemDescription: string;
+      section: string;
+    },
+    aiDecision?: AiCategoryDecision
+  ): { category: string; reasoning: string; threadType: string } => {
+    const baseInput = hazmatStockItemToFittingInput(item);
+    const descUp = (item.itemDescription || '').toUpperCase();
+    const codeUp = `${item.stockCode} ${item.hazmatCode}`.toUpperCase();
+
+    // Strong domain invariants: Hazmat "COLLARS" = Hose ferrule; guards/ball valves/washers/gauges = Other
+    const isDeterministicCollar =
+      descUp.includes('COLLAR') ||
+      codeUp.includes('LAROX') ||
+      ((/^(D560000|D220000|D200000|D660022|D770000|DIBT|D1BT)/.test(item.stockCode.trim().toUpperCase())) &&
+        !descUp.includes('ADAPTOR'));
+
+    if (isDeterministicCollar) {
+      return {
+        category: 'Hose ferrule',
+        reasoning: aiDecision?.reasoning || 'Hazmat "COLLARS" / D-series interlock collars are Hose ferrules.',
+        threadType: baseInput.threadType || aiDecision?.threadType || '',
+      };
+    }
+
+    if (
+      aiDecision &&
+      aiDecision.confidence === 'HIGH' &&
+      (CANONICAL_CATEGORIES as readonly string[]).includes(aiDecision.recommendedCategory)
+    ) {
+      // If deterministic classifier found a specific thread family or guard/valve 'Other', keep deterministic guardrails
+      if (baseInput.category === 'Other' && /(GUARD|SLEEVE|BALL VAL|WASHER|GAUGE|GUAGE|BKHR|HPBV|LPBV|PGRE|SGX|LWB)/.test(`${descUp} ${codeUp}`)) {
+        return {
+          category: 'Other',
+          reasoning: aiDecision.reasoning || 'Protection guard, valve, washer, or gauge.',
+          threadType: baseInput.threadType || aiDecision.threadType || '',
+        };
+      }
+      return {
+        category: aiDecision.recommendedCategory,
+        reasoning: aiDecision.reasoning || `AI interpreted from "${item.itemDescription}".`,
+        threadType: baseInput.threadType || aiDecision.threadType || '',
+      };
+    }
+
+    return {
+      category: baseInput.category,
+      reasoning: aiDecision?.reasoning || `Matched description "${item.itemDescription || item.stockCode}".`,
+      threadType: baseInput.threadType || aiDecision?.threadType || '',
+    };
+  };
+
+  // 4. Audit existing catalogue records against Hazmat Stock + AI & description rules
+  const hazmatIndex = createHazmatIndex(masterStock);
+  const updates: Array<{ id: string; data: FittingInput }> = [];
+  const changes: HazmatAiAuditChange[] = [];
+  const simulatedCatalogue: Array<
+    Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode' | 'category' | 'description'>
+  > = [];
+
+  for (const rec of nonSample) {
+    const match = matchFittingToHazmatEntry(rec, hazmatIndex);
+    let working: FittingInput = {
+      jachrisCode: rec.jachrisCode,
+      regularCode: rec.regularCode,
+      category: rec.category,
+      description: rec.description,
+      size: rec.size,
+      angle: rec.angle,
+      hoseType: rec.hoseType,
+      gatesCode: rec.gatesCode,
+      supplierItemCode: rec.supplierItemCode,
+      threadType: rec.threadType,
+      connectionType: rec.connectionType,
+      technicalNotes: rec.technicalNotes,
+      isSample: false,
+    };
+    let changed = false;
+    let changeReason = '';
+
+    if (match) {
+      const applied = applyHazmatMatchToFitting(working, match);
+      working = applied.updated;
+      if (applied.changed) {
+        changed = true;
+        changeReason = `Matched Hazmat stock ${match.hazmatCode}`;
+      }
+
+      const gk = buildAuditGroupKey(match.entry);
+      const resolved = resolveCategoryWithAi(match.entry, aiDecisionMap.get(gk));
+      // Only recategorize matched record if it came from Hazmat Stock or was clearly misclassified
+      const cameFromHazmatStock =
+        (rec.technicalNotes || '').includes('Hazmat Stock Reference') ||
+        rec.category === 'Other' ||
+        (working.description || '').toUpperCase().includes('COLLAR') ||
+        (working.description || '').toUpperCase().includes('GUARD') ||
+        (working.description || '').toUpperCase().includes('BALL VAL') ||
+        resolved.category === 'Hose ferrule' ||
+        resolved.category === 'JIC' ||
+        resolved.category === 'Komatsu / Japanese cone' ||
+        (rec.category === 'DIN' && resolved.category !== 'DIN');
+
+      if (cameFromHazmatStock && resolved.category !== working.category) {
+        changeReason = resolved.reasoning;
+        working.category = resolved.category;
+        if (!working.threadType && resolved.threadType) {
+          working.threadType = resolved.threadType.slice(0, 80);
+        }
+        changed = true;
+      }
+    } else {
+      // Check non-matched existing records (e.g. collars, guards, ball valves, pure JIC, 20GS20FL)
+      const descUp = (rec.description || '').toUpperCase();
+      const codeStr = [rec.jachrisCode, rec.regularCode, rec.gatesCode, rec.supplierItemCode]
+        .filter(Boolean)
+        .join(' ');
+      const gk = `CAT|${rec.category.toUpperCase()}|${descUp.slice(0, 40)}|${(rec.regularCode || rec.supplierItemCode || '').trim().toUpperCase().slice(0, 6)}`;
+      const aiDec = aiDecisionMap.get(gk);
+
+      const bestFromDesc = inferBestCategoryFromDescription({
+        fallbackCategory: rec.category,
+        description: rec.description,
+        threadType: rec.threadType,
+        connectionType: rec.connectionType,
+        code: codeStr,
+      });
+
+      const targetCategory =
+        aiDec && aiDec.confidence === 'HIGH' && (descUp.includes('COLLAR') || descUp.includes('GUARD') || descUp.includes('BALL VAL'))
+          ? aiDec.recommendedCategory
+          : bestFromDesc;
+
+      const shouldUpdateNonMatched =
+        targetCategory !== rec.category &&
+        (descUp.includes('COLLAR') ||
+          descUp.includes('GUARD') ||
+          descUp.includes('BALL VAL') ||
+          descUp.includes('DOUBT WASHER') ||
+          targetCategory === 'JIC' ||
+          targetCategory === 'Hose ferrule' ||
+          (rec.category === 'DIN' && targetCategory === 'Other'));
+
+      if (shouldUpdateNonMatched) {
+        working.category = targetCategory;
+        changeReason = aiDec?.reasoning || `Reclassified from "${rec.description || codeStr}"`;
+        changed = true;
+      }
+    }
+
+    // Also fix earlier buggy 20GS20FL C62/FL62020 assignment if present in Firestore
+    if (
+      rec.jachrisCode.toUpperCase() === '20GS20FL' &&
+      rec.category === 'SAE flange (C61)' &&
+      rec.supplierItemCode.toUpperCase() === 'FL62020'
+    ) {
+      working.supplierItemCode = 'FL32020';
+      working.threadType = 'SAE Code 61';
+      changeReason = 'Fixed Code 61 flange match (20GS20FL -> FL32020 instead of FL62020)';
+      changed = true;
+    }
+
+    simulatedCatalogue.push(working);
+
+    if (changed) {
+      updates.push({ id: rec.id, data: sanitizeFittingInput(working) });
+      if (working.category !== rec.category) {
+        changes.push({
+          code: working.supplierItemCode || working.regularCode || working.jachrisCode,
+          description: working.description,
+          action: 'RECATEGORIZED',
+          previousCategory: rec.category,
+          newCategory: working.category,
+          reasoning: changeReason || `Updated to ${working.category}`,
+        });
+      }
+    }
+  }
+
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Updating recategorized & matched fittings in Firestore',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  // 5. Insert any unrepresented Hazmat Stock CSV/PDF items in their AI + description-verified categories
+  const toInsert: FittingInput[] = [];
+  for (const st of masterStock) {
+    if (!isHazmatItemRepresentedInCatalogue(st, simulatedCatalogue)) {
+      const itemInput = hazmatStockItemToFittingInput(st);
+      const gk = buildAuditGroupKey(st);
+      const resolved = resolveCategoryWithAi(st, aiDecisionMap.get(gk));
+      itemInput.category = resolved.category;
+      if (!itemInput.threadType && resolved.threadType) {
+        itemInput.threadType = resolved.threadType.slice(0, 80);
+      }
+      toInsert.push(itemInput);
+      simulatedCatalogue.push(itemInput);
+      changes.push({
+        code: itemInput.supplierItemCode || itemInput.regularCode || itemInput.jachrisCode,
+        description: itemInput.description,
+        action: 'ADDED',
+        newCategory: itemInput.category,
+        reasoning: resolved.reasoning,
+      });
+    }
+  }
+
+  let missingAddedCount = 0;
+  if (toInsert.length > 0) {
+    // Already verified missing via isHazmatItemRepresentedInCatalogue(st, simulatedCatalogue)
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      [],
+      (processed, total) => onProgress?.('Adding missing Hazmat Stock items to catalogue', processed, total)
+    );
+    missingAddedCount = summary.inserted;
+  }
+
+  const recategorizedCount = changes.filter((c) => c.action === 'RECATEGORIZED').length;
+  return {
+    totalHazmatItems: masterStock.length,
+    alreadyInCatalogCount: Math.max(0, masterStock.length - toInsert.length),
+    missingAddedCount,
+    recategorizedCount,
+    aiClassifiedGroups: aiDecisionMap.size,
+    aiUsed,
+    aiWarning,
+    changes,
+  };
+}
+
 // --- Search History & AI Decoding History ---
 
 export async function logSearchHistory(entry: {
@@ -1265,7 +2064,8 @@ export async function logAiDecodingHistory(entry: {
 
 export function subscribeUserSearchHistory(
   uid: string,
-  callback: (items: SearchHistoryEntry[]) => void
+  callback: (items: SearchHistoryEntry[]) => void,
+  onError?: (error: unknown) => void
 ): () => void {
   const path = 'searchHistory';
   const q = query(collection(db, path), where('userId', '==', uid), limit(30));
@@ -1281,14 +2081,23 @@ export function subscribeUserSearchHistory(
       callback(items.slice(0, 15));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      if (isFirestoreQuotaError(error)) {
+        onError?.(error);
+        return;
+      }
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
     }
   );
 }
 
 export function subscribeUserAiHistory(
   uid: string,
-  callback: (items: AiDecodingHistoryEntry[]) => void
+  callback: (items: AiDecodingHistoryEntry[]) => void,
+  onError?: (error: unknown) => void
 ): () => void {
   const path = 'aiDecodingHistory';
   const q = query(collection(db, path), where('userId', '==', uid), limit(20));
@@ -1304,7 +2113,15 @@ export function subscribeUserAiHistory(
       callback(items.slice(0, 10));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      if (isFirestoreQuotaError(error)) {
+        onError?.(error);
+        return;
+      }
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
     }
   );
 }
@@ -1391,3 +2208,877 @@ export function mergeThreadGuidesWithFirestore(
     };
   });
 }
+
+// --- ERP Stock Catalogue, Categories, Fast Mover Settings & Import History ---
+
+function sanitizeNum(val: unknown): number {
+  return typeof val === 'number' && Number.isFinite(val) ? Math.round(val * 10000) / 10000 : 0;
+}
+
+export function sanitizeStockItemInput(input: StockItemInput): StockItemInput {
+  return {
+    itemCode: cleanStr(input.itemCode, 120),
+    description: cleanStr(input.description, 500),
+    apn: cleanStr(input.apn, 120),
+    uomCode: cleanStr(input.uomCode, 40),
+    itemTypeCode: cleanStr(input.itemTypeCode, 40),
+    movementTypeCode: cleanStr(input.movementTypeCode, 40),
+    buyerCode: cleanStr(input.buyerCode, 40),
+    brand: cleanStr(input.brand, 100),
+    conditionCode: cleanStr(input.conditionCode, 40),
+    warehouseCode: cleanStr(input.warehouseCode, 40),
+    avgMonthlyDemand: sanitizeNum(input.avgMonthlyDemand),
+    averageCost: sanitizeNum(input.averageCost),
+    binLocation: cleanStr(input.binLocation, 60),
+    bulkLocation: cleanStr(input.bulkLocation, 60),
+    minStock: sanitizeNum(input.minStock),
+    maxStock: sanitizeNum(input.maxStock),
+    qtyOnHand: sanitizeNum(input.qtyOnHand),
+    mainCategory: input.mainCategory || 'Unclassified',
+    subcategory: cleanStr(input.subcategory || 'Unclassified', 100) || 'Unclassified',
+    classificationConfidence: input.classificationConfidence || 'LOW',
+    categoryOverridden: Boolean(input.categoryOverridden),
+    requiresReview: Boolean(input.requiresReview),
+    reviewReason: cleanStr(input.reviewReason, 300),
+    hasMissingInfo: Boolean(input.hasMissingInfo),
+    missingFields: (input.missingFields || []).slice(0, 20).map((f) => cleanStr(f, 60)),
+    fastMoverStatus: input.fastMoverStatus === 'FAST MOVER' ? 'FAST MOVER' : 'NON-FAST MOVER',
+    stockAlertStatus: input.stockAlertStatus || 'NO MIN',
+    recommendedReplenishment:
+      typeof input.recommendedReplenishment === 'number' &&
+      Number.isFinite(input.recommendedReplenishment)
+        ? Math.round(input.recommendedReplenishment * 100) / 100
+        : null,
+    jachrisCode: cleanStr(input.jachrisCode, 120),
+    regularCode: cleanStr(input.regularCode, 120),
+    gatesCode: cleanStr(input.gatesCode, 80),
+    supplierItemCode: cleanStr(input.supplierItemCode, 120),
+    fittingId: cleanStr(input.fittingId, 128),
+    size: cleanStr(input.size, 60),
+    angle: cleanStr(input.angle, 40),
+    hoseType: cleanStr(input.hoseType, 80),
+    threadType: cleanStr(input.threadType, 80),
+    connectionType: cleanStr(input.connectionType, 80),
+    importBatchId: cleanStr(input.importBatchId || 'batch_manual', 128) || 'batch_manual',
+  };
+}
+
+export async function fetchStockItemsIndex(): Promise<StockItemRecord[]> {
+  const path = 'stockItems';
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('avgMonthlyDemand', 'desc')));
+    return snap.docs.map((d) => d.data() as StockItemRecord);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchFastMoverSettings(): Promise<FastMoverSettings> {
+  const path = 'fastMoverSettings/global';
+  try {
+    const snap = await getDoc(doc(db, 'fastMoverSettings', 'global'));
+    if (!snap.exists()) {
+      return {
+        ...DEFAULT_FAST_MOVER_SETTINGS,
+        updatedBy: '',
+      };
+    }
+    return snap.data() as FastMoverSettings;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveFastMoverSettingsAndRecalculate(
+  input: Omit<FastMoverSettings, 'id' | 'updatedBy' | 'updatedAt'>,
+  currentStock: StockItemRecord[],
+  onProgress?: (processed: number, total: number) => void
+): Promise<{ updatedItemsCount: number }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const settingsPayload: FastMoverSettings = {
+    id: 'global',
+    hoseThreshold: Math.max(0, sanitizeNum(input.hoseThreshold)),
+    fittingComponentThreshold: Math.max(0, sanitizeNum(input.fittingComponentThreshold)),
+    consumablesThreshold: Math.max(0, sanitizeNum(input.consumablesThreshold)),
+    consumablesEnabled: Boolean(input.consumablesEnabled),
+    unclassifiedEnabled: Boolean(input.unclassifiedEnabled),
+    categoryRuleOverrides: input.categoryRuleOverrides || {},
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'fastMoverSettings', 'global'), settingsPayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'fastMoverSettings/global');
+  }
+
+  // Recalculate any stock items whose Fast Mover status changes under the new thresholds
+  const changedItems: Array<{ id: string; fastMoverStatus: 'FAST MOVER' | 'NON-FAST MOVER' }> = [];
+  for (const item of currentStock) {
+    const nextStatus = computeFastMoverStatus(
+      item.avgMonthlyDemand,
+      item.mainCategory,
+      settingsPayload
+    );
+    if (nextStatus !== item.fastMoverStatus) {
+      changedItems.push({ id: item.id, fastMoverStatus: nextStatus });
+    }
+  }
+
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < changedItems.length; i += CHUNK_SIZE) {
+    const chunk = changedItems.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const ch of chunk) {
+      batch.update(doc(db, 'stockItems', ch.id), {
+        fastMoverStatus: ch.fastMoverStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(Math.min(i + chunk.length, changedItems.length), changedItems.length);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'stockItems');
+    }
+  }
+
+  return { updatedItemsCount: changedItems.length };
+}
+
+export async function fetchProductCategories(): Promise<ProductCategoryRecord[]> {
+  const path = 'productCategories';
+  try {
+    const snap = await getDocs(collection(db, path));
+    return snap.docs.map((d) => d.data() as ProductCategoryRecord);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function syncDefaultProductCategories(): Promise<number> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const batch = writeBatch(db);
+  for (const cat of DEFAULT_PRODUCT_CATEGORIES) {
+    batch.set(doc(db, 'productCategories', cat.id), {
+      ...cat,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  try {
+    await batch.commit();
+    return DEFAULT_PRODUCT_CATEGORIES.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'productCategories');
+  }
+}
+
+export async function fetchStockImportHistory(): Promise<StockImportHistoryEntry[]> {
+  const path = 'importHistory';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(40))
+    );
+    return snap.docs.map((d) => d.data() as StockImportHistoryEntry);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function commitStockImport(
+  preview: StockImportPreviewResult,
+  sourceType: 'EXCEL' | 'CSV' | 'DEFAULT_SEED',
+  userEmail: string,
+  fastMoverSettings: FastMoverSettings,
+  onProgress?: (stage: string, processed: number, total: number) => void,
+  providedHazmatIndex?: HazmatIndex
+): Promise<{
+  importedCount: number;
+  updatedCount: number;
+  skippedDuplicateCount: number;
+  linkedFittingsUpdated: number;
+}> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const hazmatIndex =
+    providedHazmatIndex ||
+    (await loadAuthoritativeHazmatMasterList()
+      .then((list) => (list.length > 0 ? createHazmatIndex(list) : undefined))
+      .catch(() => undefined));
+
+  const items = preview.previewItems;
+  const CHUNK_SIZE = 160;
+  let importedCount = 0;
+  let updatedCount = 0;
+  let linkedFittingsUpdated = 0;
+  const seenNewFittingIds = new Set<string>();
+
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const chunk = items.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const op of chunk) {
+      const sanitized = sanitizeStockItemInput(op.record);
+      const ref = doc(db, 'stockItems', op.docId);
+      const existingFittingId = sanitized.fittingId;
+      let newFittingPayload: { id: string; data: FittingInput } | null = null;
+
+      if (!existingFittingId && isStockEligibleForFittingsCatalogue(sanitized)) {
+        const fittingInput = sanitizeFittingInput(stockItemToFittingInput(sanitized, hazmatIndex));
+        const hasAnyCode = Boolean(
+          fittingInput.jachrisCode ||
+            fittingInput.regularCode ||
+            fittingInput.gatesCode ||
+            fittingInput.supplierItemCode ||
+            fittingInput.stockItemCode
+        );
+        if (hasAnyCode) {
+          const newFittingId = makeDeterministicFittingId({
+            jachrisCode: fittingInput.jachrisCode,
+            regularCode: fittingInput.regularCode,
+            gatesCode: fittingInput.gatesCode,
+            supplierItemCode: fittingInput.supplierItemCode,
+            stockItemCode: fittingInput.stockItemCode,
+          });
+          sanitized.fittingId = newFittingId;
+          if (!seenNewFittingIds.has(newFittingId)) {
+            seenNewFittingIds.add(newFittingId);
+            newFittingPayload = { id: newFittingId, data: fittingInput };
+          }
+        }
+      }
+
+      if (op.action === 'INSERT') {
+        batch.set(ref, {
+          id: op.docId,
+          ...sanitized,
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        importedCount++;
+      } else if (op.action === 'UPDATE') {
+        batch.update(ref, {
+          ...sanitized,
+          updatedAt: serverTimestamp(),
+        });
+        updatedCount++;
+      }
+
+      // Enhance matched existing Fittings Catalogue record with real stock metrics
+      if (existingFittingId) {
+        const fittingRef = doc(db, 'fittings', existingFittingId);
+        batch.update(fittingRef, {
+          stockItemCode: cleanStr(sanitized.itemCode, 120),
+          mainCategory: sanitized.mainCategory,
+          subcategory: cleanStr(sanitized.subcategory, 100),
+          brand: cleanStr(sanitized.brand, 100),
+          uom: cleanStr(sanitized.uomCode, 40),
+          avgMonthlyDemand: sanitized.avgMonthlyDemand,
+          averageCost: sanitized.averageCost,
+          qtyOnHand: sanitized.qtyOnHand,
+          minStock: sanitized.minStock,
+          maxStock: sanitized.maxStock,
+          binLocation: cleanStr(sanitized.binLocation, 60),
+          bulkLocation: cleanStr(sanitized.bulkLocation, 60),
+          fastMoverStatus: sanitized.fastMoverStatus,
+          stockAlertStatus: sanitized.stockAlertStatus,
+          updatedAt: serverTimestamp(),
+        });
+        linkedFittingsUpdated++;
+      } else if (newFittingPayload) {
+        batch.set(doc(db, 'fittings', newFittingPayload.id), {
+          id: newFittingPayload.id,
+          ...newFittingPayload.data,
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        linkedFittingsUpdated++;
+      }
+    }
+
+    try {
+      await batch.commit();
+      onProgress?.(
+        `Syncing ${preview.fileName} to Firestore stockItems & fittings...`,
+        Math.min(i + chunk.length, items.length),
+        items.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'stockItems');
+    }
+  }
+
+  // Ensure fastMoverSettings & productCategories exist
+  if (!fastMoverSettings.updatedBy) {
+    try {
+      await setDoc(doc(db, 'fastMoverSettings', 'global'), {
+        ...DEFAULT_FAST_MOVER_SETTINGS,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+  try {
+    const existingCats = await getDocs(collection(db, 'productCategories'));
+    if (existingCats.empty) {
+      await syncDefaultProductCategories();
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  // Log immutable audit entry in /importHistory
+  const historyId = makeSafeDocId('imp');
+  try {
+    await setDoc(doc(db, 'importHistory', historyId), {
+      id: historyId,
+      fileName: cleanStr(preview.fileName, 200) || 'stock_import.xlsx',
+      sourceType,
+      totalRows: preview.totalRows,
+      importedCount,
+      updatedCount,
+      skippedDuplicateCount: preview.duplicateInFileCount + preview.unchangedSkippedCount,
+      requiresReviewCount: preview.requiresReviewCount,
+      missingInfoCount: preview.missingInfoCount,
+      fastMoversDetected: preview.fastMoversCount,
+      importedBy: uid,
+      importedByEmail: cleanStr(userEmail, 256),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `importHistory/${historyId}`);
+  }
+
+  void clearCachedWorkspaceSnapshot();
+  return {
+    importedCount,
+    updatedCount,
+    skippedDuplicateCount: preview.duplicateInFileCount + preview.unchangedSkippedCount,
+    linkedFittingsUpdated,
+  };
+}
+
+export interface StockToCatalogueSyncResult {
+  insertedToCatalogue: number;
+  linkedExisting: number;
+  skippedNonFitting: number;
+  hosesAdded: number;
+  fittingsAdded: number;
+}
+
+/**
+ * Adds all uploaded hydraulic hoses, fittings/adapters, couplings, and accessories
+ * from `stockItems` into the main `fittings` catalogue (without duplicating existing
+ * records or overwriting manual Jachris/Regular/Gates/Supplier codes), and stores
+ * back-references (`fittingId` + stock metrics).
+ */
+export async function syncStockItemsToFittingsCatalogue(
+  stockItems: StockItemRecord[],
+  existingCatalogue: FittingRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<StockToCatalogueSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Loading Hazmat Fittings codes from STOCK file...', 0, Math.max(1, stockItems.length));
+  const masterStock = await loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]);
+  const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const byId = new Map<string, FittingRecord>();
+  const byExactCode = new Map<string, FittingRecord>();
+  const byCompactCode = new Map<string, FittingRecord>();
+
+  for (const f of nonSample) {
+    byId.set(f.id, f);
+    for (const code of [f.stockItemCode, f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]) {
+      const upper = (code || '').trim().toUpperCase();
+      if (!upper) continue;
+      if (!byExactCode.has(upper)) byExactCode.set(upper, f);
+      const comp = compactCode(upper);
+      if (comp.length >= 3 && !byCompactCode.has(comp)) byCompactCode.set(comp, f);
+    }
+  }
+
+  const seenNewDocIds = new Set<string>();
+  const operations: Array<{
+    type: 'insert' | 'link';
+    stock: StockItemRecord;
+    fittingId: string;
+    fittingData?: FittingInput;
+    fittingPatch?: Record<string, unknown>;
+    stockPatch?: Record<string, unknown>;
+    needsFittingStockUpdate?: boolean;
+    needsStockFittingLink?: boolean;
+  }> = [];
+
+  let skippedNonFitting = 0;
+
+  for (const stock of stockItems) {
+    if (!isStockEligibleForFittingsCatalogue(stock)) {
+      skippedNonFitting++;
+      continue;
+    }
+
+    let matched: FittingRecord | undefined = stock.fittingId ? byId.get(stock.fittingId) : undefined;
+    if (!matched) {
+      const lookupKeys = [
+        stock.itemCode,
+        stock.apn,
+        stock.jachrisCode,
+        stock.gatesCode,
+        stock.regularCode,
+        stock.supplierItemCode,
+      ]
+        .map((c) => (c || '').trim().toUpperCase())
+        .filter((c) => Boolean(c) && c !== '#REF!');
+
+      for (const k of lookupKeys) {
+        matched = byExactCode.get(k);
+        if (matched) break;
+      }
+      if (!matched) {
+        for (const k of lookupKeys) {
+          const comp = compactCode(k);
+          if (comp.length >= 3) {
+            matched = byCompactCode.get(comp);
+            if (matched) break;
+          }
+        }
+      }
+    }
+
+    if (matched) {
+      const apnTrim = (stock.apn || '').trim();
+      const descGates =
+        (stock.description || '')
+          .toUpperCase()
+          .match(/\b(\d{1,2}G(?:SH|SP|S|X|H|M|N|C|1|2)[A-Z0-9-]{2,20}|G\d{5}-[A-Z0-9-]+)\b/)?.[1] || '';
+      const inferredGates =
+        matched.gatesCode ||
+        stock.gatesCode ||
+        (/^(?:\d{1,2}G(?:S|SP|SH|X|H|M|N|C|1|2)|G\d{5}-)/i.test(apnTrim) ? apnTrim : descGates);
+
+      const hazmatMatch = hazmatIndex
+        ? matchFittingToHazmatEntry(
+            {
+              jachrisCode: matched.jachrisCode || stock.jachrisCode || apnTrim,
+              regularCode: matched.regularCode || stock.regularCode || apnTrim || stock.itemCode,
+              gatesCode: inferredGates,
+              supplierItemCode: matched.supplierItemCode || stock.supplierItemCode || apnTrim,
+              description: matched.description || stock.description,
+              category: matched.category,
+              size: matched.size || stock.size,
+              angle: matched.angle || stock.angle,
+            },
+            hazmatIndex
+          )
+        : null;
+
+      const fittingPatch: Record<string, unknown> = {};
+      const stockPatch: Record<string, unknown> = {};
+
+      if (hazmatMatch) {
+        const applied = applyHazmatMatchToFitting(
+          {
+            jachrisCode: matched.jachrisCode,
+            regularCode: matched.regularCode,
+            category: matched.category,
+            description: matched.description,
+            size: matched.size,
+            angle: matched.angle,
+            hoseType: matched.hoseType,
+            gatesCode: inferredGates,
+            supplierItemCode: matched.supplierItemCode,
+            threadType: matched.threadType,
+            connectionType: matched.connectionType,
+            technicalNotes: matched.technicalNotes,
+          },
+          hazmatMatch
+        );
+        if (applied.changed) {
+          const sFit = sanitizeFittingInput({ ...applied.updated, isSample: false });
+          fittingPatch.jachrisCode = sFit.jachrisCode;
+          fittingPatch.regularCode = sFit.regularCode;
+          fittingPatch.category = sFit.category;
+          fittingPatch.size = sFit.size;
+          fittingPatch.angle = sFit.angle;
+          fittingPatch.hoseType = sFit.hoseType;
+          fittingPatch.gatesCode = sFit.gatesCode;
+          fittingPatch.supplierItemCode = sFit.supplierItemCode;
+          fittingPatch.threadType = sFit.threadType;
+          fittingPatch.connectionType = sFit.connectionType;
+          fittingPatch.technicalNotes = sFit.technicalNotes;
+        }
+        const targetHazmat = hazmatMatch.hazmatCode.trim().slice(0, 80);
+        if (targetHazmat && (stock.supplierItemCode || '').trim().toUpperCase() !== targetHazmat.toUpperCase()) {
+          stockPatch.supplierItemCode = cleanStr(targetHazmat, 120);
+        }
+        if (!stock.regularCode && hazmatMatch.entry.stockCode.trim()) {
+          stockPatch.regularCode = cleanStr(hazmatMatch.entry.stockCode, 120);
+        }
+        const matchedCust =
+          hazmatMatch.entry.customerStockCode && !isGenericHazmatLabel(hazmatMatch.entry.customerStockCode)
+            ? hazmatMatch.entry.customerStockCode.trim()
+            : '';
+        if (!stock.jachrisCode && matchedCust) {
+          stockPatch.jachrisCode = cleanStr(matchedCust, 120);
+        }
+      }
+
+      const needsStockFittingLink = stock.fittingId !== matched.id || Object.keys(stockPatch).length > 0;
+      const needsFittingStockUpdate =
+        Object.keys(fittingPatch).length > 0 ||
+        matched.stockItemCode !== cleanStr(stock.itemCode, 120) ||
+        matched.qtyOnHand !== stock.qtyOnHand ||
+        matched.avgMonthlyDemand !== stock.avgMonthlyDemand ||
+        matched.fastMoverStatus !== stock.fastMoverStatus ||
+        matched.stockAlertStatus !== stock.stockAlertStatus;
+
+      if (needsStockFittingLink || needsFittingStockUpdate) {
+        operations.push({
+          type: 'link',
+          stock,
+          fittingId: matched.id,
+          fittingPatch,
+          stockPatch,
+          needsFittingStockUpdate,
+          needsStockFittingLink,
+        });
+      }
+      continue;
+    }
+
+    const fittingData = sanitizeFittingInput(stockItemToFittingInput(stock, hazmatIndex));
+    if (
+      !fittingData.jachrisCode &&
+      !fittingData.regularCode &&
+      !fittingData.gatesCode &&
+      !fittingData.supplierItemCode &&
+      !fittingData.stockItemCode
+    ) {
+      skippedNonFitting++;
+      continue;
+    }
+
+    const newFittingId = makeDeterministicFittingId({
+      jachrisCode: fittingData.jachrisCode,
+      regularCode: fittingData.regularCode,
+      gatesCode: fittingData.gatesCode,
+      supplierItemCode: fittingData.supplierItemCode,
+      stockItemCode: fittingData.stockItemCode,
+    });
+
+    if (byId.has(newFittingId) || seenNewDocIds.has(newFittingId)) {
+      if (stock.fittingId !== newFittingId) {
+        operations.push({
+          type: 'link',
+          stock,
+          fittingId: newFittingId,
+          needsFittingStockUpdate: false,
+          needsStockFittingLink: true,
+        });
+      }
+      continue;
+    }
+
+    seenNewDocIds.add(newFittingId);
+    const newStockPatch: Record<string, unknown> = {};
+    if (
+      fittingData.supplierItemCode &&
+      (stock.supplierItemCode || '').trim().toUpperCase() !== fittingData.supplierItemCode.toUpperCase()
+    ) {
+      newStockPatch.supplierItemCode = cleanStr(fittingData.supplierItemCode, 120);
+    }
+    if (!stock.regularCode && fittingData.regularCode) {
+      newStockPatch.regularCode = cleanStr(fittingData.regularCode, 120);
+    }
+    if (!stock.jachrisCode && fittingData.jachrisCode) {
+      newStockPatch.jachrisCode = cleanStr(fittingData.jachrisCode, 120);
+    }
+
+    operations.push({
+      type: 'insert',
+      stock,
+      fittingId: newFittingId,
+      fittingData,
+      stockPatch: newStockPatch,
+    });
+  }
+
+  let insertedToCatalogue = 0;
+  let linkedExisting = 0;
+  let hosesAdded = 0;
+  let fittingsAdded = 0;
+
+  const CHUNK_SIZE = 160;
+  for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
+    const chunk = operations.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const op of chunk) {
+      const fittingRef = doc(db, 'fittings', op.fittingId);
+      const stockRef = doc(db, 'stockItems', op.stock.id);
+
+      if (op.type === 'insert' && op.fittingData) {
+        batch.set(fittingRef, {
+          id: op.fittingId,
+          ...op.fittingData,
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(stockRef, {
+          fittingId: op.fittingId,
+          ...(op.stockPatch || {}),
+          updatedAt: serverTimestamp(),
+        });
+        insertedToCatalogue++;
+        if (op.stock.mainCategory === 'Hydraulic hoses') {
+          hosesAdded++;
+        } else {
+          fittingsAdded++;
+        }
+      } else if (op.type === 'link') {
+        if (op.needsFittingStockUpdate) {
+          batch.update(fittingRef, {
+            ...(op.fittingPatch || {}),
+            stockItemCode: cleanStr(op.stock.itemCode, 120),
+            mainCategory: op.stock.mainCategory,
+            subcategory: cleanStr(op.stock.subcategory, 100),
+            brand: cleanStr(op.stock.brand, 100),
+            uom: cleanStr(op.stock.uomCode, 40),
+            avgMonthlyDemand: op.stock.avgMonthlyDemand,
+            averageCost: op.stock.averageCost,
+            qtyOnHand: op.stock.qtyOnHand,
+            minStock: op.stock.minStock,
+            maxStock: op.stock.maxStock,
+            binLocation: cleanStr(op.stock.binLocation, 60),
+            bulkLocation: cleanStr(op.stock.bulkLocation, 60),
+            fastMoverStatus: op.stock.fastMoverStatus,
+            stockAlertStatus: op.stock.stockAlertStatus,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        if (op.needsStockFittingLink) {
+          batch.update(stockRef, {
+            fittingId: op.fittingId,
+            ...(op.stockPatch || {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        linkedExisting++;
+      }
+    }
+
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Applying Hazmat Fittings codes & syncing catalogue...',
+        Math.min(i + chunk.length, operations.length),
+        operations.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  return {
+    insertedToCatalogue,
+    linkedExisting,
+    skippedNonFitting,
+    hosesAdded,
+    fittingsAdded,
+  };
+}
+
+export async function importDefaultMiningStockCsv(
+  existingStock: StockItemRecord[],
+  existingCatalogue: FittingRecord[],
+  fastMoverSettings: FastMoverSettings,
+  userEmail: string,
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<{ importedCount: number; updatedCount: number }> {
+  onProgress?.('Fetching Mining stock list Copy dataset...', 0, 1);
+  const [resp, masterHazmat] = await Promise.all([
+    fetch('/assets/aistudio/Mining_stock_list_Copy_ee17edec.csv'),
+    loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
+  ]);
+  if (!resp.ok) {
+    throw new Error('Attached Mining stock list CSV asset could not be loaded.');
+  }
+  const hazmatIndex = masterHazmat.length > 0 ? createHazmatIndex(masterHazmat) : undefined;
+  const csvText = await resp.text();
+  const parsed = parseStockCsvText(csvText);
+  const preview = buildStockImportPreview(
+    'Mining stock list Copy.xlsx',
+    parsed.rows,
+    existingStock,
+    existingCatalogue,
+    fastMoverSettings,
+    undefined,
+    hazmatIndex
+  );
+  if (preview.previewItems.length === 0) {
+    return { importedCount: 0, updatedCount: 0 };
+  }
+  const res = await commitStockImport(
+    preview,
+    'DEFAULT_SEED',
+    userEmail,
+    fastMoverSettings,
+    onProgress,
+    hazmatIndex
+  );
+  return { importedCount: res.importedCount, updatedCount: res.updatedCount };
+}
+
+export async function updateStockItemCategoryAndCodes(
+  record: StockItemRecord,
+  updates: {
+    mainCategory: StockMainCategory;
+    subcategory: string;
+    jachrisCode: string;
+    regularCode: string;
+    gatesCode: string;
+    supplierItemCode: string;
+    size: string;
+    angle: string;
+    hoseType: string;
+  },
+  fastMoverSettings: FastMoverSettings
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const nextFastMover = computeFastMoverStatus(
+    record.avgMonthlyDemand,
+    updates.mainCategory,
+    fastMoverSettings
+  );
+
+  const sanitizedPayload = sanitizeStockItemInput({
+    ...record,
+    mainCategory: updates.mainCategory,
+    subcategory: updates.subcategory,
+    categoryOverridden: true,
+    requiresReview: false,
+    reviewReason: '',
+    fastMoverStatus: nextFastMover,
+    jachrisCode: updates.jachrisCode,
+    regularCode: updates.regularCode,
+    gatesCode: updates.gatesCode,
+    supplierItemCode: updates.supplierItemCode,
+    size: updates.size,
+    angle: updates.angle,
+    hoseType: updates.hoseType,
+  });
+
+  const path = `stockItems/${record.id}`;
+  try {
+    await updateDoc(doc(db, 'stockItems', record.id), {
+      ...sanitizedPayload,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (record.fittingId) {
+      await updateDoc(doc(db, 'fittings', record.fittingId), {
+        jachrisCode: sanitizedPayload.jachrisCode,
+        regularCode: sanitizedPayload.regularCode,
+        gatesCode: sanitizedPayload.gatesCode,
+        supplierItemCode: sanitizedPayload.supplierItemCode,
+        mainCategory: sanitizedPayload.mainCategory,
+        subcategory: sanitizedPayload.subcategory,
+        size: sanitizedPayload.size,
+        angle: sanitizedPayload.angle,
+        hoseType: sanitizedPayload.hoseType,
+        fastMoverStatus: sanitizedPayload.fastMoverStatus,
+        stockAlertStatus: sanitizedPayload.stockAlertStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export interface ClientStockSyncUpdate {
+  matchedStockId: string;
+  matchedFittingId: string;
+  record: StockItemRecord;
+}
+
+export async function applyClientStockQuantitiesToFirestore(
+  updates: ClientStockSyncUpdate[],
+  onProgress?: (processed: number, total: number) => void
+): Promise<{ stockUpdated: number; fittingsUpdated: number }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const validUpdates = updates.filter((u) => Boolean(u.matchedStockId));
+  if (validUpdates.length === 0) {
+    return { stockUpdated: 0, fittingsUpdated: 0 };
+  }
+
+  let stockUpdated = 0;
+  let fittingsUpdated = 0;
+  const CHUNK_SIZE = 160;
+
+  for (let i = 0; i < validUpdates.length; i += CHUNK_SIZE) {
+    const chunk = validUpdates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const item of chunk) {
+      const sanitized = sanitizeStockItemInput(item.record);
+      batch.update(doc(db, 'stockItems', item.matchedStockId), {
+        qtyOnHand: sanitized.qtyOnHand,
+        minStock: sanitized.minStock,
+        maxStock: sanitized.maxStock,
+        avgMonthlyDemand: sanitized.avgMonthlyDemand,
+        fastMoverStatus: sanitized.fastMoverStatus,
+        stockAlertStatus: sanitized.stockAlertStatus,
+        recommendedReplenishment: sanitized.recommendedReplenishment,
+        updatedAt: serverTimestamp(),
+      });
+      stockUpdated++;
+
+      if (item.matchedFittingId) {
+        batch.update(doc(db, 'fittings', item.matchedFittingId), {
+          qtyOnHand: sanitized.qtyOnHand,
+          minStock: sanitized.minStock,
+          maxStock: sanitized.maxStock,
+          avgMonthlyDemand: sanitized.avgMonthlyDemand,
+          fastMoverStatus: sanitized.fastMoverStatus,
+          stockAlertStatus: sanitized.stockAlertStatus,
+          updatedAt: serverTimestamp(),
+        });
+        fittingsUpdated++;
+      }
+    }
+
+    try {
+      await batch.commit();
+      onProgress?.(Math.min(i + chunk.length, validUpdates.length), validUpdates.length);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'stockItems');
+    }
+  }
+
+  if (stockUpdated > 0 || fittingsUpdated > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
+  return { stockUpdated, fittingsUpdated };
+}
+
+

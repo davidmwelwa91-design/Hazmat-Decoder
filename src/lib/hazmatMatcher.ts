@@ -1,5 +1,38 @@
 import { FittingInput, FittingRecord, HazmatStockInput } from '../types/fitting';
-import { inferFittingCategory } from './fittingClassifier';
+import { inferBestCategoryFromDescription, inferFittingCategory } from './fittingClassifier';
+
+const GENERIC_HAZMAT_LABELS = new Set([
+  'JICSAREREDUCER',
+  'JICSAEREDUCER',
+  'DOUBTWASHERS',
+  'SPECIALCOLLARS',
+  'SPRINGGUARD',
+  'SLEEVENYLON',
+  '12"',
+  '34"',
+  '1"',
+  '12',
+  '34',
+  '1',
+]);
+
+export function isGenericHazmatLabel(value?: string): boolean {
+  const raw = (value || '').trim().toUpperCase();
+  if (!raw) return false;
+  if (
+    raw === 'JIC/SAE REDUCER' ||
+    raw === 'DOUBT WASHERS' ||
+    raw === 'SPECIAL COLLARS' ||
+    raw === 'SPRING GUARD' ||
+    raw === 'SLEEVE NYLON' ||
+    raw === '1/2"' ||
+    raw === '3/4"' ||
+    raw === '1"'
+  ) {
+    return true;
+  }
+  return GENERIC_HAZMAT_LABELS.has(raw.replace(/[\s\-_./]/g, ''));
+}
 
 /**
  * Verified rows and enrichments from Hazmat_Stock_6ffdfec3.pdf (38 pages)
@@ -75,8 +108,8 @@ export function normCode(value?: string): string {
 }
 
 /**
- * Merges parsed Hazmat_stock_8873d804.csv items with verified PDF-only additions
- * from Hazmat_Stock_6ffdfec3.pdf, ensuring every entry has a valid Hazmat code name.
+ * Merges parsed STOCK_d02281dd items with verified PDF-only additions,
+ * ensuring every entry has a valid Hazmat code name.
  */
 export function buildHazmatMasterList(csvItems: HazmatStockInput[]): HazmatStockInput[] {
   const map = new Map<string, HazmatStockInput>();
@@ -95,7 +128,13 @@ export function buildHazmatMasterList(csvItems: HazmatStockInput[]): HazmatStock
 
     if (!stockCode && !customerStockCode && !hazmatCode) return;
 
-    const key = `${stockCode.toUpperCase()}|${hazmatCode.toUpperCase()}`;
+    const isClaw = stockCode.toUpperCase().startsWith('CLAW');
+    const key = [
+      stockCode.toUpperCase(),
+      hazmatCode.toUpperCase(),
+      customerStockCode.toUpperCase(),
+      isClaw ? itemDescription.toUpperCase() : '',
+    ].join('|');
     const existing = map.get(key);
     if (!existing) {
       map.set(key, {
@@ -298,6 +337,31 @@ export function extractHazmatAttributes(item: {
   } else if (code.startsWith('METM')) {
     threadType = /\d{2}S/.test(code) ? 'DIN Heavy Series' : 'DIN Light Series';
     connectionType = 'Male 24° Cone';
+  } else if (code.startsWith('KOMF')) {
+    threadType = 'Komatsu metric 30°';
+    connectionType = 'Female Komatsu 30° Flare';
+  } else if (code.startsWith('KWBB')) {
+    threadType = 'JIC 37° / SAE';
+    connectionType = 'JIC / SAE Reducer';
+  } else if (code.startsWith('NPTM')) {
+    threadType = 'NPT';
+    connectionType = 'Male NPT Pipe';
+  } else if (code.startsWith('CLAW')) {
+    connectionType = desc.includes('FEMALE') ? 'Female Claw Coupler' : 'Male Claw Coupler';
+  } else if (
+    desc.includes('COLLAR') ||
+    code.includes('LAROX') ||
+    /^(D560000|D220000|D200000|D660022|D770000|DIBT|D1BT)/.test(code)
+  ) {
+    connectionType = desc.includes('ADAPTOR') ? 'NPT / BSP Adapter' : 'Hose Ferrule / Interlock Collar';
+  } else if (desc.includes('BALL VAL') || /^(BKHR|HPBV|LPBV)/.test(code)) {
+    connectionType = 'Hydraulic Ball Valve';
+  } else if (desc.includes('SPRING GUARD') || desc.includes('SPIRAL GUARD') || code.startsWith('SGX')) {
+    connectionType = 'Hose Protection Guard';
+  } else if (desc.includes('DOUBT WASHER') || code.startsWith('LWB')) {
+    connectionType = 'Dowty / Bonded Seal Washer';
+  } else if (desc.includes('GAUGE') || code.startsWith('PGRE')) {
+    connectionType = 'Pressure Gauge';
   }
 
   return { hoseType, size, angle, threadType, connectionType };
@@ -327,6 +391,14 @@ export function createHazmatIndex(masterList: HazmatStockInput[]): HazmatIndex {
     pushMap(byCust, compactCode(item.customerStockCode), item);
     pushMap(byCode, compactCode(item.hazmatCode), item);
     pushMap(byCode, compactCode(item.stockCode), item);
+
+    // Also index base code before parenthetical annotations e.g. 'R4-48 (3")' -> 'R448'
+    for (const raw of [item.hazmatCode, item.stockCode]) {
+      if (raw && raw.includes('(')) {
+        const base = raw.split('(')[0].trim();
+        pushMap(byCode, compactCode(base), item);
+      }
+    }
   }
 
   return { list: masterList, byCust, byCode };
@@ -401,6 +473,7 @@ function generateHazmatCodeCandidates(fitting: {
   jachrisCode?: string;
   regularCode?: string;
   gatesCode?: string;
+  supplierItemCode?: string;
   description?: string;
   category?: string;
 }): string[] {
@@ -409,7 +482,12 @@ function generateHazmatCodeCandidates(fitting: {
   const regC = compactCode(fitting.regularCode);
   const gates = normCode(fitting.gatesCode);
   const gatesC = compactCode(fitting.gatesCode);
+  const sup = normCode(fitting.supplierItemCode);
   const desc = normCode(fitting.description);
+
+  // Extract Gates code embedded in description if present (e.g. "... 6GS6FJX; JACHRIS ...")
+  const descGates =
+    desc.match(/\b(\d{1,2}(?:GS?|GSP)[A-Z0-9-]{2,20})\b/)?.[1] || '';
 
   // 1. Direct normalized regular & gates
   if (regC) {
@@ -425,18 +503,25 @@ function generateHazmatCodeCandidates(fitting: {
   }
   if (gatesC) candidates.push(gatesC);
 
-  // 2. Hose mappings from regularCode / description
-  const hoseText = `${reg} ${desc} ${normCode(fitting.jachrisCode)}`;
+  // 2. Hose mappings from regularCode / description / supplierItemCode
+  const hoseText = `${reg} ${sup} ${desc} ${normCode(fitting.jachrisCode)}`;
   if (hoseText.includes('R2AT') && (hoseText.includes('HT') || hoseText.includes('HIGH'))) {
     const m = hoseText.match(/R2AT[-\s]?(\d{2})/);
     if (m) candidates.push(`R2AT${m[1]}HT`);
   }
-  const sc2Match = hoseText.match(/\b2SC[-\s]?(\d{2})\b/);
-  if (sc2Match) candidates.push(`R2AT${sc2Match[1]}`);
+  const g2xhMatch = hoseText.match(/\b(\d{1,2})G2XH\b/);
+  if (g2xhMatch) {
+    candidates.push(`R2AT${g2xhMatch[1].padStart(2, '0')}HT`);
+  }
+  const sc2Match =
+    hoseText.match(/\b2SC[-\s]?(\d{2})\b/) ||
+    hoseText.match(/\b(\d{1,2})(?:EX2SC|G2)\b/);
+  if (sc2Match) candidates.push(`R2AT${sc2Match[1].padStart(2, '0')}`);
 
-  const sn1Match = hoseText.match(/\b(\d{2})G1\b/) || hoseText.match(/\bR1AT[-\s]?(\d{2})\b/);
+  const sn1Match = hoseText.match(/\b(\d{1,2})G1\b/) || hoseText.match(/\bR1AT[-\s]?(\d{2})\b/);
   if (sn1Match) {
-    candidates.push(`R1AT${sn1Match[1]}`, `R1AT-${sn1Match[1]}`);
+    const d1 = sn1Match[1].padStart(2, '0');
+    candidates.push(`R1AT${d1}`, `R1AT-${d1}`);
   }
 
   const sp4Match = hoseText.match(/\b4SP[-\s]?(\d{2})\b/);
@@ -445,11 +530,18 @@ function generateHazmatCodeCandidates(fitting: {
   const sh4Match = hoseText.match(/\b4SH[-\s]?(\d{2})\b/);
   if (sh4Match) candidates.push(`4SH${sh4Match[1]}`);
 
+  const r15Match =
+    hoseText.match(/\b(\d{1,2})EFG6K\b/) || hoseText.match(/\bR15[-\s]?(\d{2})\b/);
+  if (r15Match) candidates.push(`R15${r15Match[1].padStart(2, '0')}`);
+
+  const r4Match = hoseText.match(/\bR4[-\s]?(\d{2})\b/);
+  if (r4Match) candidates.push(`R4${r4Match[1]}`);
+
   const mpMatch = hoseText.match(/MULTIPURPOSE HOSE\s*[-–]?\s*(\d{1,2})\b/);
   if (mpMatch) candidates.push(`GST${mpMatch[1].padStart(2, '0')}`);
 
   // 3. Gates code pattern translations (only validated against real Hazmat Stock index!)
-  for (const raw of [gates, reg]) {
+  for (const raw of [gates, reg, sup, descGates]) {
     if (!raw) continue;
     const gMatch = raw.match(
       /^(\d{1,2})(GS?|GSP)[-\s]?(\d{1,2})?(FBSPORX|FBSPX|MBSP|FJX|MJ|FFORX|FORFS|MFFOR|FDLORX|FDHORX|FLH|FL)(45|90)?[SML]?$/
@@ -481,7 +573,6 @@ function generateHazmatCodeCandidates(fitting: {
       candidates.push(`FL6${angle}${endRaw}${hSize}`, `FL9${angle}${endRaw}${hSize}`);
     } else if (thread === 'FL') {
       const isCode62 =
-        series === 'GS' ||
         regC.includes('FL6') ||
         (fitting.category || '').includes('C62');
       if (isCode62) {
@@ -490,6 +581,7 @@ function generateHazmatCodeCandidates(fitting: {
         candidates.push(`FL3${angle}${endRaw}${hSize}`);
       }
     }
+    void series;
   }
 
   return Array.from(new Set(candidates.filter(Boolean)));
@@ -518,29 +610,52 @@ export function matchFittingToHazmatEntry(
   const sC = compactCode(fitting.supplierItemCode);
 
   // 1. Direct Jachris / Customer stock code match
-  if (jC && index.byCust.has(jC)) {
-    const entry = pickBestCandidate(index.byCust.get(jC)!, fitting);
-    const hazmatCode = (entry.hazmatCode || entry.stockCode).trim();
-    if (hazmatCode) {
-      return { entry, hazmatCode, matchReason: 'Customer stock code' };
+  if (jC && !isGenericHazmatLabel(fitting.jachrisCode) && index.byCust.has(jC)) {
+    const candidates = index.byCust.get(jC)!.filter((c) => {
+      const fittingIsHose = (fitting.category || '').toUpperCase() === 'HOSE';
+      const candIsGuard = (c.itemDescription || '').toUpperCase().includes('GUARD');
+      if (fittingIsHose && candIsGuard) return false;
+      return true;
+    });
+    if (candidates.length > 0) {
+      const entry = pickBestCandidate(candidates, fitting);
+      const hazmatCode = isGenericHazmatLabel(entry.hazmatCode)
+        ? entry.stockCode.trim()
+        : (entry.hazmatCode || entry.stockCode).trim();
+      if (hazmatCode) {
+        return { entry, hazmatCode, matchReason: 'Customer stock code' };
+      }
     }
   }
 
   // 2. Reverse customer code match on supplierItemCode (e.g. CDGGM4SW000032 -> D560000-20NS)
-  if (sC && index.byCust.has(sC)) {
+  if (sC && !isGenericHazmatLabel(fitting.supplierItemCode) && index.byCust.has(sC)) {
     const entry = pickBestCandidate(index.byCust.get(sC)!, fitting);
-    const hazmatCode = (entry.hazmatCode || entry.stockCode).trim();
+    const hazmatCode = isGenericHazmatLabel(entry.hazmatCode)
+      ? entry.stockCode.trim()
+      : (entry.hazmatCode || entry.stockCode).trim();
     if (hazmatCode) {
       return { entry, hazmatCode, matchReason: 'Supplier ref customer code' };
     }
   }
 
   // 3. Already matches a valid Hazmat code directly
-  if (sC && index.byCode.has(sC)) {
-    const entry = pickBestCandidate(index.byCode.get(sC)!, fitting);
-    const hazmatCode = (entry.hazmatCode || entry.stockCode).trim();
-    if (hazmatCode) {
-      return { entry, hazmatCode, matchReason: 'Existing Hazmat code' };
+  if (sC && !isGenericHazmatLabel(fitting.supplierItemCode) && index.byCode.has(sC)) {
+    const candidates = index.byCode.get(sC)!.filter((c) => {
+      const fittingIsHose = (fitting.category || '').toUpperCase() === 'HOSE';
+      const candIsGuard = (c.itemDescription || '').toUpperCase().includes('GUARD');
+      if (fittingIsHose && candIsGuard) return false;
+      if ((fitting.category || '').includes('C61') && c.stockCode.toUpperCase().startsWith('FL6')) return false;
+      return true;
+    });
+    if (candidates.length > 0) {
+      const entry = pickBestCandidate(candidates, fitting);
+      const hazmatCode = isGenericHazmatLabel(entry.hazmatCode)
+        ? entry.stockCode.trim()
+        : (entry.hazmatCode || entry.stockCode).trim();
+      if (hazmatCode) {
+        return { entry, hazmatCode, matchReason: 'Existing Hazmat code' };
+      }
     }
   }
 
@@ -548,10 +663,21 @@ export function matchFittingToHazmatEntry(
   const candidates = generateHazmatCodeCandidates(fitting);
   for (const cand of candidates) {
     if (index.byCode.has(cand)) {
-      const entry = pickBestCandidate(index.byCode.get(cand)!, fitting);
-      const hazmatCode = (entry.hazmatCode || entry.stockCode).trim();
-      if (hazmatCode) {
-        return { entry, hazmatCode, matchReason: 'Code pattern cross-reference' };
+      const filtered = index.byCode.get(cand)!.filter((c) => {
+        const fittingIsHose = (fitting.category || '').toUpperCase() === 'HOSE';
+        const candIsGuard = (c.itemDescription || '').toUpperCase().includes('GUARD');
+        if (fittingIsHose && candIsGuard) return false;
+        if ((fitting.category || '').includes('C61') && c.stockCode.toUpperCase().startsWith('FL6')) return false;
+        return true;
+      });
+      if (filtered.length > 0) {
+        const entry = pickBestCandidate(filtered, fitting);
+        const hazmatCode = isGenericHazmatLabel(entry.hazmatCode)
+          ? entry.stockCode.trim()
+          : (entry.hazmatCode || entry.stockCode).trim();
+        if (hazmatCode) {
+          return { entry, hazmatCode, matchReason: 'Code pattern cross-reference' };
+        }
       }
     }
   }
@@ -585,6 +711,19 @@ export function applyHazmatMatchToFitting<
   const next = { ...fit };
   const targetHazmat = match.hazmatCode.trim().slice(0, 80);
   const currentSup = (fit.supplierItemCode || '').trim();
+
+  if (!fit.jachrisCode?.trim()) {
+    const matchedCustomer =
+      match.entry.customerStockCode && !isGenericHazmatLabel(match.entry.customerStockCode)
+        ? match.entry.customerStockCode.trim()
+        : '';
+    const prevCustomerRef = /^(CDG|CJX|HHW|HHS|CAH|CHT|HIT)/i.test(currentSup) ? currentSup : '';
+    const resolvedCustomer = matchedCustomer || prevCustomerRef;
+    if (resolvedCustomer) {
+      next.jachrisCode = resolvedCustomer.slice(0, 120);
+      changed = true;
+    }
+  }
 
   if (targetHazmat && currentSup.toUpperCase() !== targetHazmat.toUpperCase()) {
     // Preserve prior OEM/F-code reference in technicalNotes if meaningful and different
@@ -659,9 +798,21 @@ export function applyHazmatMatchToFitting<
  * suitable for insertion into the main `fittings` collection.
  */
 export function hazmatStockItemToFittingInput(item: HazmatStockInput): FittingInput {
-  const hazmatCode = (item.hazmatCode || item.stockCode).trim().slice(0, 80);
   const stockCode = item.stockCode.trim().slice(0, 120);
-  const customerCode = item.customerStockCode.trim().slice(0, 120);
+  const rawHazmat = (item.hazmatCode || '').trim();
+  const isClaw = stockCode.toUpperCase().startsWith('CLAW');
+  const descUpper = (item.itemDescription || '').toUpperCase();
+
+  let hazmatCode = (rawHazmat || stockCode).trim().slice(0, 80);
+  if (isClaw && isGenericHazmatLabel(rawHazmat)) {
+    hazmatCode = `${rawHazmat} (${descUpper.includes('FEMALE') ? 'Female' : 'Male'})`.slice(0, 80);
+  } else if (isGenericHazmatLabel(rawHazmat) && stockCode) {
+    hazmatCode = stockCode.slice(0, 80);
+  }
+
+  const rawCustomer = item.customerStockCode.trim();
+  const customerCode = (isGenericHazmatLabel(rawCustomer) ? '' : rawCustomer).slice(0, 120);
+
   const attrs = extractHazmatAttributes({
     stockCode,
     customerStockCode: customerCode,
@@ -670,13 +821,21 @@ export function hazmatStockItemToFittingInput(item: HazmatStockInput): FittingIn
     section: item.section,
   });
 
-  const category = inferFittingCategory({
+  const allCodes = [customerCode, stockCode, rawHazmat, hazmatCode].filter(Boolean).join(' ');
+  const category = inferBestCategoryFromDescription({
     section: item.section,
     description: item.itemDescription,
     threadType: attrs.threadType,
     connectionType: attrs.connectionType,
-    code: hazmatCode || stockCode || customerCode,
+    code: allCodes,
   });
+
+  const extraLabelNote =
+    isGenericHazmatLabel(rawHazmat) && !isClaw
+      ? ` · CSV Ref: ${rawHazmat}`
+      : isGenericHazmatLabel(rawCustomer)
+      ? ` · Customer Ref: ${rawCustomer}`
+      : '';
 
   return {
     jachrisCode: customerCode,
@@ -690,32 +849,59 @@ export function hazmatStockItemToFittingInput(item: HazmatStockInput): FittingIn
     supplierItemCode: hazmatCode,
     threadType: attrs.threadType.slice(0, 80),
     connectionType: attrs.connectionType.slice(0, 80),
-    technicalNotes: `Hazmat Stock Reference (${item.section || 'Stock'})`.slice(0, 1500),
+    technicalNotes: `Hazmat Stock Reference (${item.section || 'Stock'})${extraLabelNote}`.slice(0, 1500),
     isSample: false,
   };
 }
 
 /**
- * Checks if a FittingRecord matches an existing Hazmat Stock item cleanly via Jachris, Regular, or Supplier code.
+ * Checks if a FittingRecord matches an existing Hazmat Stock item cleanly via Jachris, Regular, or Supplier code,
+ * avoiding false-positive matches on generic labels, Hose-vs-Guard collisions (e.g. R8-16 vs R816), or Claw coupler gender.
  */
 export function isHazmatItemRepresentedInCatalogue(
   item: HazmatStockInput,
-  catalogue: Array<Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode'>>
+  catalogue: Array<Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode' | 'category' | 'description'>>
 ): boolean {
-  const hc = compactCode(item.hazmatCode || item.stockCode);
-  const sc = compactCode(item.stockCode);
-  const cc = compactCode(item.customerStockCode);
+  const stockRaw = item.stockCode.trim().toUpperCase();
+  const hazmatRaw = (item.hazmatCode || '').trim().toUpperCase();
+  const custRaw = (item.customerStockCode || '').trim().toUpperCase();
+  const descUpper = (item.itemDescription || '').trim().toUpperCase();
+
+  const sc = compactCode(stockRaw);
+  const hc = !isGenericHazmatLabel(hazmatRaw) ? compactCode(hazmatRaw || stockRaw) : sc;
+  const cc = !isGenericHazmatLabel(custRaw) ? compactCode(custRaw) : '';
+  const isClaw = stockRaw.startsWith('CLAW');
+  const itemIsGuard = descUpper.includes('GUARD') || descUpper.includes('SLEEVE');
 
   return catalogue.some((rec) => {
+    const recCatUpper = (rec.category || '').toUpperCase();
+    const recDescUpper = (rec.description || '').toUpperCase();
+    const recIsHose = recCatUpper === 'HOSE' || recDescUpper.includes('NON CONDUCTIVE HOSE');
+    if (itemIsGuard && recIsHose) return false;
+    if (!itemIsGuard && (item.section || '').toUpperCase() === 'HOSE' && recDescUpper.includes('GUARD')) return false;
+
     const rs = compactCode(rec.supplierItemCode);
     const rr = compactCode(rec.regularCode);
     const rj = compactCode(rec.jachrisCode);
 
-    if (hc && (rs === hc || rr === hc)) return true;
+    if (isClaw) {
+      const wantsFemale = descUpper.includes('FEMALE');
+      const recIsFemale = recDescUpper.includes('FEMALE') || (rec.supplierItemCode || '').toUpperCase().includes('FEMALE');
+      if (wantsFemale !== recIsFemale) return false;
+      return Boolean(sc && (rr === sc || rs === sc));
+    }
+
+    // If stockCode is distinct from hazmatCode (e.g. METF4542L20 vs hazmatCode typo METF4538S20,
+    // or KOMF0808 vs generic label JIC/SAE REDUCER), require stockCode itself to match
     if (sc && (rs === sc || rr === sc)) return true;
-    // Note: some customer codes (e.g. SLEEVE NYLON, HHS640025, CDGMDFHSL12022) map to multiple sizes,
-    // so only consider customer code a match if it doesn't collide with a distinct size
-    if (cc && rj === cc && (!hc || !rs || rs === hc)) return true;
+    if (hc && sc === hc && (rs === hc || rr === hc)) return true;
+
+    // Customer stock code match only when it doesn't point to a different stock code
+    if (cc && rj === cc) {
+      if (!sc || !rr || rr === sc || rs === hc || rs === sc) {
+        return true;
+      }
+    }
     return false;
   });
 }

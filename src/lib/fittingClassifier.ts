@@ -99,16 +99,7 @@ export function inferFittingCategory(input: {
     return 'JIC';
   }
 
-  // Respect explicit canonical category unless it was a misclassified 'Other' or a pure JIC fitting handled above
-  if (
-    explicit &&
-    explicit !== 'Other' &&
-    (CANONICAL_CATEGORIES as readonly string[]).includes(explicit)
-  ) {
-    return explicit;
-  }
-
-  // Pressure gauges, fire sleeves, spiral guards, ball valves, and bonded seals
+  // Pressure gauges, fire sleeves, spiral/spring guards, ball valves, Dowty washers, and bonded seals
   if (
     codeUpper.startsWith('PGRE') ||
     codeUpper.startsWith('SGX') ||
@@ -116,17 +107,65 @@ export function inferFittingCategory(input: {
     codeUpper.startsWith('BKHR') ||
     codeUpper.startsWith('HPBV') ||
     codeUpper.startsWith('LPBV') ||
+    /\bLPBV\b|\bHPBV\b|\bBKHR\b/.test(hay) ||
+    codeUpper.startsWith('LWB ') ||
+    /^LWB\d+/.test(codeUpper) ||
     codeUpper.startsWith('G64075') ||
     codeUpper.startsWith('G64775') ||
     descUpper.includes('BONDED SEAL') ||
+    descUpper.includes('DOUBT WASHER') ||
+    descUpper.includes('DOWTY WASHER') ||
+    descUpper.includes('BALL VAL') ||
     descUpper.includes('PRESSURE GAUGE') ||
     descUpper.includes('GAUGE') ||
     descUpper.includes('GUAGE') ||
     descUpper.includes('SPIRAL GUARD') ||
+    descUpper.includes('SPRING GUARD') ||
     descUpper.includes('SLEEVE NYLON') ||
+    hay.includes('CAHU') ||
     (sectionUpper.includes('SLEEVE') && !codeUpper.startsWith('WC') && !codeUpper.startsWith('WTF'))
   ) {
     return 'Other';
+  }
+
+  // Hose ferrules & interlock collars ("COLLARS" in Hazmat fitting descriptions)
+  if (
+    descUpper.includes('FERRULE') ||
+    descUpper.includes('COLLAR') ||
+    codeUpper.includes('LAROX') ||
+    hay.includes('1F-') ||
+    hay.includes('M00910') ||
+    codeUpper.startsWith('D560000') ||
+    codeUpper.startsWith('D220000') ||
+    codeUpper.startsWith('D200000') ||
+    codeUpper.startsWith('D660022') ||
+    codeUpper.startsWith('D770000') ||
+    ((codeUpper.startsWith('DIBT') || codeUpper.startsWith('D1BT')) && !descUpper.includes('ADAPTOR'))
+  ) {
+    return 'Hose ferrule';
+  }
+
+  // Komatsu female fittings (including KOMF0808/1212/1616 whose CSV Hazmat code says JIC/SAE REDUCER)
+  if (
+    /\bKOMF\d/.test(codeUpper) ||
+    codeUpper.startsWith('KOMF') ||
+    descUpper.includes('KOMATSU')
+  ) {
+    return 'Komatsu / Japanese cone';
+  }
+
+  // KWBB JIC/SAE reducers belong in Adapter / plug (not JIC)
+  if (/\bKWBB\d/.test(codeUpper) || codeUpper.startsWith('KWBB')) {
+    return 'Adapter / plug';
+  }
+
+  // Respect explicit canonical category unless it was a misclassified 'Other' or pure JIC/accessory handled above
+  if (
+    explicit &&
+    explicit !== 'Other' &&
+    (CANONICAL_CATEGORIES as readonly string[]).includes(explicit)
+  ) {
+    return explicit;
   }
 
   // Quick couplers & claw couplers
@@ -143,22 +182,6 @@ export function inferFittingCategory(input: {
     return 'Quick coupler';
   }
 
-  // Hose ferrules & interlock collars (check description & part numbers, NOT the section word "ADAPTORS & COLLARS")
-  if (
-    descUpper.includes('FERRULE') ||
-    descUpper.includes('COLLAR') ||
-    hay.includes('1F-') ||
-    hay.includes('M00910') ||
-    codeUpper.startsWith('D560000') ||
-    codeUpper.startsWith('D220000') ||
-    codeUpper.startsWith('D200000') ||
-    codeUpper.startsWith('D660022') ||
-    codeUpper.startsWith('D770000') ||
-    ((codeUpper.startsWith('DIBT') || codeUpper.startsWith('D1BT')) && !descUpper.includes('ADAPTOR'))
-  ) {
-    return 'Hose ferrule';
-  }
-
   // Check if record is an actual hose before adaptor/fitting matching
   const isNotAHose =
     hay.includes('FITTING') ||
@@ -171,6 +194,7 @@ export function inferFittingCategory(input: {
     hay.includes('ADAPTER') ||
     hay.includes('FEMALE') ||
     hay.includes('MALE') ||
+    hay.includes('GUARD') ||
     sectionUpper === 'HOSE FITTINGS';
 
   if (
@@ -189,6 +213,8 @@ export function inferFittingCategory(input: {
   if (
     hay.includes('C62') ||
     hay.includes('CODE 62') ||
+    hay.includes('6000 PSI') ||
+    hay.includes('6000PSI') ||
     hay.includes('FLH') ||
     codeUpper.startsWith('FL6') ||
     codeUpper.startsWith('FL9')
@@ -198,6 +224,8 @@ export function inferFittingCategory(input: {
   if (
     hay.includes('C61') ||
     hay.includes('CODE 61') ||
+    hay.includes('3000 PSI') ||
+    hay.includes('3000PSI') ||
     hay.includes('FLANGE') ||
     codeUpper.startsWith('FL3') ||
     /\d{2}FL/.test(hay)
@@ -206,8 +234,22 @@ export function inferFittingCategory(input: {
   }
 
   // Adapters, reducers, tees, plugs, nipples (cross-thread or pipe/SAE adapters)
+  const descWithoutSpecCitations = descUpper.replace(/\bSAE\s*(?:J\d+|100R\w*|CODE\s*6[12])\b/g, '');
+  const hasMultipleStandardsInDesc =
+    [
+      /\bJIC\b/.test(descWithoutSpecCitations),
+      /\b(BSP|BSPP|BSPT)\b/.test(descWithoutSpecCitations),
+      /\b(NPT|NPTF)\b/.test(descWithoutSpecCitations),
+      /\b(ORFS|ORS)\b/.test(descWithoutSpecCitations),
+      /\b(DIN|DKOL|DKOS)\b/.test(descWithoutSpecCitations) ||
+        (/\bMETRIC\b/.test(descWithoutSpecCitations) && !/\bKOMATSU\b/.test(descWithoutSpecCitations)),
+      /\b(SAE|ORB|UNF|UNO)\b/.test(descWithoutSpecCitations),
+      /\bKOMATSU\b/.test(descWithoutSpecCitations),
+    ].filter(Boolean).length >= 2;
+
   if (
-    (hay.includes('ADAPTOR') ||
+    (hasMultipleStandardsInDesc ||
+      hay.includes('ADAPTOR') ||
       hay.includes('ADAPTER') ||
       hay.includes('NIPPLE') ||
       hay.includes('REDUCER') ||
@@ -222,24 +264,47 @@ export function inferFittingCategory(input: {
       codeUpper.startsWith('D1B0') ||
       codeUpper.startsWith('BF')) &&
     !hay.includes('HOSE INSERT') &&
+    !hay.includes('HOSE FITTING') &&
+    !hay.includes('HOSE END') &&
     !codeUpper.startsWith('MET') &&
     !codeUpper.startsWith('G12')
   ) {
     return 'Adapter / plug';
   }
 
-  if (hay.includes('KOMATSU') || hay.includes('JAPANESE') || hay.includes('FKM') || hay.includes('KMT')) {
+  if (
+    hay.includes('KOMATSU') ||
+    hay.includes('JAPANESE') ||
+    hay.includes('JIS') ||
+    hay.includes('FKM') ||
+    hay.includes('KMT')
+  ) {
     return 'Komatsu / Japanese cone';
   }
   if (
     hay.includes('ORFS') ||
+    /\bORS\b/.test(hay) ||
     hay.includes('FFOR') ||
+    hay.includes('FF0R') ||
     hay.includes('FORFS') ||
     hay.includes('FACE SEAL') ||
+    /\b\d+B?OR\d+/.test(hay) ||
     codeUpper.startsWith('ORFS') ||
     codeUpper.startsWith('ORSAE')
   ) {
     return 'ORFS';
+  }
+  if (
+    codeUpper.startsWith('NPTM') ||
+    codeUpper.startsWith('NPTF') ||
+    /\bNPT[FM]?\d/.test(codeUpper) ||
+    hay.includes('NPT') ||
+    hay.includes('NPTF') ||
+    descUpper.includes('NATIONAL PIPE') ||
+    /\d{2}MP/.test(hay) ||
+    /\d{2}FP/.test(hay)
+  ) {
+    return 'NPT';
   }
   if (
     hay.includes('DIN') ||
@@ -248,6 +313,8 @@ export function inferFittingCategory(input: {
     hay.includes('FDLOR') ||
     hay.includes('FDHOR') ||
     hay.includes('METRIC') ||
+    hay.includes('ERMETO') ||
+    /\bG\d{1,2}[LS]\b/.test(hay) ||
     codeUpper.startsWith('MET') ||
     codeUpper.startsWith('G12')
   ) {
@@ -257,6 +324,7 @@ export function inferFittingCategory(input: {
     codeUpper.startsWith('BSPF') ||
     codeUpper.startsWith('BSPM') ||
     codeAndDesc.includes('BSP') ||
+    descUpper.includes('BRITISH STANDARD PIPE') ||
     threadUpper.includes('BSP') ||
     hay.includes('FBSP') ||
     hay.includes('MBSP')
@@ -265,6 +333,9 @@ export function inferFittingCategory(input: {
   }
   if (
     codeAndDesc.includes('JIC') ||
+    descUpper.includes('37° FLARE') ||
+    descUpper.includes('37 DEG FLARE') ||
+    descUpper.includes('SAE J514') ||
     threadUpper.includes('JIC') ||
     hay.includes('FJX') ||
     /\d{2}MJ/.test(hay) ||
@@ -272,13 +343,44 @@ export function inferFittingCategory(input: {
   ) {
     return 'JIC';
   }
-  if (hay.includes('NPT') || hay.includes('NPTF') || /\d{2}MP/.test(hay) || /\d{2}FP/.test(hay)) {
-    return 'NPT';
-  }
 
   if (hay.includes('ADAPT')) {
     return 'Adapter / plug';
   }
 
   return explicit || 'Other';
+}
+
+/**
+ * Resolves the catalogue category that best matches a fitting's description,
+ * thread/connection metadata, and part code, only falling back to an explicit
+ * suggested category if description analysis yields 'Other'.
+ */
+export function inferBestCategoryFromDescription(input: {
+  description?: string;
+  threadType?: string;
+  connectionType?: string;
+  section?: string;
+  code?: string;
+  fallbackCategory?: string;
+}): string {
+  const inferred = inferFittingCategory({
+    category: '',
+    description: input.description,
+    threadType: input.threadType,
+    connectionType: input.connectionType,
+    section: input.section,
+    code: input.code,
+  });
+
+  if (inferred && inferred !== 'Other') {
+    return inferred;
+  }
+
+  const fallback = (input.fallbackCategory || '').trim();
+  if (fallback && (CANONICAL_CATEGORIES as readonly string[]).includes(fallback)) {
+    return fallback;
+  }
+
+  return 'Other';
 }

@@ -4,6 +4,7 @@ import {
   HazmatStockRecord,
   PatternInterpretation,
   SingleDecodeResult,
+  StockItemRecord,
 } from '../types/fitting';
 
 function norm(value: string): string {
@@ -16,22 +17,120 @@ function compact(value: string): string {
 
 const DASH_INCH_MAP: Record<string, string> = {
   '02': '-02 (1/8")',
+  '03': '-03 (3/16")',
   '04': '-04 (1/4")',
   '05': '-05 (5/16")',
   '06': '-06 (3/8")',
   '08': '-08 (1/2")',
   '10': '-10 (5/8")',
   '12': '-12 (3/4")',
+  '14': '-14 (7/8")',
   '16': '-16 (1")',
   '20': '-20 (1-1/4")',
   '24': '-24 (1-1/2")',
   '32': '-32 (2")',
+  '40': '-40 (2-1/2")',
+  '48': '-48 (3")',
 };
 
+const MANULI_MM_TO_DASH: Record<string, string> = {
+  '05': '-03 (3/16" / DN5)',
+  '06': '-04 (1/4" / DN6)',
+  '08': '-05 (5/16" / DN8)',
+  '10': '-06 (3/8" / DN10)',
+  '12': '-08 (1/2" / DN12)',
+  '16': '-10 (5/8" / DN16)',
+  '19': '-12 (3/4" / DN19)',
+  '22': '-14 (7/8" / DN22)',
+  '25': '-16 (1" / DN25)',
+  '28': '-18 (1-1/8" / DN28)',
+  '31': '-20 (1-1/4" / DN31)',
+  '32': '-20 (1-1/4" / DN32)',
+  '38': '-24 (1-1/2" / DN38)',
+  '40': '-24 (1-1/2" / DN40)',
+  '51': '-32 (2" / DN51)',
+  '63': '-40 (2-1/2" / DN63)',
+  '76': '-48 (3" / DN76)',
+  '102': '-64 (4" / DN102)',
+};
+
+const MANULI_CONN_MAP: Record<string, { standard: string; desc: string }> = {
+  '05': { standard: 'BSPP', desc: 'BSPP 60° Cone' },
+  '06': { standard: 'BSPP', desc: 'BSPP Flat Seat' },
+  '07': { standard: 'BSPT', desc: 'BSPT Male Tapered / JIS 60°' },
+  '08': { standard: 'BSPP', desc: 'BSPP 60° Cone w/ O-Ring' },
+  '10': { standard: 'DIN Light Series', desc: 'DIN 24° Light Series (DKOL / CEL)' },
+  '11': { standard: 'DIN Light Series', desc: 'DIN 24° Light Series (DKOL / CEL)' },
+  '12': { standard: 'DIN Heavy Series', desc: 'DIN 24° Heavy Series (DKOS / CES)' },
+  '13': { standard: 'DIN Light Series', desc: 'DIN Metric Standpipe' },
+  '15': { standard: 'DIN Light Series', desc: 'DIN 24° Light Series (DKOL / CEL)' },
+  '16': { standard: 'DIN Heavy Series', desc: 'DIN 24° Heavy Series (DKOS / CES)' },
+  '17': { standard: 'DIN Light Series', desc: 'DIN Metric Light Standpipe' },
+  '18': { standard: 'DIN Heavy Series', desc: 'DIN Metric Heavy Standpipe' },
+  '19': { standard: 'DIN Light Series', desc: 'DIN 24° Light Series (DKOL / CEL)' },
+  '20': { standard: 'DIN Heavy Series', desc: 'DIN 24° Heavy Series (DKOS / CES)' },
+  '21': { standard: 'DIN Heavy Series', desc: 'DIN 24° Heavy Series (DKOS / CES)' },
+  '24': { standard: 'ORFS', desc: 'ORFS O-Ring Face Seal (SAE J1453)' },
+  '44': { standard: 'ORFS', desc: 'ORFS O-Ring Face Seal Long Drop' },
+  '74': { standard: 'ORFS', desc: 'ORFS O-Ring Face Seal Short Drop' },
+  '25': { standard: 'JIC 37°', desc: 'JIC 37° Flare (SAE J514)' },
+  '27': { standard: 'JIC 37°', desc: 'JIC 37° Double-Hex Flare' },
+  '47': { standard: 'JIC 37°', desc: 'JIC 37° Flare Long Drop' },
+  '26': { standard: 'SAE 45° Flare', desc: 'SAE 45° Flare Swivel' },
+  '28': { standard: 'NPT', desc: 'NPTF Tapered / NPSM Swivel' },
+  '30': { standard: 'SAE ORB', desc: 'SAE Male O-Ring Boss (MORB)' },
+  '43': { standard: 'SAE ORB', desc: 'SAE Male O-Ring Boss Swivel' },
+  '33': { standard: 'SAE Code 61', desc: 'SAE Code 61 Flange (3000 PSI)' },
+  '84': { standard: 'SAE Code 61', desc: 'Manuli Xtraflange Code 61' },
+  '36': { standard: 'SAE Code 62', desc: 'SAE Code 62 Heavy Flange (6000 PSI)' },
+  '37': { standard: 'SAE Code 62', desc: 'Manuli Flange Plus Code 62' },
+  '39': { standard: 'SAE Code 62', desc: 'Manuli Supercat Heavy-Duty Flange' },
+  '85': { standard: 'SAE Code 62', desc: 'Manuli Xtraflange Code 62' },
+  '38': { standard: 'Komatsu metric 30°', desc: 'JIS B8363 Japanese 30° Cone' },
+  '40': { standard: 'Komatsu metric 30°', desc: 'Komatsu Metric 30° Flare' },
+  '41': { standard: 'NPT', desc: 'NPTF Live Swivel / JIS Gas 30°' },
+};
+
+function manuliAngleFromDigit(d: string): string | undefined {
+  switch (d) {
+    case '0':
+    case '1':
+      return 'Straight';
+    case '2':
+      return '22.5°';
+    case '3':
+      return '30°';
+    case '4':
+    case '5':
+      return '45°';
+    case '6':
+      return '60°';
+    case '7':
+      return '75°';
+    case '8':
+    case '9':
+      return '90°';
+    default:
+      return undefined;
+  }
+}
+
+const gatesSortedCache = new WeakMap<GatesReferenceRecord[], GatesReferenceRecord[]>();
+
+function getSortedGatesRefs(gatesRefs: GatesReferenceRecord[]): GatesReferenceRecord[] {
+  if (gatesRefs.length <= 1) return gatesRefs;
+  let cached = gatesSortedCache.get(gatesRefs);
+  if (!cached) {
+    cached = [...gatesRefs].sort((a, b) => b.abbreviation.length - a.abbreviation.length);
+    gatesSortedCache.set(gatesRefs, cached);
+  }
+  return cached;
+}
+
 /**
- * Deterministic hydraulic pattern interpreter.
- * Extracts size, angle, hose series, thread family, and Gates end abbreviations
- * strictly from verified nomenclature tokens without inventing supplier part numbers.
+ * Deterministic Multi-Brand Hydraulic Pattern Interpreter.
+ * Covers Hazmat, Jachris, Gates, Aeroquip / Danfoss, and Manuli code nomenclatures
+ * without fabricating supplier cross-reference numbers.
  */
 export function interpretFittingPattern(
   rawQuery: string,
@@ -41,119 +140,343 @@ export function interpretFittingPattern(
   if (!upper || upper.length < 3) return null;
 
   const tokens: Array<{ token: string; meaning: string }> = [];
+  let detectedBrand: string | undefined;
   let detectedStandard: string | undefined;
   let detectedSize: string | undefined;
   let detectedAngle: string | undefined;
   let detectedHoseType: string | undefined;
   let detectedConnectionType: string | undefined;
 
-  // Prefix / Category checks
+  // --- 1. Manuli Hydraulics Nomenclature ---
+  const manuliHoseMatch = upper.match(/^(H(?:01|02|03|04|09|10|11|12|80)\d{2,})(?:-(\d{2}))?$/);
+  if (manuliHoseMatch || /^H(?:01|02|03|04|09|10|11|12|80)\d{3,}/.test(upper)) {
+    detectedBrand = 'Manuli';
+    const seriesCode = upper.slice(0, 3);
+    const hoseFamilyMap: Record<string, string> = {
+      H01: 'Manuli Multifit / 1SN-2SN Wire Braid Hose',
+      H02: 'Manuli Equinox / Compact 2SC-2SN Hose',
+      H03: 'Manuli Extreme Temperature / Special Application Hose',
+      H04: 'Manuli Suction / Return (R4) Hose',
+      H09: 'Manuli High-Impulse Compact Spiral Hose',
+      H10: 'Manuli RockMaster 4SP / 4SH 4-Wire Spiral Hose',
+      H11: 'Manuli DiamondSpir Extreme Pressure Spiral Hose',
+      H12: 'Manuli Ultra-High Pressure Mining Spiral Hose',
+      H80: 'Manuli Pilot / Lubrication / Specialty Hose',
+    };
+    const meaning = hoseFamilyMap[seriesCode] || 'Manuli Hydraulic Hose';
+    tokens.push({ token: seriesCode, meaning });
+    detectedHoseType = meaning.replace('Manuli ', '');
+    detectedStandard = 'Hydraulic hose';
+
+    const dashSuffix = upper.match(/-(\d{2})$/)?.[1];
+    const boreSuffix = !dashSuffix
+      ? upper.endsWith('102')
+        ? '102'
+        : upper.match(/(?:A|\d)(\d{2})$/)?.[1]
+      : undefined;
+    if (dashSuffix && DASH_INCH_MAP[dashSuffix]) {
+      detectedSize = DASH_INCH_MAP[dashSuffix];
+      tokens.push({ token: `-${dashSuffix}`, meaning: `Dash size ${detectedSize}` });
+    } else if (boreSuffix && MANULI_MM_TO_DASH[boreSuffix]) {
+      detectedSize = MANULI_MM_TO_DASH[boreSuffix];
+      tokens.push({ token: boreSuffix, meaning: `Nominal ID ${detectedSize}` });
+    }
+  } else if (/^M0(?:01|03|08|09|15|16|18|19|24|26|27|28|29|33|34|35|54|55)|^IM0(?:15|16|18|19)/.test(upper)) {
+    detectedBrand = 'Manuli';
+    detectedStandard = 'Crimp Ferrule';
+    detectedConnectionType = 'Swaged Hose Ferrule / Interlock Collar';
+    tokens.push({ token: upper.split('-')[0], meaning: 'Manuli Swaged Ferrule / Interlock Collar' });
+  } else if (/^(?:O833|O884)/.test(upper)) {
+    detectedBrand = 'Manuli';
+    detectedStandard = 'SAE Code 61';
+    detectedConnectionType = 'SAE Code 61 Clamp Kit';
+    tokens.push({ token: upper.slice(0, 4), meaning: 'Manuli SAE Code 61 Flange Clamp Accessory' });
+  } else if (/^(?:O836|O885)/.test(upper)) {
+    detectedBrand = 'Manuli';
+    detectedStandard = 'SAE Code 62';
+    detectedConnectionType = 'SAE Code 62 Heavy Flange Clamp Kit';
+    tokens.push({ token: upper.slice(0, 4), meaning: 'Manuli SAE Code 62 Flange Clamp Accessory' });
+  } else if (/^(?:O203|O802)/.test(upper)) {
+    detectedBrand = 'Manuli';
+    detectedStandard = 'BSPP';
+    detectedAngle = '90°';
+    detectedConnectionType = upper.startsWith('O802') ? 'BSP Banjo Bolt' : 'BSP Banjo Tail Fitting';
+    tokens.push({ token: upper.slice(0, 4), meaning: `Manuli ${detectedConnectionType}` });
+  } else if (/^(?:O209|O808)/.test(upper)) {
+    detectedBrand = 'Manuli';
+    detectedStandard = 'DIN Light Series';
+    detectedAngle = '90°';
+    detectedConnectionType = upper.startsWith('O808') ? 'Metric DIN Banjo Bolt' : 'Metric DIN Banjo Tail';
+    tokens.push({ token: upper.slice(0, 4), meaning: `Manuli ${detectedConnectionType}` });
+  } else {
+    const mManuliFit =
+      upper.match(/^(?:OPK|OPF|IM|L|M|MR)([123478])(\d{2})(\d)/) ||
+      upper.match(/^(?:MB|MS|MT)(\d{2})(\d)/);
+    if (mManuliFit) {
+      detectedBrand = 'Manuli';
+      const hasGroup = mManuliFit.length === 4;
+      const grp = hasGroup ? mManuliFit[1] : '';
+      const conn = hasGroup ? mManuliFit[2] : mManuliFit[1];
+      const angDigit = hasGroup ? mManuliFit[3] : mManuliFit[2];
+      const prefix = upper.split('-')[0];
+      const prefixMeaning = prefix.startsWith('OPK')
+        ? 'Manuli One-Piece Kompact Fitting'
+        : prefix.startsWith('OPF')
+          ? 'Manuli One-Piece Flat Fitting'
+          : prefix.startsWith('IM')
+            ? 'Manuli Interlock Plus Stainless Fitting'
+            : prefix.startsWith('MB')
+              ? 'Manuli Interlock Super Fitting'
+              : prefix.startsWith('MS') || prefix.startsWith('MT')
+                ? 'Manuli Minifit Fitting'
+                : prefix.startsWith('MR')
+                  ? 'Manuli RotoFit Live Swivel Fitting'
+                  : prefix.startsWith('L')
+                    ? 'Manuli Pushlock Fitting'
+                    : grp === '3' || grp === '4'
+                      ? 'Manuli Interlock Plus Fitting'
+                      : grp === '7' || grp === '8'
+                        ? 'Manuli Spiralfit Fitting'
+                        : 'Manuli Multifit Fitting';
+      tokens.push({ token: prefix, meaning: prefixMeaning });
+      detectedHoseType = prefixMeaning.replace('Manuli ', '').replace(' Fitting', '');
+
+      const mapped = MANULI_CONN_MAP[conn];
+      if (mapped) {
+        detectedStandard = mapped.standard;
+        const gender =
+          grp === '1' || grp === '3' || grp === '7'
+            ? 'Male'
+            : grp === '2' || grp === '4' || grp === '8'
+              ? 'Female Swivel'
+              : '';
+        detectedConnectionType = gender ? `${mapped.desc} (${gender})` : mapped.desc;
+        tokens.push({ token: conn, meaning: mapped.desc });
+      }
+      const ang = manuliAngleFromDigit(angDigit);
+      if (ang) {
+        detectedAngle = ang;
+        tokens.push({ token: angDigit, meaning: `Angle: ${ang}` });
+      }
+      const dashPart = upper.match(/-(\d{2})/);
+      if (dashPart && DASH_INCH_MAP[dashPart[1]]) {
+        detectedSize = DASH_INCH_MAP[dashPart[1]];
+        tokens.push({ token: `-${dashPart[1]}`, meaning: `Dash size ${detectedSize}` });
+      }
+    }
+  }
+
+  // --- 2. Aeroquip / Danfoss Nomenclature ---
+  if (!detectedBrand) {
+    if (/^(?:FC\d{3}|GH\d{3}|EC\d{3}|2661|2781)(?:-\d{1,2})?/.test(upper)) {
+      detectedBrand = 'Aeroquip / Danfoss';
+      detectedStandard = 'Hydraulic hose';
+      const baseSeries = upper.split('-')[0];
+      tokens.push({ token: baseSeries, meaning: 'Danfoss Aeroquip Hydraulic Hose Series' });
+      detectedHoseType = `Aeroquip ${baseSeries}`;
+      const dash = upper.match(/-(\d{2})$/);
+      if (dash && DASH_INCH_MAP[dash[1]]) {
+        detectedSize = DASH_INCH_MAP[dash[1]];
+        tokens.push({ token: `-${dash[1]}`, meaning: `Dash size ${detectedSize}` });
+      }
+    } else if (/^(?:1AA|1BA|1CA|1SA|1UA|4S|6S|FCM|FBM|FCE|FCP|FCR|FBL|FCL|FF\d|FD\d)/.test(upper)) {
+      detectedBrand = 'Aeroquip / Danfoss';
+      const prefixMatch = upper.match(/^(1AA|1BA|1CA|1SA|1UA|4S|6S|FCM|FBM|FCE|FCP|FCR|FBL|FCL|FF|FD)/);
+      const pref = prefixMatch ? prefixMatch[1] : upper.slice(0, 3);
+      const aeroMeaning: Record<string, string> = {
+        '1AA': 'Aeroquip MatchMate TTC 1-Piece Crimp Fitting',
+        '1BA': 'Aeroquip MatchMate Field-Attachable / Global Fitting',
+        '1CA': 'Aeroquip Spiral Crimp Fitting',
+        '1SA': 'Aeroquip Internal Skive / Spiral Fitting',
+        '1UA': 'Aeroquip Universal Crimp Fitting',
+        FCM: 'Aeroquip Anodized Aluminium / Steel Adapter or Hose End',
+        FBM: 'Aeroquip Bulk-Packaged Hose End / Adapter',
+        FCE: 'Aeroquip Nickel-Plated Hose End / Adapter',
+        FCP: 'Aeroquip Preassembled Hose Assembly / Kit',
+        FBL: 'Aeroquip Socketless Push-On Fitting (Bulk)',
+        FCL: 'Aeroquip Socketless Push-On Fitting',
+        FF: 'Aeroquip Flat-Face / Industrial Adapter or Coupling',
+        FD: 'Aeroquip Quick-Disconnect Hydraulic Coupling',
+      };
+      tokens.push({ token: pref, meaning: aeroMeaning[pref] || 'Danfoss Aeroquip Hydraulic Fitting' });
+      if (pref === 'FD') {
+        detectedStandard = 'Quick Coupler';
+        detectedConnectionType = 'Aeroquip Quick-Disconnect Coupling';
+      }
+      if (/(?:FJ90|FJ45|FJ\b)/.test(upper)) {
+        detectedStandard = 'JIC 37°';
+        detectedConnectionType = 'Female JIC 37° Swivel';
+        tokens.push({ token: 'FJ', meaning: 'Aeroquip Female JIC 37° Flare Swivel' });
+      } else if (/DKL/.test(upper)) {
+        detectedStandard = 'DIN Light Series';
+        detectedConnectionType = 'Female DIN 24° Light (DKOL)';
+        tokens.push({ token: 'DKL', meaning: 'Aeroquip DIN Light Swivel' });
+      } else if (/DKS/.test(upper)) {
+        detectedStandard = 'DIN Heavy Series';
+        detectedConnectionType = 'Female DIN 24° Heavy (DKOS)';
+        tokens.push({ token: 'DKS', meaning: 'Aeroquip DIN Heavy Swivel' });
+      } else if (/\d(?:FS|FR)/.test(upper)) {
+        detectedStandard = 'ORFS';
+        detectedConnectionType = 'Female ORFS Swivel';
+        tokens.push({ token: 'FS/FR', meaning: 'Aeroquip O-Ring Face Seal Swivel' });
+      } else if (/\dMB/.test(upper)) {
+        detectedStandard = 'SAE ORB';
+        detectedConnectionType = 'Male SAE O-Ring Boss';
+        tokens.push({ token: 'MB', meaning: 'Aeroquip Male O-Ring Boss' });
+      } else if (/\dMP/.test(upper)) {
+        detectedStandard = 'NPT';
+        detectedConnectionType = 'Male NPTF Pipe';
+        tokens.push({ token: 'MP', meaning: 'Aeroquip Male NPTF Taper Pipe' });
+      }
+    }
+  }
+
+  // --- 3. Jachris / Hazmat / Gates Prefix & Category checks ---
   if (upper.startsWith('NIP ')) {
     tokens.push({ token: 'NIP', meaning: 'Hex / Pipe Adapter Nipple' });
-    detectedConnectionType = 'Male × Male Adapter';
+    detectedConnectionType = detectedConnectionType || 'Male × Male Adapter';
   }
   if (upper.startsWith('RED ')) {
     tokens.push({ token: 'RED', meaning: 'Hydraulic Reducer / Expander Adapter' });
-    detectedConnectionType = 'Reducer Adapter';
+    detectedConnectionType = detectedConnectionType || 'Reducer Adapter';
   }
   if (upper.startsWith('CDGMS') || upper.startsWith('CDGM') || upper.startsWith('CDGG')) {
+    detectedBrand = detectedBrand || 'Jachris / Customer';
     tokens.push({ token: upper.slice(0, 5), meaning: 'Jachris / Customer Coupling Stock Prefix' });
+  } else if (/^HHW[BS]/.test(upper)) {
+    detectedBrand = detectedBrand || 'Jachris';
+    tokens.push({ token: upper.slice(0, 4), meaning: 'Jachris / Mining Hydraulic Hose Assembly Prefix' });
+  } else if (/^G(?:25|45|60|63|64|65|73)\d{3}/.test(upper)) {
+    detectedBrand = detectedBrand || 'Gates';
+    tokens.push({ token: upper.slice(0, 6), meaning: 'Gates Coupling / Hydraulic Adapter Part Prefix' });
   }
 
   // Hose series (Gates + Hazmat PDF nomenclature)
-  if (/^R2AT\d{2}HT/.test(upper)) {
-    tokens.push({ token: 'R2AT..HT', meaning: 'Hazmat 2-Wire High/Low Temp Hose (SAE 100R2AT)' });
-    detectedHoseType = '2-Wire High/Low Temp (R2AT HT)';
-  } else if (upper.startsWith('R2AT') || upper.includes('2SN')) {
-    tokens.push({ token: 'R2AT', meaning: 'Hazmat 2-Wire Braid Hydraulic Hose (SAE 100R2AT / 2SN)' });
-    detectedHoseType = '2-Wire (SAE 100R2AT / 2SN)';
-  } else if (upper.startsWith('R1AT') || upper.includes('1SN')) {
-    tokens.push({ token: 'R1AT', meaning: 'Hazmat 1-Wire Braid Hydraulic Hose (SAE 100R1AT / 1SN)' });
-    detectedHoseType = '1-Wire (SAE 100R1AT / 1SN)';
-  } else if (upper.startsWith('4SP')) {
-    tokens.push({ token: '4SP', meaning: 'Hazmat 4-Spiral High-Pressure Hose (EN 856 4SP)' });
-    detectedHoseType = '4-Spiral (4SP)';
-  } else if (upper.startsWith('4SH')) {
-    tokens.push({ token: '4SH', meaning: 'Hazmat 4-Spiral Extra High-Pressure Hose (EN 856 4SH)' });
-    detectedHoseType = '4-Spiral (4SH)';
-  } else if (upper.startsWith('4ST')) {
-    tokens.push({ token: '4ST+', meaning: 'Hazmat 4-Spiral High-Impulse Hose' });
-    detectedHoseType = '4-Spiral (4ST+)';
-  } else if (upper.startsWith('R15')) {
-    tokens.push({ token: 'R15', meaning: 'Hazmat 6-Spiral Extreme Pressure Hose (SAE 100R15)' });
-    detectedHoseType = '6-Spiral (SAE 100R15)';
-  } else if (/^GST\d/.test(upper)) {
-    tokens.push({ token: 'GST', meaning: 'Hazmat General Purpose / Solvent Hose' });
-    detectedHoseType = 'GP / Solvent (GST)';
-  } else if (upper.startsWith('XC2') || upper.startsWith('XC-')) {
-    tokens.push({ token: 'XC2', meaning: 'Hazmat Flame Resistant Hose' });
-    detectedHoseType = 'Flame Resistant (XC2)';
-  } else if (/\b\d{1,2}GS/.test(upper) || upper.includes('GSP')) {
-    tokens.push({ token: 'GS / GSP', meaning: 'GlobalSpiral (4-Spiral / High Pressure) Hose Series' });
-    detectedHoseType = '4-spiral';
-  } else if (/\b\d{1,2}G\d/.test(upper) || upper.includes('G16') || upper.includes('G12')) {
-    tokens.push({ token: 'G', meaning: 'Gates MegaCrimp / G-Series Braided Hose Coupling' });
-    detectedHoseType = 'Wire braid';
+  if (!detectedHoseType) {
+    if (/^R2AT\d{2}HT/.test(upper)) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'R2AT..HT', meaning: 'Hazmat 2-Wire High/Low Temp Hose (SAE 100R2AT)' });
+      detectedHoseType = '2-Wire High/Low Temp (R2AT HT)';
+    } else if (upper.startsWith('R2AT') || upper.includes('2SN')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'R2AT', meaning: '2-Wire Braid Hydraulic Hose (SAE 100R2AT / 2SN)' });
+      detectedHoseType = '2-Wire (SAE 100R2AT / 2SN)';
+    } else if (upper.startsWith('R1AT') || upper.includes('1SN')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'R1AT', meaning: '1-Wire Braid Hydraulic Hose (SAE 100R1AT / 1SN)' });
+      detectedHoseType = '1-Wire (SAE 100R1AT / 1SN)';
+    } else if (upper.startsWith('4SP')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: '4SP', meaning: '4-Spiral High-Pressure Hose (EN 856 4SP)' });
+      detectedHoseType = '4-Spiral (4SP)';
+    } else if (upper.startsWith('4SH')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: '4SH', meaning: '4-Spiral Extra High-Pressure Hose (EN 856 4SH)' });
+      detectedHoseType = '4-Spiral (4SH)';
+    } else if (upper.startsWith('4ST')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: '4ST+', meaning: '4-Spiral High-Impulse Hose' });
+      detectedHoseType = '4-Spiral (4ST+)';
+    } else if (upper.startsWith('R15')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'R15', meaning: '6-Spiral Extreme Pressure Hose (SAE 100R15)' });
+      detectedHoseType = '6-Spiral (SAE 100R15)';
+    } else if (/^GST\d/.test(upper)) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'GST', meaning: 'Hazmat General Purpose / Solvent Hose' });
+      detectedHoseType = 'GP / Solvent (GST)';
+    } else if (upper.startsWith('XC2') || upper.startsWith('XC-')) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      tokens.push({ token: 'XC2', meaning: 'Hazmat Flame Resistant Hose' });
+      detectedHoseType = 'Flame Resistant (XC2)';
+    } else if (/\b\d{1,2}GS/.test(upper) || upper.includes('GSP')) {
+      detectedBrand = detectedBrand || 'Gates';
+      tokens.push({ token: 'GS / GSP', meaning: 'Gates GlobalSpiral (4-Spiral / High Pressure) Coupling' });
+      detectedHoseType = '4-spiral';
+    } else if (/\b\d{1,2}G\d/.test(upper) || /\b\d{1,2}G-/.test(upper)) {
+      detectedBrand = detectedBrand || 'Gates';
+      tokens.push({ token: 'G', meaning: 'Gates MegaCrimp / G-Series Braided Hose Coupling' });
+      detectedHoseType = 'Wire braid';
+    }
   }
 
-  // Dash size detection (first two digits or -XX)
-  const dashMatch =
-    upper.match(/(?:R2AT|R1AT|4SP|4SH|4ST|R15|GST|R8-|R4-|XC2\s*-\s*|XC-)(\d{2})/) ||
-    upper.match(/(?:^|\s|-)(\d{2})(?:G|GS|J|M|F|B|N|O|FL|S|L)/) ||
-    upper.match(/(\d{2})/);
-  if (dashMatch && DASH_INCH_MAP[dashMatch[1]]) {
-    detectedSize = DASH_INCH_MAP[dashMatch[1]];
-    tokens.push({ token: dashMatch[1], meaning: `Dash size ${detectedSize}` });
+  // Dash size detection (first two digits or -XX) if not already found
+  if (!detectedSize) {
+    const dashMatch =
+      upper.match(/(?:R2AT|R1AT|4SP|4SH|4ST|R15|GST|R8-|R4-|XC2\s*-\s*|XC-)(\d{2})/) ||
+      upper.match(/(?:^|\s|-)(\d{2})(?:G|GS|J|M|F|B|N|O|FL|S|L)/) ||
+      upper.match(/-\s*(\d{2})(?:[A-Z]|$)/) ||
+      upper.match(/(\d{2})/);
+    if (dashMatch && DASH_INCH_MAP[dashMatch[1]]) {
+      detectedSize = DASH_INCH_MAP[dashMatch[1]];
+      tokens.push({ token: dashMatch[1], meaning: `Dash size ${detectedSize}` });
+    }
   }
 
   // Thread / End Standard tokens (never conflated)
-  if (upper.includes('FLH') || upper.startsWith('FL6') || upper.startsWith('FL9')) {
-    detectedStandard = 'SAE Code 62';
-    detectedConnectionType = '4-Bolt Heavy Flange (6000 PSI)';
-    tokens.push({ token: upper.startsWith('FL6') ? 'FL6' : upper.startsWith('FL9') ? 'FL9' : 'FLH', meaning: 'SAE Code 62 Heavy 4-Bolt Flange Head' });
-  } else if (upper.startsWith('FL3') || upper.includes('FL') || upper.includes('LH')) {
-    detectedStandard = 'SAE Code 61';
-    detectedConnectionType = '4-Bolt Standard Flange';
-    tokens.push({ token: upper.startsWith('FL3') ? 'FL3' : upper.includes('FL') ? 'FL' : 'LH', meaning: 'SAE Code 61 4-Bolt Flange Head' });
-  } else if (upper.includes('FORFS') || upper.includes('FFOR') || upper.includes('ORFS') || upper.startsWith('ORSAE')) {
-    detectedStandard = 'ORFS';
-    detectedConnectionType = upper.includes('FORFS') || upper.includes('FFOR') || upper.startsWith('ORFSF') ? 'Female ORFS Swivel' : 'ORFS Flat Face';
-    tokens.push({ token: upper.includes('FFOR') ? 'FFOR' : 'ORFS', meaning: 'O-Ring Face Seal (SAE J1453)' });
-  } else if (upper.startsWith('JICF') || upper.startsWith('JICM') || upper.includes('FJX') || upper.includes('MJ') || /\d{2}J/.test(upper)) {
-    detectedStandard = 'JIC 37°';
-    detectedConnectionType = upper.startsWith('JICF') || upper.includes('FJX') ? 'Female JIC 37° Swivel' : 'Male JIC 37° Flare';
-    tokens.push({ token: upper.includes('FJX') ? 'FJX' : upper.startsWith('JIC') ? 'JIC' : 'J', meaning: 'JIC 37° Flare (SAE J514)' });
-  } else if (upper.includes('DKOL') || upper.includes('FDLOR') || upper.includes('DL') || /^MET[FM]?(?:45|90)?\d{2}L/.test(upper)) {
-    detectedStandard = 'DIN Light Series';
-    detectedConnectionType = 'Female DIN 24° Cone O-Ring (Light)';
-    tokens.push({ token: upper.includes('FDLOR') ? 'FDLOR' : upper.startsWith('MET') ? 'MET..L' : 'DKOL', meaning: 'DIN 24° Cone Light Series (L)' });
-  } else if (upper.includes('DKOS') || upper.includes('FDHOR') || upper.includes('DS') || /^MET[FM]?(?:45|90)?\d{2}S/.test(upper)) {
-    detectedStandard = 'DIN Heavy Series';
-    detectedConnectionType = 'Female DIN 24° Cone O-Ring (Heavy)';
-    tokens.push({ token: upper.includes('FDHOR') ? 'FDHOR' : upper.startsWith('MET') ? 'MET..S' : 'DKOS', meaning: 'DIN 24° Cone Heavy Series (S)' });
-  } else if (upper.startsWith('BSPF') || upper.startsWith('BSPM') || upper.includes('FBSP') || upper.includes('MBSP') || upper.includes('BSPP')) {
-    detectedStandard = 'BSPP';
-    detectedConnectionType = 'BSPP 60° Cone / Parallel Pipe';
-    tokens.push({ token: upper.startsWith('BSP') ? 'BSPF/M' : 'BSPP', meaning: 'British Standard Pipe Parallel (ISO 228-1)' });
-  } else if (upper.includes('BSPT')) {
-    detectedStandard = 'BSPT';
-    detectedConnectionType = 'British Standard Pipe Taper';
-    tokens.push({ token: 'BSPT', meaning: 'British Standard Pipe Taper (ISO 7-1)' });
-  } else if (upper.includes('FKM') || upper.includes('KMT')) {
-    detectedStandard = 'Komatsu metric 30°';
-    detectedConnectionType = 'Komatsu 30° Metric Flare';
-    tokens.push({ token: upper.includes('FKM') ? 'FKM' : 'KMT', meaning: 'Komatsu Metric 30° Flare (JIS B 8363)' });
-  } else if (upper.includes('MP') || /\d{2}N\b/.test(upper) || upper.includes('NPT')) {
-    detectedStandard = 'NPT';
-    detectedConnectionType = 'Male NPTF Taper Pipe';
-    tokens.push({ token: 'N / MP', meaning: 'NPT / NPTF National Pipe Taper' });
-  } else if (/^(D560000|D220000|D200000|D660022|D770000|DIBT)/.test(upper)) {
-    tokens.push({ token: upper.slice(0, 7), meaning: 'Hazmat Hose Ferrule / Interlock Collar' });
+  if (!detectedStandard) {
+    if (upper.includes('FLH') || upper.startsWith('FL6') || upper.startsWith('FL9')) {
+      detectedStandard = 'SAE Code 62';
+      detectedConnectionType = detectedConnectionType || '4-Bolt Heavy Flange (6000 PSI)';
+      tokens.push({
+        token: upper.startsWith('FL6') ? 'FL6' : upper.startsWith('FL9') ? 'FL9' : 'FLH',
+        meaning: 'SAE Code 62 Heavy 4-Bolt Flange Head',
+      });
+    } else if (upper.startsWith('FL3') || upper.includes('FL') || upper.includes('LH')) {
+      detectedStandard = 'SAE Code 61';
+      detectedConnectionType = detectedConnectionType || '4-Bolt Standard Flange';
+      tokens.push({
+        token: upper.startsWith('FL3') ? 'FL3' : upper.includes('FL') ? 'FL' : 'LH',
+        meaning: 'SAE Code 61 4-Bolt Flange Head',
+      });
+    } else if (upper.includes('FORFS') || upper.includes('FFOR') || upper.includes('ORFS') || upper.startsWith('ORSAE')) {
+      detectedStandard = 'ORFS';
+      detectedConnectionType =
+        detectedConnectionType ||
+        (upper.includes('FORFS') || upper.includes('FFOR') || upper.startsWith('ORFSF')
+          ? 'Female ORFS Swivel'
+          : 'ORFS Flat Face');
+      tokens.push({ token: upper.includes('FFOR') ? 'FFOR' : 'ORFS', meaning: 'O-Ring Face Seal (SAE J1453)' });
+    } else if (upper.startsWith('JICF') || upper.startsWith('JICM') || upper.includes('FJX') || upper.includes('MJ') || /\d{2}J/.test(upper)) {
+      detectedStandard = 'JIC 37°';
+      detectedConnectionType =
+        detectedConnectionType ||
+        (upper.startsWith('JICF') || upper.includes('FJX') ? 'Female JIC 37° Swivel' : 'Male JIC 37° Flare');
+      tokens.push({ token: upper.includes('FJX') ? 'FJX' : upper.startsWith('JIC') ? 'JIC' : 'J', meaning: 'JIC 37° Flare (SAE J514)' });
+    } else if (upper.includes('DKOL') || upper.includes('FDLOR') || upper.includes('DL') || /^MET[FM]?(?:45|90)?\d{2}L/.test(upper)) {
+      detectedStandard = 'DIN Light Series';
+      detectedConnectionType = detectedConnectionType || 'Female DIN 24° Cone O-Ring (Light)';
+      tokens.push({ token: upper.includes('FDLOR') ? 'FDLOR' : upper.startsWith('MET') ? 'MET..L' : 'DKOL', meaning: 'DIN 24° Cone Light Series (L)' });
+    } else if (upper.includes('DKOS') || upper.includes('FDHOR') || upper.includes('DS') || /^MET[FM]?(?:45|90)?\d{2}S/.test(upper)) {
+      detectedStandard = 'DIN Heavy Series';
+      detectedConnectionType = detectedConnectionType || 'Female DIN 24° Cone O-Ring (Heavy)';
+      tokens.push({ token: upper.includes('FDHOR') ? 'FDHOR' : upper.startsWith('MET') ? 'MET..S' : 'DKOS', meaning: 'DIN 24° Cone Heavy Series (S)' });
+    } else if (upper.startsWith('BSPF') || upper.startsWith('BSPM') || upper.includes('FBSP') || upper.includes('MBSP') || upper.includes('BSPP')) {
+      detectedStandard = 'BSPP';
+      detectedConnectionType = detectedConnectionType || 'BSPP 60° Cone / Parallel Pipe';
+      tokens.push({ token: upper.startsWith('BSP') ? 'BSPF/M' : 'BSPP', meaning: 'British Standard Pipe Parallel (ISO 228-1)' });
+    } else if (upper.includes('BSPT')) {
+      detectedStandard = 'BSPT';
+      detectedConnectionType = detectedConnectionType || 'British Standard Pipe Taper';
+      tokens.push({ token: 'BSPT', meaning: 'British Standard Pipe Taper (ISO 7-1)' });
+    } else if (upper.includes('FKM') || upper.includes('KMT') || upper.startsWith('KOMF')) {
+      detectedStandard = 'Komatsu metric 30°';
+      detectedConnectionType = detectedConnectionType || 'Komatsu 30° Metric Flare';
+      tokens.push({ token: upper.startsWith('KOMF') ? 'KOMF' : upper.includes('FKM') ? 'FKM' : 'KMT', meaning: 'Komatsu Metric 30° Flare (JIS B 8363)' });
+    } else if (upper.includes('MP') || /\d{2}N\b/.test(upper) || upper.includes('NPT')) {
+      detectedStandard = 'NPT';
+      detectedConnectionType = detectedConnectionType || 'Male NPTF Taper Pipe';
+      tokens.push({ token: 'N / MP', meaning: 'NPT / NPTF National Pipe Taper' });
+    } else if (/^(D560000|D220000|D200000|D660022|D770000|DIBT)/.test(upper)) {
+      detectedBrand = detectedBrand || 'Hazmat';
+      detectedStandard = 'Crimp Ferrule';
+      tokens.push({ token: upper.slice(0, 7), meaning: 'Hazmat Hose Ferrule / Interlock Collar' });
+    }
   }
 
-  // Match against imported Gates abbreviation reference dictionary (longest match first)
-  if (gatesRefs.length > 0) {
-    const sortedRefs = [...gatesRefs].sort((a, b) => b.abbreviation.length - a.abbreviation.length);
+  // Match against imported Gates abbreviation reference dictionary (pre-sorted once)
+  if (gatesRefs.length > 0 && tokens.length < 8) {
+    const sortedRefs = getSortedGatesRefs(gatesRefs);
     const seenAbbr = new Set<string>();
     for (const ref of sortedRefs) {
       const abbr = ref.abbreviation.trim().toUpperCase();
@@ -169,27 +492,30 @@ export function interpretFittingPattern(
     }
   }
 
-  // Angle tokens
-  if (upper.includes('90M')) {
-    detectedAngle = '90° (Medium Drop)';
-    tokens.push({ token: '90M', meaning: '90° Elbow, Medium Drop' });
-  } else if (upper.includes('90S') || upper.includes('9S')) {
-    detectedAngle = '90° (Short Drop)';
-    tokens.push({ token: upper.includes('90S') ? '90S' : '9S', meaning: '90° Elbow, Short Drop' });
-  } else if (upper.includes('90L')) {
-    detectedAngle = '90° (Long Drop)';
-    tokens.push({ token: '90L', meaning: '90° Elbow, Long Drop' });
-  } else if (upper.includes('90')) {
-    detectedAngle = '90°';
-    tokens.push({ token: '90', meaning: '90° Elbow' });
-  } else if (upper.includes('45')) {
-    detectedAngle = '45°';
-    tokens.push({ token: '45', meaning: '45° Elbow' });
+  // Angle tokens if not already resolved by Manuli code structure
+  if (!detectedAngle) {
+    if (upper.includes('90M')) {
+      detectedAngle = '90° (Medium Drop)';
+      tokens.push({ token: '90M', meaning: '90° Elbow, Medium Drop' });
+    } else if (upper.includes('90S') || upper.includes('9S')) {
+      detectedAngle = '90° (Short Drop)';
+      tokens.push({ token: upper.includes('90S') ? '90S' : '9S', meaning: '90° Elbow, Short Drop' });
+    } else if (upper.includes('90L')) {
+      detectedAngle = '90° (Long Drop)';
+      tokens.push({ token: '90L', meaning: '90° Elbow, Long Drop' });
+    } else if (upper.includes('90')) {
+      detectedAngle = '90°';
+      tokens.push({ token: '90', meaning: '90° Elbow' });
+    } else if (upper.includes('45')) {
+      detectedAngle = '45°';
+      tokens.push({ token: '45', meaning: '45° Elbow' });
+    }
   }
 
   if (tokens.length === 0) return null;
 
   return {
+    detectedBrand,
     detectedStandard,
     detectedSize,
     detectedAngle,
@@ -197,7 +523,7 @@ export function interpretFittingPattern(
     detectedConnectionType,
     tokenBreakdown: tokens,
     reasoning:
-      'Pattern-based hydraulic nomenclature breakdown only. Supplier and Gates cross-reference codes are never fabricated when absent from the catalogue.',
+      'Multi-brand hydraulic nomenclature breakdown across Jachris, Gates, Aeroquip, Manuli, and Hazmat conventions. Cross-reference codes are never fabricated when absent from the catalogue.',
   };
 }
 
@@ -211,88 +537,318 @@ function getMissingFields(record: FittingRecord): string[] {
   return missing;
 }
 
-function findSimilarRecords(
-  query: string,
+// --- O(1) Indexed Multi-Brand Catalogue Decoder ---
+
+export interface CatalogueDecoderIndex {
+  exactJachris: Map<string, FittingRecord>;
+  exactRegular: Map<string, FittingRecord>;
+  exactSupplier: Map<string, FittingRecord>;
+  exactGates: Map<string, FittingRecord>;
+  exactStockApn: Map<string, FittingRecord>;
+  hazmatByCode: Map<string, HazmatStockRecord[]>;
+  specBuckets: Map<string, FittingRecord[]>;
+  sortedGatesRefs: GatesReferenceRecord[];
+  searchEntries: Array<{
+    record: FittingRecord;
+    searchBlobUpper: string;
+    codesCompact: string[];
+  }>;
+  hazmatSearchEntries: Array<{
+    record: HazmatStockRecord;
+    candidatesUpper: string[];
+    candidatesCompact: string[];
+    descUpper: string;
+  }>;
+  catalogue: FittingRecord[];
+  hazmatStock: HazmatStockRecord[];
+  gatesRefs: GatesReferenceRecord[];
+}
+
+function addCodeKeys(map: Map<string, FittingRecord>, code: string | undefined, record: FittingRecord) {
+  if (!code) return;
+  const n = norm(code);
+  const c = compact(code);
+  if (n && !map.has(n)) map.set(n, record);
+  if (c && c.length >= 2 && !map.has(c)) map.set(c, record);
+}
+
+function extractDashNumber(sizeStr: string | undefined): string {
+  if (!sizeStr) return '';
+  const m = sizeStr.match(/-?(\d{1,2})/);
+  return m ? m[1].padStart(2, '0') : '';
+}
+
+function normalizeSpecStandard(threadType: string | undefined, category: string | undefined): string {
+  const t = `${threadType || ''} ${category || ''}`.toUpperCase();
+  if (t.includes('ORFS')) return 'ORFS';
+  if (t.includes('JIC')) return 'JIC';
+  if (t.includes('BSP')) return 'BSP';
+  if (t.includes('NPT')) return 'NPT';
+  if (t.includes('CODE 62') || t.includes('C62')) return 'C62';
+  if (t.includes('CODE 61') || t.includes('C61')) return 'C61';
+  if (t.includes('HEAVY') || t.includes('DKOS')) return 'DIN_S';
+  if (t.includes('DIN') || t.includes('DKOL') || t.includes('METRIC')) return 'DIN_L';
+  if (t.includes('KOMATSU') || t.includes('JIS')) return 'KOMATSU';
+  if (category === 'Hose') return 'HOSE';
+  return '';
+}
+
+function stockItemToVirtualFitting(s: StockItemRecord): FittingRecord {
+  return {
+    id: s.fittingId || `stock_${s.id}`,
+    jachrisCode: s.jachrisCode || s.itemCode,
+    regularCode: s.regularCode,
+    category: s.mainCategory === 'Hydraulic hoses' ? 'Hose' : s.subcategory || s.mainCategory,
+    description: s.description,
+    size: s.size,
+    angle: s.angle,
+    hoseType: s.hoseType,
+    gatesCode: s.gatesCode,
+    supplierItemCode: s.supplierItemCode || s.apn,
+    threadType: s.threadType,
+    connectionType: s.connectionType,
+    technicalNotes: `Mining Stock Item ${s.itemCode}${s.apn ? ` · APN: ${s.apn}` : ''}`,
+    isSample: false,
+    stockItemCode: s.itemCode,
+    mainCategory: s.mainCategory,
+    subcategory: s.subcategory,
+    brand: s.brand,
+    uom: s.uomCode,
+    avgMonthlyDemand: s.avgMonthlyDemand,
+    averageCost: s.averageCost,
+    qtyOnHand: s.qtyOnHand,
+    minStock: s.minStock,
+    maxStock: s.maxStock,
+    fastMoverStatus: s.fastMoverStatus,
+    stockAlertStatus: s.stockAlertStatus,
+    createdBy: s.createdBy,
+  };
+}
+
+export function createCatalogueDecoderIndex(
   catalogue: FittingRecord[],
-  excludeId?: string,
-  gatesRefs: GatesReferenceRecord[] = []
-): FittingRecord[] {
+  hazmatStock: HazmatStockRecord[] = [],
+  gatesRefs: GatesReferenceRecord[] = [],
+  stockItems: StockItemRecord[] = []
+): CatalogueDecoderIndex {
+  const exactJachris = new Map<string, FittingRecord>();
+  const exactRegular = new Map<string, FittingRecord>();
+  const exactSupplier = new Map<string, FittingRecord>();
+  const exactGates = new Map<string, FittingRecord>();
+  const exactStockApn = new Map<string, FittingRecord>();
+  const hazmatByCode = new Map<string, HazmatStockRecord[]>();
+  const specBuckets = new Map<string, FittingRecord[]>();
+  const byId = new Map<string, FittingRecord>();
+
+  const searchEntries: CatalogueDecoderIndex['searchEntries'] = [];
+
+  for (const f of catalogue) {
+    byId.set(f.id, f);
+    addCodeKeys(exactJachris, f.jachrisCode, f);
+    addCodeKeys(exactRegular, f.regularCode, f);
+    addCodeKeys(exactSupplier, f.supplierItemCode, f);
+    addCodeKeys(exactSupplier, f.stockItemCode, f);
+    addCodeKeys(exactGates, f.gatesCode, f);
+
+    const std = normalizeSpecStandard(f.threadType, f.category);
+    const dash = extractDashNumber(f.size);
+    if (std && dash) {
+      const key = `${std}|${dash}`;
+      const list = specBuckets.get(key);
+      if (list) list.push(f);
+      else specBuckets.set(key, [f]);
+    }
+
+    const codeFields = [
+      f.jachrisCode,
+      f.regularCode,
+      f.supplierItemCode,
+      f.gatesCode,
+      f.stockItemCode || '',
+    ];
+    const codesCompact = codeFields.map((c) => compact(c || '')).filter(Boolean);
+    const searchBlobUpper = `${codeFields.join(' ')} ${f.brand || ''} ${f.category} ${f.threadType} ${f.hoseType} ${f.size} ${f.description}`.toUpperCase();
+    searchEntries.push({ record: f, searchBlobUpper, codesCompact });
+  }
+
+  // Index Mining Stock items (itemCode & APN) into exactStockApn linking to catalogue record when present
+  for (const s of stockItems) {
+    const linked =
+      (s.fittingId && byId.get(s.fittingId)) ||
+      (s.itemCode && exactSupplier.get(compact(s.itemCode))) ||
+      (s.apn && exactSupplier.get(compact(s.apn))) ||
+      (s.apn && exactGates.get(compact(s.apn))) ||
+      stockItemToVirtualFitting(s);
+    addCodeKeys(exactStockApn, s.itemCode, linked);
+    addCodeKeys(exactStockApn, s.apn, linked);
+  }
+
+  const hazmatSearchEntries: CatalogueDecoderIndex['hazmatSearchEntries'] = [];
+  for (const h of hazmatStock) {
+    const cands = [h.customerStockCode, h.stockCode, h.hazmatCode].filter(Boolean);
+    for (const c of cands) {
+      for (const k of [norm(c), compact(c)]) {
+        if (!k) continue;
+        const arr = hazmatByCode.get(k);
+        if (arr) {
+          if (!arr.includes(h)) arr.push(h);
+        } else {
+          hazmatByCode.set(k, [h]);
+        }
+      }
+    }
+    hazmatSearchEntries.push({
+      record: h,
+      candidatesUpper: cands.map((c) => norm(c)),
+      candidatesCompact: cands.map((c) => compact(c)).filter(Boolean),
+      descUpper: (h.itemDescription || '').toUpperCase(),
+    });
+  }
+
+  return {
+    exactJachris,
+    exactRegular,
+    exactSupplier,
+    exactGates,
+    exactStockApn,
+    hazmatByCode,
+    specBuckets,
+    sortedGatesRefs: getSortedGatesRefs(gatesRefs),
+    searchEntries,
+    hazmatSearchEntries,
+    catalogue,
+    hazmatStock,
+    gatesRefs,
+  };
+}
+
+function findMatchingHazmatStockIndexed(
+  queryTrimmed: string,
+  index: CatalogueDecoderIndex
+): HazmatStockRecord[] {
+  if (index.hazmatStock.length === 0) return [];
+  const qNorm = norm(queryTrimmed);
+  const qCompact = compact(queryTrimmed);
+  if (!qNorm) return [];
+
+  const exactHits = new Set<HazmatStockRecord>(
+    index.hazmatByCode.get(qNorm) || index.hazmatByCode.get(qCompact) || []
+  );
+
+  if (exactHits.size >= 8) {
+    return Array.from(exactHits).slice(0, 8);
+  }
+
+  const partial: HazmatStockRecord[] = [];
+  for (const entry of index.hazmatSearchEntries) {
+    if (exactHits.has(entry.record)) continue;
+    const matched =
+      entry.candidatesUpper.some((c) => c.includes(qNorm)) ||
+      (qCompact.length >= 3 && entry.candidatesCompact.some((c) => c.includes(qCompact))) ||
+      (qNorm.length >= 4 && entry.descUpper.includes(qNorm));
+    if (matched) {
+      partial.push(entry.record);
+      if (exactHits.size + partial.length >= 8) break;
+    }
+  }
+
+  return [...exactHits, ...partial].slice(0, 8);
+}
+
+function findCrossBrandAndSimilar(
+  query: string,
+  index: CatalogueDecoderIndex,
+  excludeRecord?: FittingRecord,
+  pattern?: PatternInterpretation | null
+): { similarMatches: FittingRecord[]; crossBrandMatches: FittingRecord[] } {
+  const std = pattern?.detectedStandard
+    ? normalizeSpecStandard(pattern.detectedStandard, '')
+    : excludeRecord
+      ? normalizeSpecStandard(excludeRecord.threadType, excludeRecord.category)
+      : '';
+  const dash = extractDashNumber(pattern?.detectedSize || excludeRecord?.size);
+
+  const crossBrandMatches: FittingRecord[] = [];
+  const seenCrossIds = new Set<string>(excludeRecord ? [excludeRecord.id] : []);
+  const excludeBrand = (excludeRecord?.brand || '').trim().toUpperCase();
+
+  if (std && dash) {
+    const bucket = index.specBuckets.get(`${std}|${dash}`) || [];
+    const targetAngle = (pattern?.detectedAngle || excludeRecord?.angle || '').toUpperCase();
+
+    const scoredBucket = bucket
+      .filter((r) => !seenCrossIds.has(r.id))
+      .map((r) => {
+        let s = 0;
+        const rBrand = (r.brand || '').trim().toUpperCase();
+        if (rBrand && rBrand !== excludeBrand) s += 15; // Prefer cross-brand alternatives
+        if (targetAngle && r.angle && r.angle.toUpperCase().includes(targetAngle.slice(0, 2))) s += 10;
+        if (r.jachrisCode) s += 3;
+        if (r.gatesCode) s += 3;
+        if (r.supplierItemCode) s += 2;
+        return { r, s };
+      })
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 6);
+
+    for (const { r } of scoredBucket) {
+      seenCrossIds.add(r.id);
+      crossBrandMatches.push(r);
+    }
+  }
+
+  // If no exact match, also surface code/description-similar records quickly from precomputed entries
+  if (excludeRecord) {
+    return { similarMatches: crossBrandMatches.slice(0, 5), crossBrandMatches };
+  }
+
   const qCompact = compact(query);
   const qUpper = norm(query);
-  const pattern = interpretFittingPattern(query, gatesRefs);
+  const similarScored: Array<{ item: FittingRecord; score: number }> = [];
 
-  const scored = catalogue
-    .filter((item) => item.id !== excludeId)
-    .map((item) => {
-      let score = 0;
-      const fields = [item.jachrisCode, item.regularCode, item.supplierItemCode, item.gatesCode];
-      for (const f of fields) {
-        const fc = compact(f || '');
-        if (!fc) continue;
-        if (fc.includes(qCompact) || qCompact.includes(fc)) score += 40;
-        let prefix = 0;
+  for (const entry of index.searchEntries) {
+    const item = entry.record;
+    if (seenCrossIds.has(item.id)) continue;
+    let score = 0;
+    for (const fc of entry.codesCompact) {
+      if (fc.includes(qCompact) || (qCompact.length >= 4 && qCompact.includes(fc))) {
+        score += 40;
+      }
+      if (fc.length >= 3 && qCompact.length >= 3 && fc[0] === qCompact[0] && fc[1] === qCompact[1]) {
+        let prefix = 2;
         while (prefix < fc.length && prefix < qCompact.length && fc[prefix] === qCompact[prefix]) {
           prefix++;
         }
         score += prefix * 3;
       }
-
-      if (pattern?.detectedStandard && item.threadType.toLowerCase().includes(pattern.detectedStandard.toLowerCase())) {
-        score += 18;
-      }
-      if (pattern?.detectedAngle && item.angle && pattern.detectedAngle.includes(item.angle)) {
-        score += 10;
-      }
-      if (qUpper && item.description.toUpperCase().includes(qUpper)) {
-        score += 20;
-      }
-      return { item, score };
-    })
-    .filter((entry) => entry.score >= 18)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-    .map((entry) => entry.item);
-
-  return scored;
-}
-
-function findMatchingHazmatStock(query: string, hazmatStock: HazmatStockRecord[]): HazmatStockRecord[] {
-  const qNorm = norm(query);
-  const qCompact = compact(query);
-  if (!qNorm || hazmatStock.length === 0) return [];
-
-  const exact: HazmatStockRecord[] = [];
-  const partial: HazmatStockRecord[] = [];
-
-  for (const s of hazmatStock) {
-    const candidates = [s.customerStockCode, s.stockCode, s.hazmatCode].filter(Boolean);
-    const isExact = candidates.some((c) => norm(c) === qNorm || compact(c) === qCompact);
-    if (isExact) {
-      exact.push(s);
-    } else if (
-      candidates.some((c) => norm(c).includes(qNorm) || (qCompact.length >= 3 && compact(c).includes(qCompact))) ||
-      (qNorm.length >= 4 && s.itemDescription.toUpperCase().includes(qNorm))
-    ) {
-      partial.push(s);
+    }
+    if (qUpper.length >= 4 && entry.searchBlobUpper.includes(qUpper)) {
+      score += 20;
+    }
+    if (score >= 18) {
+      similarScored.push({ item, score });
     }
   }
 
-  return [...exact, ...partial].slice(0, 8);
+  similarScored.sort((a, b) => b.score - a.score);
+  const topSimilar = similarScored.slice(0, 5).map((x) => x.item);
+  for (const cb of crossBrandMatches) {
+    if (topSimilar.length < 5 && !topSimilar.some((t) => t.id === cb.id)) {
+      topSimilar.push(cb);
+    }
+  }
+
+  return { similarMatches: topSimilar, crossBrandMatches };
 }
 
 /**
- * Core Fitting Decoding Engine executing strict matching priority:
- * 1. Exact Jachris code
- * 2. Exact regular code
- * 3. Exact supplier code (+ Gates code)
- * 4. Partial code match
- * 5. Deterministic pattern-based interpretation (+ Hazmat stock cross-reference)
+ * Fast O(1) indexed single-code decoder across Jachris, Regular, Supplier (Hazmat, Aeroquip, Manuli),
+ * Gates, and Mining Stock item codes / APNs.
  */
-export function decodeSingleCode(
+export function decodeSingleCodeFast(
   rawQuery: string,
-  catalogue: FittingRecord[],
-  hazmatStock: HazmatStockRecord[] = [],
-  gatesRefs: GatesReferenceRecord[] = []
+  index: CatalogueDecoderIndex,
+  includeSimilar = true
 ): SingleDecodeResult {
   const queryTrimmed = rawQuery.trim();
   const qNorm = norm(queryTrimmed);
@@ -305,93 +861,147 @@ export function decodeSingleCode(
       confidence: 'NONE',
       partialMatches: [],
       similarMatches: [],
+      crossBrandMatches: [],
       hazmatStockMatches: [],
       missingFields: [],
     };
   }
 
-  const hazmatStockMatches = findMatchingHazmatStock(queryTrimmed, hazmatStock);
+  const hazmatStockMatches = includeSimilar
+    ? findMatchingHazmatStockIndexed(queryTrimmed, index)
+    : index.hazmatByCode.get(qNorm) || index.hazmatByCode.get(qCompact) || [];
 
-  // 1. Exact Jachris code match (must have non-empty jachrisCode)
-  const exactJachris = catalogue.find(
-    (f) => f.jachrisCode && (norm(f.jachrisCode) === qNorm || compact(f.jachrisCode) === qCompact)
-  );
+  // 1. Exact Jachris code
+  const exactJachris = index.exactJachris.get(qNorm) || index.exactJachris.get(qCompact);
   if (exactJachris) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactJachris)
+      : { similarMatches: [], crossBrandMatches: [] };
     return {
       query: queryTrimmed,
       matchType: 'EXACT_JACHRIS',
       confidence: 'CONFIRMED',
       exactMatch: exactJachris,
       partialMatches: [],
-      similarMatches: findSimilarRecords(queryTrimmed, catalogue, exactJachris.id, gatesRefs),
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
       hazmatStockMatches,
       missingFields: getMissingFields(exactJachris),
     };
   }
 
-  // 2. Exact regular code match
-  const exactRegular = catalogue.find(
-    (f) => f.regularCode && (norm(f.regularCode) === qNorm || compact(f.regularCode) === qCompact)
-  );
+  // 2. Exact Regular code
+  const exactRegular = index.exactRegular.get(qNorm) || index.exactRegular.get(qCompact);
   if (exactRegular) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactRegular)
+      : { similarMatches: [], crossBrandMatches: [] };
     return {
       query: queryTrimmed,
       matchType: 'EXACT_REGULAR',
       confidence: 'CONFIRMED',
       exactMatch: exactRegular,
       partialMatches: [],
-      similarMatches: findSimilarRecords(queryTrimmed, catalogue, exactRegular.id, gatesRefs),
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
       hazmatStockMatches,
       missingFields: getMissingFields(exactRegular),
     };
   }
 
-  // 3. Exact supplier item code match
-  const exactSupplier = catalogue.find(
-    (f) =>
-      f.supplierItemCode &&
-      (norm(f.supplierItemCode) === qNorm || compact(f.supplierItemCode) === qCompact)
-  );
+  // 3. Exact Supplier / Brand (Hazmat, Aeroquip, Manuli, Gates Adapter, Stock Item Code)
+  const exactSupplier = index.exactSupplier.get(qNorm) || index.exactSupplier.get(qCompact);
   if (exactSupplier) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactSupplier)
+      : { similarMatches: [], crossBrandMatches: [] };
     return {
       query: queryTrimmed,
       matchType: 'EXACT_SUPPLIER',
       confidence: 'CONFIRMED',
       exactMatch: exactSupplier,
       partialMatches: [],
-      similarMatches: findSimilarRecords(queryTrimmed, catalogue, exactSupplier.id, gatesRefs),
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
       hazmatStockMatches,
       missingFields: getMissingFields(exactSupplier),
     };
   }
 
-  // 3b. Exact Gates code match
-  const exactGates = catalogue.find(
-    (f) => f.gatesCode && (norm(f.gatesCode) === qNorm || compact(f.gatesCode) === qCompact)
-  );
+  // 3b. Exact Gates code
+  const exactGates = index.exactGates.get(qNorm) || index.exactGates.get(qCompact);
   if (exactGates) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactGates)
+      : { similarMatches: [], crossBrandMatches: [] };
     return {
       query: queryTrimmed,
       matchType: 'EXACT_GATES',
       confidence: 'CONFIRMED',
       exactMatch: exactGates,
       partialMatches: [],
-      similarMatches: findSimilarRecords(queryTrimmed, catalogue, exactGates.id, gatesRefs),
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
       hazmatStockMatches,
       missingFields: getMissingFields(exactGates),
     };
   }
 
-  // 4. Partial code matches across Jachris, regular, supplier, and Gates codes
-  const partialMatches = catalogue
-    .filter((f) => {
-      const candidates = [f.jachrisCode, f.regularCode, f.supplierItemCode, f.gatesCode, f.description];
-      return candidates.some((c) => {
-        if (!c) return false;
-        return norm(c).includes(qNorm) || (qCompact.length >= 3 && compact(c).includes(qCompact));
-      });
-    })
-    .slice(0, 12);
+  // 3c. Exact Mining Stock Item Code or APN
+  const exactStock = index.exactStockApn.get(qNorm) || index.exactStockApn.get(qCompact);
+  if (exactStock) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactStock)
+      : { similarMatches: [], crossBrandMatches: [] };
+    return {
+      query: queryTrimmed,
+      matchType: 'EXACT_SUPPLIER',
+      confidence: 'CONFIRMED',
+      exactMatch: exactStock,
+      partialMatches: [],
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
+      hazmatStockMatches,
+      missingFields: getMissingFields(exactStock),
+    };
+  }
+
+  // Only perform slower partial & similar scans when requested (Single-Code UI lookup)
+  if (!includeSimilar) {
+    return {
+      query: queryTrimmed,
+      matchType: 'NOT_FOUND',
+      confidence: 'NONE',
+      partialMatches: [],
+      similarMatches: [],
+      crossBrandMatches: [],
+      hazmatStockMatches,
+      missingFields: [],
+    };
+  }
+
+  // 4. Partial code & description matches across ALL brands
+  const partialMatches: FittingRecord[] = [];
+  for (const entry of index.searchEntries) {
+    if (
+      entry.searchBlobUpper.includes(qNorm) ||
+      (qCompact.length >= 3 && entry.codesCompact.some((c) => c.includes(qCompact)))
+    ) {
+      partialMatches.push(entry.record);
+      if (partialMatches.length >= 12) break;
+    }
+  }
+
+  let pattern = interpretFittingPattern(queryTrimmed, index.sortedGatesRefs);
+  if (!pattern?.detectedBrand && queryTrimmed.includes(' ')) {
+    for (const tok of queryTrimmed.split(/[\s,;:/|()]+/)) {
+      if (tok.length < 4) continue;
+      const tokPat = interpretFittingPattern(tok, index.sortedGatesRefs);
+      if (tokPat && tokPat.tokenBreakdown.length > (pattern?.tokenBreakdown.length || 0)) {
+        pattern = tokPat;
+      }
+    }
+  }
 
   if (partialMatches.length > 0) {
     return {
@@ -400,16 +1010,21 @@ export function decodeSingleCode(
       confidence: 'HIGH',
       partialMatches,
       similarMatches: [],
+      crossBrandMatches: [],
       hazmatStockMatches,
-      patternInterpretation: interpretFittingPattern(queryTrimmed, gatesRefs) ?? undefined,
+      patternInterpretation: pattern ?? undefined,
       missingFields: [],
-      warning: `No exact single-record match for "${queryTrimmed}". Showing ${partialMatches.length} partial catalogue match(es).`,
+      warning: `No exact single-record match for "${queryTrimmed}". Showing ${partialMatches.length} partial cross-brand catalogue match(es).`,
     };
   }
 
-  // 5. Pattern-based deterministic interpretation (+ Hazmat stock cross-ref if present)
-  const pattern = interpretFittingPattern(queryTrimmed, gatesRefs);
-  const similar = findSimilarRecords(queryTrimmed, catalogue, undefined, gatesRefs);
+  // 5. Pattern-based deterministic interpretation + Cross-brand equivalents
+  const { similarMatches, crossBrandMatches } = findCrossBrandAndSimilar(
+    queryTrimmed,
+    index,
+    undefined,
+    pattern
+  );
 
   if (pattern || hazmatStockMatches.length > 0) {
     return {
@@ -417,16 +1032,18 @@ export function decodeSingleCode(
       matchType: 'PATTERN',
       confidence: hazmatStockMatches.length > 0 ? 'HIGH' : 'MEDIUM',
       partialMatches: [],
-      similarMatches: similar,
+      similarMatches,
+      crossBrandMatches,
       hazmatStockMatches,
       patternInterpretation: pattern ?? undefined,
-      missingFields: hazmatStockMatches.length > 0
-        ? ['Full fitting attributes in main Fittings table']
-        : ['Confirmed catalogue record', 'Hazmat / Supplier code', 'Gates cross-reference'],
+      missingFields:
+        hazmatStockMatches.length > 0
+          ? ['Full fitting attributes in main Fittings table']
+          : ['Confirmed catalogue record', 'Hazmat / Supplier code', 'Gates cross-reference'],
       warning:
         hazmatStockMatches.length > 0
           ? `"${queryTrimmed}" matched ${hazmatStockMatches.length} record(s) in the Hazmat Stock cross-reference sheet.`
-          : `"${queryTrimmed}" was not found in the catalogue database. Pattern interpretation is provided below without fabricating supplier or Gates codes.`,
+          : `"${queryTrimmed}" was not found as an exact part number. Multi-brand pattern interpretation & equivalent catalogue options are shown below.`,
     };
   }
 
@@ -435,9 +1052,248 @@ export function decodeSingleCode(
     matchType: 'NOT_FOUND',
     confidence: 'NONE',
     partialMatches: [],
-    similarMatches: similar,
+    similarMatches,
+    crossBrandMatches,
     hazmatStockMatches: [],
-    missingFields: ['Jachris catalogue record', 'Regular code', 'Hazmat / Supplier code', 'Gates code'],
+    missingFields: ['Item catalogue record', 'Regular code', 'Hazmat / Supplier code', 'Gates code'],
     warning: `No exact or partial match found for "${queryTrimmed}". Verify the code or ask an administrator to register it in the catalogue.`,
+  };
+}
+
+/**
+ * Backwards-compatible single-code decoder. Uses `providedIndex` if supplied,
+ * or constructs a fast lookup index on demand.
+ */
+export function decodeSingleCode(
+  rawQuery: string,
+  catalogue: FittingRecord[],
+  hazmatStock: HazmatStockRecord[] = [],
+  gatesRefs: GatesReferenceRecord[] = [],
+  providedIndex?: CatalogueDecoderIndex
+): SingleDecodeResult {
+  const index =
+    providedIndex || createCatalogueDecoderIndex(catalogue, hazmatStock, gatesRefs);
+  return decodeSingleCodeFast(rawQuery, index, true);
+}
+
+/**
+ * Fast O(1) order-line resolver checking ALL codes & brand fields across an order line.
+ * Eliminates millions of client-side iterations on multi-line order sheets.
+ */
+export function resolveOrderLineFast(
+  line: string,
+  index: CatalogueDecoderIndex
+): {
+  exact?: FittingRecord;
+  hazmatMatch?: HazmatStockRecord;
+  pattern: PatternInterpretation | null;
+  crossBrandMatches: FittingRecord[];
+} {
+  const trimmed = line.trim();
+  const tokens = trimmed.split(/[\s,;:/|()]+/).filter((t) => t.length >= 2);
+  const bigrams: string[] = [];
+  for (let i = 0; i < tokens.length - 1; i++) {
+    bigrams.push(`${tokens[i]} ${tokens[i + 1]}`);
+  }
+  const candidates = [trimmed, ...bigrams.slice().reverse(), ...tokens.slice().reverse()];
+
+  let exactMatch: FittingRecord | undefined;
+  let hazmatMatch: HazmatStockRecord | undefined;
+
+  for (const cand of candidates) {
+    const n = norm(cand);
+    const c = compact(cand);
+    if (!n) continue;
+
+    const hit =
+      index.exactJachris.get(n) ||
+      index.exactJachris.get(c) ||
+      index.exactRegular.get(n) ||
+      index.exactRegular.get(c) ||
+      index.exactSupplier.get(n) ||
+      index.exactSupplier.get(c) ||
+      index.exactGates.get(n) ||
+      index.exactGates.get(c) ||
+      index.exactStockApn.get(n) ||
+      index.exactStockApn.get(c);
+
+    if (hit) {
+      exactMatch = hit;
+      break;
+    }
+
+    if (!hazmatMatch) {
+      const hm = index.hazmatByCode.get(n) || index.hazmatByCode.get(c);
+      if (hm && hm.length > 0) {
+        hazmatMatch = hm[0];
+      }
+    }
+  }
+
+  // Interpret multi-brand pattern across tokens if whole-line doesn't match a code prefix
+  let pattern = interpretFittingPattern(trimmed, index.sortedGatesRefs);
+  if (!pattern?.detectedBrand) {
+    for (const tok of tokens) {
+      if (tok.length < 4) continue;
+      const tokPat = interpretFittingPattern(tok, index.sortedGatesRefs);
+      if (tokPat && tokPat.tokenBreakdown.length > (pattern?.tokenBreakdown.length || 0)) {
+        pattern = tokPat;
+      }
+    }
+  }
+
+  const cross =
+    !exactMatch && pattern
+      ? findCrossBrandAndSimilar(trimmed, index, undefined, pattern).crossBrandMatches
+      : [];
+
+  return {
+    exact: exactMatch,
+    hazmatMatch,
+    pattern,
+    crossBrandMatches: cross,
+  };
+}
+
+/**
+ * Selects top relevant multi-brand reference items PER unresolved order line (round-robin union),
+ * ensuring no single line drowns out matches for other lines in `/api/decode-ai`.
+ */
+export function selectTopReferencesForAi(
+  linesForAi: string[],
+  index: CatalogueDecoderIndex
+) {
+  const lineTokenSets = linesForAi.map((line) =>
+    Array.from(
+      new Set(
+        line
+          .toUpperCase()
+          .split(/[\s,;:/|()]+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length >= 2)
+      )
+    )
+  );
+
+  const chosenIds = new Set<string>();
+  const catalogueRefs: Array<{
+    id: string;
+    brand: string;
+    jachrisCode: string;
+    regularCode: string;
+    gatesCode: string;
+    supplierItemCode: string;
+    stockItemCode: string;
+    category: string;
+    description: string;
+    size: string;
+    angle: string;
+    hoseType: string;
+    threadType: string;
+    connectionType: string;
+  }> = [];
+
+  const perLineTopBudget = Math.max(8, Math.floor(130 / Math.max(1, linesForAi.length)));
+
+  lineTokenSets.forEach((tokens, idx) => {
+    if (tokens.length === 0) return;
+    const scored: Array<{ rec: FittingRecord; score: number }> = [];
+    let linePat = interpretFittingPattern(linesForAi[idx], index.sortedGatesRefs);
+    if (!linePat?.detectedBrand) {
+      for (const tok of tokens) {
+        if (tok.length < 4) continue;
+        const tokPat = interpretFittingPattern(tok, index.sortedGatesRefs);
+        if (tokPat && tokPat.tokenBreakdown.length > (linePat?.tokenBreakdown.length || 0)) {
+          linePat = tokPat;
+        }
+      }
+    }
+    const std = linePat?.detectedStandard ? normalizeSpecStandard(linePat.detectedStandard, '') : '';
+    const dash = extractDashNumber(linePat?.detectedSize);
+
+    // Seed with spec-bucket cross-brand matches first
+    if (std && dash) {
+      const specList = index.specBuckets.get(`${std}|${dash}`) || [];
+      for (const r of specList.slice(0, 8)) {
+        scored.push({ rec: r, score: 25 });
+      }
+    }
+
+    for (const entry of index.searchEntries) {
+      let score = 0;
+      for (const tok of tokens) {
+        if (entry.searchBlobUpper.includes(tok)) {
+          score += tok.length >= 4 ? 12 : 4;
+        }
+      }
+      if (score >= 6) {
+        scored.push({ rec: entry.record, score });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    let addedForLine = 0;
+    for (const { rec } of scored) {
+      if (chosenIds.has(rec.id)) continue;
+      chosenIds.add(rec.id);
+      catalogueRefs.push({
+        id: rec.id,
+        brand: rec.brand || '',
+        jachrisCode: rec.jachrisCode,
+        regularCode: rec.regularCode,
+        gatesCode: rec.gatesCode,
+        supplierItemCode: rec.supplierItemCode,
+        stockItemCode: rec.stockItemCode || '',
+        category: rec.category,
+        description: rec.description,
+        size: rec.size,
+        angle: rec.angle,
+        hoseType: rec.hoseType,
+        threadType: rec.threadType,
+        connectionType: rec.connectionType,
+      });
+      addedForLine++;
+      if (addedForLine >= perLineTopBudget || catalogueRefs.length >= 140) break;
+    }
+  });
+
+  const allTokens = Array.from(new Set(lineTokenSets.flat()));
+  const scoredStock = index.hazmatSearchEntries
+    .map((entry) => {
+      let score = 0;
+      const joined = `${entry.candidatesUpper.join(' ')} ${entry.descUpper}`;
+      for (const tok of allTokens) {
+        if (joined.includes(tok)) score += tok.length >= 4 ? 10 : 3;
+      }
+      return { s: entry.record, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 50)
+    .map(({ s }) => ({
+      stockCode: s.stockCode,
+      customerStockCode: s.customerStockCode,
+      hazmatCode: s.hazmatCode,
+      itemDescription: s.itemDescription,
+      section: s.section,
+    }));
+
+  const upperLines = linesForAi.map((l) => l.toUpperCase());
+  const matchedGates = index.gatesRefs
+    .filter((g) => {
+      const abbr = g.abbreviation.toUpperCase();
+      return upperLines.some((l) => l.includes(abbr));
+    })
+    .slice(0, 60)
+    .map((g) => ({
+      abbreviation: g.abbreviation,
+      number: g.number,
+      description: g.description,
+    }));
+
+  return {
+    catalogueReferences: catalogueRefs.slice(0, 140),
+    hazmatStockReferences: scoredStock,
+    gatesReferences: matchedGates,
   };
 }

@@ -4,7 +4,7 @@ import { ThreadStandard } from '../types/fitting';
 export const ThreadProfileSvg: React.FC<{ type: ThreadStandard['diagramType'] }> = ({ type }) => {
   return (
     <div className="bg-[#090B0F] border border-[#222834] rounded-md p-4">
-      <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+      <div className="flex items-center justify-between text-sm text-slate-400 mb-2">
         <span>Engineering Cross-Section Profile</span>
         <span className="font-mono text-blue-400 uppercase">{type.replace('_', ' ')}</span>
       </div>

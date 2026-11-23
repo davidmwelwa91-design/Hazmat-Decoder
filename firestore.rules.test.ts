@@ -91,11 +91,27 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '12. Settings Tampering',
+    name: '12. Settings Tampering by Standard User',
     path: '/appSettings/global',
     op: 'update',
     auth: { uid: 'user_abc', email: 'tech@hazmat.co', email_verified: true },
     payload: { enableAiPatternFallback: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '13. Catalogue Admin Blocked from User Role Elevation',
+    path: '/users/user_abc',
+    op: 'update',
+    auth: { uid: 'cat_admin_uid', email: 'ops@hazmat.co', email_verified: true },
+    payload: { role: 'main_admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Catalogue Admin Blocked from System Settings Write',
+    path: '/appSettings/global',
+    op: 'update',
+    auth: { uid: 'cat_admin_uid', email: 'ops@hazmat.co', email_verified: true },
+    payload: { defaultPageSize: 100 },
     expected: 'PERMISSION_DENIED',
   },
 ];
