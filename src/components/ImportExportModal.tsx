@@ -149,6 +149,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setError(null);
     setSummary(null);
@@ -414,6 +415,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
   const handleStockFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setError(null);
     setStockCommitResult(null);

@@ -73,11 +73,12 @@ function assertMethod(request: Request, expectedMethod: 'GET' | 'POST'): Respons
 }
 
 async function parseJsonBody<T>(request: Request): Promise<T> {
-  const raw = await request.text();
-  const trimmed = raw.trim();
-  if (!trimmed) return {} as T;
   try {
-    return JSON.parse(trimmed) as T;
+    const parsed = await request.json();
+    if (parsed && typeof parsed === 'object') {
+      return parsed as T;
+    }
+    return {} as T;
   } catch {
     throw new HttpError(400, 'Invalid JSON request body.');
   }
@@ -189,21 +190,49 @@ function parseModelJson<T>(rawText: string | undefined, fallback: T): T {
     .replace(/\s*```$/i, '')
     .trim();
   if (!cleaned) return fallback;
-  return JSON.parse(cleaned) as T;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch (err) {
+    // Attempt recovery if a dense document hit output limits near the end of an object/array
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    if (firstObj >= 0 && lastObj > firstObj) {
+      try {
+        return JSON.parse(cleaned.slice(firstObj, lastObj + 1)) as T;
+      } catch {
+        // Ignore slice retry
+      }
+    }
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf('}');
+    if (firstArr === 0 && lastArr > 0) {
+      try {
+        return JSON.parse(`${cleaned.slice(0, lastArr + 1)}]`) as T;
+      } catch {
+        // Ignore array recovery
+      }
+    }
+    throw err;
+  }
 }
 
 function extractUpstreamError(err: unknown): { status: number; message: string; isTransient: boolean } {
   if (err instanceof HttpError) {
+    const transientStatuses = new Set([404, 408, 429, 500, 502, 503, 504]);
     return {
       status: err.status,
       message: err.message,
-      isTransient: err.status === 429 || err.status === 503,
+      isTransient: transientStatuses.has(err.status),
     };
   }
 
+  const errName = err instanceof Error ? err.name : '';
   const raw = err instanceof Error ? err.message : String(err || 'Upstream AI request failed.');
-  let status = 500;
-  let message = raw;
+  let status = errName === 'AbortError' ? 504 : 500;
+  let message =
+    errName === 'AbortError'
+      ? 'Upstream AI model timed out while processing this document.'
+      : raw;
 
   try {
     const jsonStart = raw.indexOf('{');
@@ -226,11 +255,20 @@ function extractUpstreamError(err: unknown): { status: number; message: string; 
 
   const upper = `${status} ${raw}`.toUpperCase();
   const isTransient =
-    status === 503 ||
+    status === 404 ||
+    status === 408 ||
     status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    errName === 'AbortError' ||
+    errName === 'TypeError' ||
     upper.includes('UNAVAILABLE') ||
     upper.includes('HIGH DEMAND') ||
-    upper.includes('OVERLOADED');
+    upper.includes('OVERLOADED') ||
+    upper.includes('TIMEOUT') ||
+    upper.includes('NETWORK');
 
   return { status, message, isTransient };
 }
@@ -245,6 +283,7 @@ interface GeminiRestPayload {
   };
   generationConfig: {
     thinkingConfig?: { thinkingLevel: 'LOW' | 'MEDIUM' | 'HIGH' };
+    maxOutputTokens?: number;
     responseMimeType: 'application/json';
     responseSchema: Record<string, unknown>;
   };
@@ -290,18 +329,28 @@ async function generateGeminiContentWithRetry(
     throw new HttpError(500, 'GEMINI_API_KEY is not configured in server environment secrets.');
   }
 
-  const attempts: Array<{ model: string; delayMs: number }> = [
-    { model: 'gemini-4-hydrogen', delayMs: 0 },
-    { model: 'gemini-4-hydrogen', delayMs: 900 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 500 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 1400 },
+  const attempts: Array<{ model: string; delayMs: number; timeoutMs: number }> = [
+    { model: 'gemini-4-hydrogen', delayMs: 0, timeoutMs: 26000 },
+    { model: 'gemini-3.1-flash-lite', delayMs: 400, timeoutMs: 24000 },
+    { model: 'gemini-3.1-flash-lite', delayMs: 1100, timeoutMs: 24000 },
   ];
+
+  const payloadWithLimit: GeminiRestPayload = {
+    ...payload,
+    generationConfig: {
+      maxOutputTokens: 8192,
+      ...payload.generationConfig,
+    },
+  };
 
   let lastErr: unknown;
   for (const attempt of attempts) {
     if (attempt.delayMs > 0) {
       await sleep(attempt.delayMs);
     }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), attempt.timeoutMs);
 
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -315,7 +364,8 @@ async function generateGeminiContentWithRetry(
           'x-goog-api-key': apiKey,
           'User-Agent': 'aistudio-build',
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(payloadWithLimit),
+        signal: controller.signal,
       });
 
       const rawText = await res.text();
@@ -340,6 +390,8 @@ async function generateGeminiContentWithRetry(
       if (!info.isTransient) {
         throw err;
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 

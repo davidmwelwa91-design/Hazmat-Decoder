@@ -12,8 +12,11 @@ export async function parseApiJsonResponse<T = Record<string, unknown>>(
     trimmed.toLowerCase().startsWith('<html');
 
   if (looksLikeHtml) {
+    const titleMatch = trimmed.match(/<title[^>]*>([^<]{1,80})<\/title>/i);
+    const htmlTitle = titleMatch?.[1]?.replace(/\s+/g, ' ').trim();
+    const hint = htmlTitle ? ` [HTML: "${htmlTitle}"]` : '';
     throw new Error(
-      `${endpointLabel} received an HTML page instead of JSON (HTTP ${response.status}). The backend API server may not be running or this request exceeded the server limit.`
+      `${endpointLabel} received an HTML page instead of JSON (HTTP ${response.status})${hint}. The backend API server may not be running or this request exceeded the server limit.`
     );
   }
 

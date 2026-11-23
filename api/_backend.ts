@@ -193,7 +193,29 @@ function parseModelJson<T>(rawText: string | undefined, fallback: T): T {
     .replace(/\s*```$/i, '')
     .trim();
   if (!cleaned) return fallback;
-  return JSON.parse(cleaned) as T;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch (err) {
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    if (firstObj >= 0 && lastObj > firstObj) {
+      try {
+        return JSON.parse(cleaned.slice(firstObj, lastObj + 1)) as T;
+      } catch {
+        // Ignore slice retry
+      }
+    }
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf('}');
+    if (firstArr === 0 && lastArr > 0) {
+      try {
+        return JSON.parse(`${cleaned.slice(0, lastArr + 1)}]`) as T;
+      } catch {
+        // Ignore array recovery
+      }
+    }
+    throw err;
+  }
 }
 
 function extractUpstreamError(err: unknown): { status: number; message: string; isTransient: boolean } {
@@ -220,11 +242,17 @@ function extractUpstreamError(err: unknown): { status: number; message: string; 
 
   const upper = `${status} ${raw}`.toUpperCase();
   const isTransient =
-    status === 503 ||
+    status === 404 ||
+    status === 408 ||
     status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
     upper.includes('UNAVAILABLE') ||
     upper.includes('HIGH DEMAND') ||
-    upper.includes('OVERLOADED');
+    upper.includes('OVERLOADED') ||
+    upper.includes('TIMEOUT');
 
   return { status, message, isTransient };
 }
@@ -235,9 +263,8 @@ async function generateContentWithRetry(
 ): Promise<GenerateContentResponse> {
   const attempts: Array<{ model: string; delayMs: number }> = [
     { model: 'gemini-4-hydrogen', delayMs: 0 },
-    { model: 'gemini-4-hydrogen', delayMs: 900 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 500 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 1400 },
+    { model: 'gemini-3.1-flash-lite', delayMs: 400 },
+    { model: 'gemini-3.1-flash-lite', delayMs: 1100 },
   ];
 
   let lastErr: unknown;

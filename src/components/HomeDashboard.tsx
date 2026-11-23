@@ -322,21 +322,40 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         return;
       }
 
-      if (prepared.base64Data.length > 22 * 1024 * 1024) {
+      if (prepared.base64Data.length > 14 * 1024 * 1024) {
         throw new Error(
-          'Document payload exceeds the 22 MB upload limit. Please upload a smaller PDF or compressed scan.'
+          'Document payload exceeds the 10 MB upload limit. Please upload a smaller PDF (or split large multi-page PDFs) or a compressed photo.'
         );
       }
 
-      const response = await fetch('/api/ocr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: file.name,
-          mimeType: prepared.mimeType,
-          base64Data: prepared.base64Data,
-        }),
+      const payloadBody = JSON.stringify({
+        fileName: file.name,
+        mimeType: prepared.mimeType,
+        base64Data: prepared.base64Data,
       });
+
+      const sendOcrRequest = () =>
+        fetch('/api/ocr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payloadBody,
+        });
+
+      let response: Response;
+      try {
+        response = await sendOcrRequest();
+        if ([429, 502, 503, 504].includes(response.status)) {
+          await new Promise((r) => setTimeout(r, 900));
+          response = await sendOcrRequest();
+        }
+      } catch (networkErr) {
+        await new Promise((r) => setTimeout(r, 900));
+        try {
+          response = await sendOcrRequest();
+        } catch {
+          throw networkErr;
+        }
+      }
 
       const data = await parseApiJsonResponse<{
         detectedOrientation?: string;
@@ -369,7 +388,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         return `${prev.trim()}\n${extracted}`;
       });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to extract text from document.');
+      let msg = err instanceof Error ? err.message : 'Unable to extract text from document.';
+      if (msg.includes('received an HTML page instead of JSON')) {
+        try {
+          const healthRes = await fetch('/api/health', { cache: 'no-store' });
+          const healthCt = (healthRes.headers.get('content-type') || '').toLowerCase();
+          if (healthCt.includes('text/html')) {
+            msg =
+              'Backend API routes (/api/*) are not active on this deployed site — the host returned index.html for both /api/ocr and /api/health. Push the latest files (wrangler.jsonc, cloudflare-worker.ts, functions/api/*, shared/edgeBackend.ts) to GitHub and redeploy with GEMINI_API_KEY configured.';
+          }
+        } catch {
+          // Keep original message if health probe fails
+        }
+      }
+      setAiError(msg);
     } finally {
       setOcrLoading(false);
       if (ocrInputRef.current) ocrInputRef.current.value = '';

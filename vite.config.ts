@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import esbuild from 'esbuild';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -9,13 +10,12 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ and emits Cloudflare Pages (_worker.js, _routes.json)
+      // + Workers (.assetsignore) routing artifacts.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
-        closeBundle(error?: Error): void {
+        async closeBundle(error?: Error): Promise<void> {
           if (error) {
             return;
           }
@@ -24,6 +24,33 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          if (fs.existsSync(distDir)) {
+            const workerEntry = path.resolve(__dirname, 'cloudflare-worker.ts');
+            if (fs.existsSync(workerEntry)) {
+              await esbuild.build({
+                entryPoints: [workerEntry],
+                outfile: path.resolve(distDir, '_worker.js'),
+                bundle: true,
+                platform: 'browser',
+                format: 'esm',
+                target: 'es2022',
+                minify: false,
+                logLevel: 'silent',
+              });
+            }
+            // Ensure Cloudflare Pages always invokes _worker.js / Functions for /api/*
+            fs.writeFileSync(
+              path.resolve(distDir, '_routes.json'),
+              JSON.stringify({version: 1, include: ['/api/*'], exclude: []}, null, 2) + '\n',
+              'utf-8'
+            );
+            // Ensure Cloudflare Workers Static Assets does not publish Pages routing files
+            fs.writeFileSync(
+              path.resolve(distDir, '.assetsignore'),
+              '_worker.js\n_routes.json\n_redirects\n_headers\n',
+              'utf-8'
+            );
           }
         },
       },
