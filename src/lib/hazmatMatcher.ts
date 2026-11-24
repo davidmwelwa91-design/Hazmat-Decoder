@@ -64,6 +64,231 @@ export const HAZMAT_PDF_ADDITIONS: HazmatStockInput[] = [
     itemDescription: 'ADAPTORS',
     section: 'ADAPTORS & COLLARS',
   },
+  // Pages 22–37 (Additional Hazmat Stock rows from Hazmat_stock_8873d804.csv / Hazmat_Stock_6ffdfec3.pdf omitted in STOCK_d02281dd)
+  {
+    stockCode: 'WTF5405X12X12',
+    customerStockCode: 'CJXMAMJN927A19',
+    hazmatCode: 'WTF5405X12X12',
+    itemDescription: 'JIC/NPT ELBOW ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5405X20X20',
+    customerStockCode: '',
+    hazmatCode: 'WTF5405X20X20',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5506X20X20',
+    customerStockCode: '',
+    hazmatCode: 'WTF5506X20X20',
+    itemDescription: 'MALE /FEMALE ELBOW',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5506X24X24',
+    customerStockCode: 'CJXMAHJJ933033',
+    hazmatCode: 'WTF5506X24X24',
+    itemDescription: 'MALE /FEMALE ELBOW',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5705X08X08',
+    customerStockCode: '',
+    hazmatCode: 'WTF5705X08X08',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5705X12X12',
+    customerStockCode: '',
+    hazmatCode: 'WTF5705X12X12',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5705X16X16',
+    customerStockCode: '',
+    hazmatCode: 'WTF5705X16X16',
+    itemDescription: 'T-PIECE JIC/JIC MALE',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5705X24X24',
+    customerStockCode: '',
+    hazmatCode: 'WTF5705X24X24',
+    itemDescription: 'T-PIECE JIC/JIC MALE',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5706X06',
+    customerStockCode: 'CJXMAHJR000014',
+    hazmatCode: 'WTF5706X06',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5707X16',
+    customerStockCode: 'CJXMAHJB000033',
+    hazmatCode: 'WTF5707X16',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'G14S',
+    customerStockCode: '',
+    hazmatCode: 'G14S',
+    itemDescription: 'METRIC ADAPTORS',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF4520S12',
+    customerStockCode: '',
+    hazmatCode: 'METF4520S12',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'JICF450810',
+    customerStockCode: '',
+    hazmatCode: 'JICF450810',
+    itemDescription: 'JIC Female Hose Fittings',
+    section: 'BSP/JIC',
+  },
+  {
+    stockCode: 'JICF451206',
+    customerStockCode: '',
+    hazmatCode: 'JICF451206',
+    itemDescription: 'JIC Female Hose Fittings',
+    section: 'BSP/JIC',
+  },
+  {
+    stockCode: 'FL6902420',
+    customerStockCode: '',
+    hazmatCode: 'FL6902420',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'D770000-10',
+    customerStockCode: '',
+    hazmatCode: 'D770000-10',
+    itemDescription: 'FOUR WIRE COLLARS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'DIBT0604',
+    customerStockCode: '',
+    hazmatCode: 'DIBT0604',
+    itemDescription: 'FOUR WIRE COLLARS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WTF5506X08X06',
+    customerStockCode: 'CJXMAHJJ911011',
+    hazmatCode: 'WTF5506X08X06',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WC3309X06X08',
+    customerStockCode: 'CJXMAONSS10010',
+    hazmatCode: 'WC3309X06X08',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WC3309X20X16',
+    customerStockCode: 'CJXMAONSS32032',
+    hazmatCode: 'WC3309X20X16',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WC5205X10X08',
+    customerStockCode: '',
+    hazmatCode: 'WC5205X10X08',
+    itemDescription: 'JIC/NPT ADAPTOR',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'WC5315X06X08',
+    customerStockCode: '',
+    hazmatCode: 'WC5315X06X08',
+    itemDescription: 'ADAPTORS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'METM12S16',
+    customerStockCode: '',
+    hazmatCode: 'METM12S16',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METFM2424',
+    customerStockCode: 'CDGMDFHSH20036',
+    hazmatCode: 'METM2424',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF22L06',
+    customerStockCode: '',
+    hazmatCode: 'METF22L06',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF9014L0804',
+    customerStockCode: '',
+    hazmatCode: 'METF9014L0804',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF9016S0804',
+    customerStockCode: 'CDGGDFH9H12024',
+    hazmatCode: 'METF9016S0804',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF9018S1004',
+    customerStockCode: '',
+    hazmatCode: 'METF9018S1004',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF9020S10',
+    customerStockCode: '',
+    hazmatCode: 'METF9020S10',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF9020S12',
+    customerStockCode: '',
+    hazmatCode: 'METF9020S12',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'NPTM20-20',
+    customerStockCode: '',
+    hazmatCode: 'NPTM20-20',
+    itemDescription: 'male Metric Fittings',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'METM20S20',
+    customerStockCode: '',
+    hazmatCode: 'METM20S20',
+    itemDescription: 'METRIC FITTING',
+    section: 'METRIC FITTINGS',
+  },
   // Page 37 (BUFFER STOCK additions)
   {
     stockCode: 'G12L',
@@ -73,10 +298,199 @@ export const HAZMAT_PDF_ADDITIONS: HazmatStockInput[] = [
     section: 'METRIC FITTINGS',
   },
   {
-    stockCode: 'METFM2424',
-    customerStockCode: 'CDGMDFHSH20036',
-    hazmatCode: 'METM2424',
+    stockCode: '4ST06+',
+    customerStockCode: 'HHS4M0010',
+    hazmatCode: '4ST06+',
+    itemDescription: 'R12 XT3 3/8 HYDR. HOSE x 30.48m',
+    section: 'HOSE',
+  },
+  {
+    stockCode: '4ST08+',
+    customerStockCode: 'HHS4M0013',
+    hazmatCode: '4ST08+',
+    itemDescription: "R12 XT3 1/2 '' HYDR. HOSE x 30.48m",
+    section: 'HOSE',
+  },
+  {
+    stockCode: '4ST12+',
+    customerStockCode: 'HHS4M0019',
+    hazmatCode: '4ST12+',
+    itemDescription: "R12 XT3 3/4 '' HYDR. HOSE x 30.48m",
+    section: 'HOSE',
+  },
+  {
+    stockCode: '4ST16+',
+    customerStockCode: 'HHS4M0025',
+    hazmatCode: '4ST16+',
+    itemDescription: "R12 XT3 1'' HYDR. HOSE x 30.48m",
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'AK04GOR',
+    customerStockCode: '',
+    hazmatCode: 'AK04GOR',
+    itemDescription: 'MINIMESS HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'PTFESW1004',
+    customerStockCode: '',
+    hazmatCode: 'PTFESW1004',
+    itemDescription: 'TEFLON HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'PTFESW1006',
+    customerStockCode: '',
+    hazmatCode: 'PTFESW1006',
+    itemDescription: 'TEFLON HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'PTFESW1010',
+    customerStockCode: '',
+    hazmatCode: 'PTFESW1010',
+    itemDescription: 'TEFLON HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'PTFESW1012',
+    customerStockCode: '',
+    hazmatCode: 'PTFESW1012',
+    itemDescription: 'TEFLON HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'PTFESW1016',
+    customerStockCode: '',
+    hazmatCode: 'PTFESW1016',
+    itemDescription: 'TEFLON HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'NWA025',
+    customerStockCode: '',
+    hazmatCode: 'NWA025',
+    itemDescription: 'FUEL HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'NWA040',
+    customerStockCode: '',
+    hazmatCode: 'NWA040',
+    itemDescription: 'FUEL HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'NWA060',
+    customerStockCode: '',
+    hazmatCode: 'NWA060',
+    itemDescription: 'FUEL HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'NWA080',
+    customerStockCode: '',
+    hazmatCode: 'NWA080',
+    itemDescription: 'FUEL HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: 'NWA16',
+    customerStockCode: '',
+    hazmatCode: 'NWA16',
+    itemDescription: 'FUEL HOSE',
+    section: 'HOSE',
+  },
+  {
+    stockCode: '9',
+    customerStockCode: 'CAHU0013',
+    hazmatCode: '9',
+    itemDescription: 'Spiral Guards',
+    section: 'FIRE SLEEVES AND GAURDS',
+  },
+  {
+    stockCode: 'R816',
+    customerStockCode: 'CAHU0016',
+    hazmatCode: 'R816',
+    itemDescription: 'Spiral Guards',
+    section: 'FIRE SLEEVES AND GAURDS',
+  },
+  {
+    stockCode: 'SGX-20',
+    customerStockCode: 'CAHU0022',
+    hazmatCode: 'SGX-20',
+    itemDescription: 'Spiral Guards',
+    section: 'FIRE SLEEVES AND GAURDS',
+  },
+  {
+    stockCode: 'FL32016',
+    customerStockCode: '',
+    hazmatCode: 'FL32016',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'FL31051616L',
+    customerStockCode: '',
+    hazmatCode: 'FL31051616L',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'FL92420',
+    customerStockCode: '',
+    hazmatCode: 'FL92420',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'FL9902420',
+    customerStockCode: '',
+    hazmatCode: 'FL9902420',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'FL6451612',
+    customerStockCode: '',
+    hazmatCode: 'FL6451612',
+    itemDescription: 'FlangeFittings',
+    section: 'HOSE FITTINGS',
+  },
+  {
+    stockCode: 'D660022-20NS',
+    customerStockCode: 'CDGGM6SW000032',
+    hazmatCode: 'D660022-20NS',
+    itemDescription: '4 WIRE COLLARS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: '9F-04',
+    customerStockCode: 'CJXMAOOC000014',
+    hazmatCode: '9F-04',
+    itemDescription: 'ORFSF PLUGS',
+    section: 'ADAPTORS & COLLARS',
+  },
+  {
+    stockCode: 'METF9012L08',
+    customerStockCode: 'CDGMDFH9L12018',
+    hazmatCode: 'METF9012L08',
     itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METF4518L08',
+    customerStockCode: 'CDGMDFH4L12026',
+    hazmatCode: 'METF4518L08',
+    itemDescription: 'Female Metric Fittings',
+    section: 'METRIC FITTINGS',
+  },
+  {
+    stockCode: 'METM16-08',
+    customerStockCode: '',
+    hazmatCode: 'METM16-08',
+    itemDescription: 'METRIC FITTING',
     section: 'METRIC FITTINGS',
   },
 ];
@@ -137,6 +551,38 @@ export function buildHazmatMasterList(csvItems: HazmatStockInput[]): HazmatStock
     ].join('|');
     const existing = map.get(key);
     if (!existing) {
+      // If a non-Claw row has a non-empty customerStockCode and an identical stockCode+hazmatCode
+      // already exists with a blank customerStockCode (e.g. WC5305X06X06 ADAPTORS vs CJXMAMJSS14014 JIC Female NPT SWIVEL),
+      // enrich and replace that blank placeholder so the customer code and specific description aren't shadowed.
+      if (!isClaw && customerStockCode) {
+        const blankKey = [stockCode.toUpperCase(), hazmatCode.toUpperCase(), '', ''].join('|');
+        const blankPlaceholder = map.get(blankKey);
+        if (blankPlaceholder) {
+          map.delete(blankKey);
+          map.set(key, {
+            stockCode: blankPlaceholder.stockCode || stockCode,
+            customerStockCode,
+            hazmatCode: blankPlaceholder.hazmatCode || hazmatCode,
+            itemDescription:
+              itemDescription && itemDescription.toUpperCase() !== 'ADAPTORS'
+                ? itemDescription
+                : blankPlaceholder.itemDescription || itemDescription,
+            section: section || blankPlaceholder.section,
+          });
+          return;
+        }
+      }
+      // Conversely, if a blank-customerStockCode row arrives after an identical stockCode+hazmatCode
+      // already has a populated customerStockCode, skip creating a duplicate blank shadow row.
+      if (!isClaw && !customerStockCode) {
+        const populatedTwin = Array.from(map.values()).find(
+          (e) =>
+            e.stockCode.toUpperCase() === stockCode.toUpperCase() &&
+            e.hazmatCode.toUpperCase() === hazmatCode.toUpperCase() &&
+            Boolean(e.customerStockCode)
+        );
+        if (populatedTwin) return;
+      }
       map.set(key, {
         stockCode,
         customerStockCode,
@@ -159,18 +605,29 @@ export function buildHazmatMasterList(csvItems: HazmatStockInput[]): HazmatStock
     upsert(item);
   }
   for (const extra of HAZMAT_PDF_ADDITIONS) {
-    // Also enrich matching stockCode row if customerStockCode was blank in CSV
-    const existingEntry = Array.from(map.values()).find(
-      (e) =>
+    const extraIsGuard = /GUARD|SLEEVE/i.test(extra.itemDescription);
+    // Also enrich matching stockCode row if customerStockCode was blank in CSV (skipping hose-vs-guard collisions like R8-16 vs R816)
+    const existingEntry = Array.from(map.values()).find((e) => {
+      const existingIsHose =
+        e.section.toUpperCase() === 'HOSE' || /HOSE/i.test(e.itemDescription);
+      if (extraIsGuard && existingIsHose) return false;
+      if (!extraIsGuard && extra.section.toUpperCase() === 'HOSE' && /GUARD|SLEEVE/i.test(e.itemDescription)) {
+        return false;
+      }
+      return (
         compactCode(e.stockCode) === compactCode(extra.stockCode) &&
         (!e.customerStockCode || e.customerStockCode === extra.customerStockCode)
-    );
+      );
+    });
     if (existingEntry) {
       if (!existingEntry.customerStockCode && extra.customerStockCode) {
         existingEntry.customerStockCode = extra.customerStockCode;
       }
       if (!existingEntry.hazmatCode && extra.hazmatCode) {
         existingEntry.hazmatCode = extra.hazmatCode;
+      }
+      if (extra.section && existingEntry.section === 'GUAGES') {
+        existingEntry.section = extra.section;
       }
     } else {
       upsert(extra);
@@ -258,9 +715,11 @@ export function extractHazmatAttributes(item: {
   } else if (!isGaugeOrGuard) {
     const pairMatch =
       code.match(/(?:BSPF|BSPM|JICF|JICM|ORFSF|ORFSM|ORSAE|FL3|FL6|FL9)(?:45|90)?-?(\d{2})-?(\d{2})/) ||
-      code.match(/(?:WC5015|WTF5506|WTF5705|WTF5706|WTF5707)X(\d{2})X(\d{2})/);
+      code.match(/(?:WC5015|WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF5506|WTF5705|WTF5706|WTF5707|WTF3507|WTF3708|WTF3709|WTF5355|WTF5365)\s*X?\s*(\d{2})\s*X?\s*(\d{2})/) ||
+      code.match(/^(?:D1BJ(?:90)?|D1B|D1BT|DIBT)(\d{2})(\d{2})/) ||
+      code.match(/^NPTM(\d{2})-(\d{2})/);
     const singleMatch =
-      code.match(/(?:D560000|D220000|D200000|D660022|D770000|WC5129X|WC5229X|WC5325X)-?(\d{2})/) ||
+      code.match(/(?:D560000|D220000|D200000|D660022|D770000|WC5129X|WC5229X|WC5325X|WTF5405X|WTF5706X|WTF5707X|9F)-?(\d{2})/) ||
       code.match(/(?:METF|METM)(?:45|90)?(\d{2})[LS](\d{2})/);
     if (pairMatch) {
       const a = pairMatch[1];
@@ -277,12 +736,19 @@ export function extractHazmatAttributes(item: {
 
   // Angle extraction for fittings
   if (!isHoseRow && !isGaugeOrGuard) {
-    if (/(?:45\d{2}|45L|45S)/.test(code) || desc.includes('45')) {
+    if (/(?:45\d{2}|45L|45S)/.test(code) || desc.includes('45') || /^WTF5355/.test(code)) {
       angle = '45°';
-    } else if (/(?:90\d{2}|90L|90S|WTF5506)/.test(code) || desc.includes('90') || desc.includes('ELBOW')) {
+    } else if (
+      /(?:90\d{2}|90L|90S|WTF5506|WTF5405|WTF3507|WTF3708|D1BJ90)/.test(code) ||
+      /^WTF3709X02/.test(code) ||
+      desc.includes('90') ||
+      desc.includes('ELBOW')
+    ) {
       angle = '90°';
     } else if (
-      /^(BSPF|BSPM|JICF|JICM|ORFSF|ORFSM|METF|METM|FL3|FL6|FL9|WC5015|WC5325)/.test(code)
+      /^(BSPF|BSPM|JICF|JICM|ORFSF|ORFSM|METF|METM|FL3|FL6|FL9|WC5015|WC5205|WC5305|WC5315|WC5325|WC3069|WC3109|WC3309|D1BJ\d|D1B\d|D1BT3232|NPTM)/.test(
+        code
+      )
     ) {
       angle = 'Straight';
     }
@@ -313,21 +779,63 @@ export function extractHazmatAttributes(item: {
   } else if (/^WC5129/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'Female JIC Cap';
+  } else if (/^WC5205/.test(code)) {
+    threadType = 'JIC 37° / NPT';
+    connectionType = 'Male JIC 37° × Male NPT Pipe Adaptor';
   } else if (/^WC5229/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'Male JIC Plug';
+  } else if (/^WC5305/.test(code)) {
+    threadType = 'JIC 37° / NPT';
+    connectionType = desc.includes('SWIVEL')
+      ? 'JIC × Female NPT Swivel Adaptor'
+      : 'Male JIC 37° × Female NPT Pipe Adaptor';
+  } else if (/^WC5315/.test(code)) {
+    threadType = 'JIC 37° / SAE ORB';
+    connectionType = 'Male JIC 37° × Male SAE O-Ring Boss Adaptor';
   } else if (/^WC5325/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'Male JIC Bulkhead';
+  } else if (/^WTF5405/.test(code)) {
+    threadType = 'JIC 37° / NPT';
+    connectionType = '90° Male JIC 37° × Male NPT Elbow Adaptor';
+  } else if (/^WTF5355|^WTF5365/.test(code)) {
+    threadType = 'JIC 37° / SAE ORB';
+    connectionType = 'JIC 37° × SAE O-Ring Boss Adaptor';
   } else if (/^WTF5506/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'Male / Female JIC Elbow';
   } else if (/^WTF570[567]/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'JIC Tee';
-  } else if (code.startsWith('ORFSF') || code.startsWith('ORSAE')) {
+  } else if (/^WC3069/.test(code)) {
+    threadType = 'NPT';
+    connectionType = 'Male NPT × Male NPT Hex Nipple';
+  } else if (/^WC3109/.test(code)) {
+    threadType = 'NPT';
+    connectionType = 'Male NPT × Female NPT Reducer Bushing';
+  } else if (/^WC3309/.test(code)) {
+    threadType = 'ORFS / SAE ORB';
+    connectionType = 'Male ORFS × Male SAE O-Ring Boss Adaptor';
+  } else if (/^WTF3507|^WTF3708|^WTF3709/.test(code)) {
+    threadType = 'NPT';
+    connectionType = desc.includes('T- PIECE') || desc.includes('TEE')
+      ? 'Female NPT Tee'
+      : desc.includes('MALE/FEMALE')
+      ? '90° Male / Female NPT Elbow'
+      : '90° NPT Elbow Adaptor';
+  } else if (/^D1BJ/.test(code)) {
+    threadType = 'JIC 37° / BSP';
+    connectionType = angle === '90°' ? '90° Male JIC 37° × Male BSP Adaptor' : 'Male JIC 37° × Male BSP Adaptor';
+  } else if (/^D1B\d/.test(code)) {
+    threadType = 'BSP / BSPT';
+    connectionType = 'Male BSPT Taper / BSP Adaptor';
+  } else if (code === 'D1BT3232' || (code.startsWith('D1BT') && desc.includes('ADAPTOR'))) {
+    threadType = 'NPT / BSP';
+    connectionType = 'NPT / BSP Adaptor';
+  } else if (code.startsWith('ORFSF') || code.startsWith('ORSAE') || code.startsWith('9F-')) {
     threadType = 'ORFS';
-    connectionType = 'Female Swivel';
+    connectionType = code.startsWith('9F-') ? 'Female ORFS Cap / Plug' : 'Female Swivel';
   } else if (code.startsWith('ORFSM')) {
     threadType = 'ORFS';
     connectionType = 'Male ORFS';
@@ -353,7 +861,13 @@ export function extractHazmatAttributes(item: {
     code.includes('LAROX') ||
     /^(D560000|D220000|D200000|D660022|D770000|DIBT|D1BT)/.test(code)
   ) {
-    connectionType = desc.includes('ADAPTOR') ? 'NPT / BSP Adapter' : 'Hose Ferrule / Interlock Collar';
+    connectionType = desc.includes('ADAPTOR') ? 'NPT / BSP Adaptor' : 'Hose Ferrule / Interlock Collar';
+    if (!hoseType) {
+      if (desc.includes('SIX WIRE')) hoseType = '6-Wire / 6-Spiral Collar';
+      else if (desc.includes('FOUR WIRE') || desc.includes('4 WIRE')) hoseType = '4-Wire Interlock Collar';
+      else if (desc.includes('TWO WIRE') || desc.includes('2 WIRE')) hoseType = '2-Wire Collar';
+      else if (desc.includes('TEFLON')) hoseType = 'PTFE Teflon Collar';
+    }
   } else if (desc.includes('BALL VAL') || /^(BKHR|HPBV|LPBV)/.test(code)) {
     connectionType = 'Hydraulic Ball Valve';
   } else if (desc.includes('SPRING GUARD') || desc.includes('SPIRAL GUARD') || code.startsWith('SGX')) {
@@ -584,6 +1098,31 @@ function generateHazmatCodeCandidates(fitting: {
     void series;
   }
 
+  // 4. Gates Adaptors (G60490 / G60499 / G60510 / G62300 / G62310) -> Hazmat Weatherhead / D1BJ codes
+  for (const raw of [gates, sup, reg]) {
+    if (!raw) continue;
+    const gAdapt = raw.match(/^(G60490|G60499|G60510|G62300|G62310)-(\d{2})(\d{2})/);
+    if (!gAdapt) continue;
+    const [, gSeries, p1, p2] = gAdapt;
+    if (gSeries === 'G60490') {
+      candidates.push(`WC5205X${p1}X${p2}`);
+    } else if (gSeries === 'G60499') {
+      candidates.push(`WTF5405X${p1}X${p2}`);
+    } else if (gSeries === 'G60510') {
+      candidates.push(`WC5305X${p1}X${p2}`);
+    } else if (gSeries === 'G62300') {
+      // G62300-BBJJ (BSPP x JIC) -> D1BJ{JJ}{BB}
+      candidates.push(`D1BJ${p2}${p1}`);
+    } else if (gSeries === 'G62310') {
+      candidates.push(`D1BJ90${p2}${p1}`);
+    }
+  }
+
+  // 5. PDF typo alias (e.g. Page 36 WC520506X02 -> WC5205X06X02)
+  if (regC === 'WC520506X02' || sup === 'WC520506X02') {
+    candidates.push('WC5205X06X02');
+  }
+
   return Array.from(new Set(candidates.filter(Boolean)));
 }
 
@@ -726,6 +1265,10 @@ export function applyHazmatMatchToFitting<
   }
 
   if (targetHazmat && currentSup.toUpperCase() !== targetHazmat.toUpperCase()) {
+    // Preserve prior Gates code inside gatesCode if supplierItemCode held a Gates part number
+    if (!fit.gatesCode?.trim() && /^G\d{4,5}-/i.test(currentSup)) {
+      next.gatesCode = currentSup.slice(0, 120);
+    }
     // Preserve prior OEM/F-code reference in technicalNotes if meaningful and different
     if (
       currentSup &&

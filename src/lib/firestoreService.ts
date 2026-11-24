@@ -1082,9 +1082,11 @@ export async function syncGatesAdaptersCatalog(
   const nonSample = existingCatalogue.filter((f) => !f.isSample);
   const existingBySupplier = new Map<string, FittingRecord>();
   for (const rec of nonSample) {
-    const sup = (rec.supplierItemCode || '').trim().toUpperCase();
-    if (sup && !existingBySupplier.has(sup)) {
-      existingBySupplier.set(sup, rec);
+    for (const raw of [rec.supplierItemCode, rec.gatesCode]) {
+      const code = (raw || '').trim().toUpperCase();
+      if (code && !existingBySupplier.has(code)) {
+        existingBySupplier.set(code, rec);
+      }
     }
   }
 

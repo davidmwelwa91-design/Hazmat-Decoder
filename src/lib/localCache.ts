@@ -31,7 +31,7 @@ const IDB_NAME = 'hazmat_fittings_decoder_cache';
 const IDB_VERSION = 1;
 const STORE_NAME = 'workspace';
 const SNAPSHOT_KEY = 'snapshot_v1';
-export const CACHE_VERSION = 2;
+export const CACHE_VERSION = 3;
 export const FIRESTORE_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours before background refresh
 
 function extractTimestampMillis(ts: unknown): number {

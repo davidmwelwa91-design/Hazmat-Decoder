@@ -301,10 +301,13 @@ function AppShell() {
           !autoImportedRef.current &&
           !needsInitialDatabaseImport &&
           indexRecords.length > 0 &&
-          (localStorage.getItem('hazmat_pdf_synced_v3') !== '1' ||
+          (localStorage.getItem('hazmat_pdf_synced_v4') !== '1' ||
             !indexRecords.some((f) => f.supplierItemCode === 'R2AT04') ||
             !indexRecords.some((f) => f.supplierItemCode === 'BKHR-16') ||
             !indexRecords.some((f) => f.supplierItemCode === 'METF18L08') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'WC5205X10X08') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'WTF5405X12X12') ||
+            !indexRecords.some((f) => f.supplierItemCode === 'DIBT0604') ||
             indexRecords.some(
               (f) => f.jachrisCode === 'HHWB0025' && f.supplierItemCode !== 'R2AT16'
             ));
@@ -419,7 +422,7 @@ function AppShell() {
             });
             try {
               localStorage.setItem('hazmat_pdf_synced_v1', '1');
-              localStorage.setItem('hazmat_pdf_synced_v3', '1');
+              localStorage.setItem('hazmat_pdf_synced_v4', '1');
               localStorage.setItem('gates_adapters_synced_v1', '1');
               localStorage.setItem('jic_category_synced_v1', '1');
               localStorage.setItem('hazmat_ai_audit_v2', '1');
@@ -464,7 +467,7 @@ function AppShell() {
               if (r.insertedFromPdf > 0 || r.updatedExisting > 0) changedCatalogue = true;
               try {
                 localStorage.setItem('hazmat_pdf_synced_v1', '1');
-                localStorage.setItem('hazmat_pdf_synced_v3', '1');
+                localStorage.setItem('hazmat_pdf_synced_v4', '1');
               } catch {
                 // Ignore storage errors
               }

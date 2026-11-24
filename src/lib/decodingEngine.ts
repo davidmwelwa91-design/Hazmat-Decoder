@@ -400,6 +400,89 @@ export function interpretFittingPattern(
     }
   }
 
+  // Hazmat / Weatherhead adaptors & D1B / D1BT / DIBT series (before generic 2-digit fallback)
+  if (!detectedStandard && !detectedSize) {
+    const wcMatch = upper.match(
+      /^(WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF3507|WTF3708|WTF3709)(?:X?(\d{2})(?:X(\d{2}))?)?/
+    );
+    const d1bMatch = upper.match(/^(D1BJ|D1BT|DIBT|D1B)(90)?(\d{2})(\d{2})?/);
+    if (wcMatch) {
+      const [, prefix, p1, p2] = wcMatch;
+      detectedBrand = detectedBrand || 'Hazmat';
+      if (p1 && p2) {
+        detectedSize = p1 === p2 ? (DASH_INCH_MAP[p1] || `-${p1}`) : `-${p1} × -${p2}`;
+      } else if (p1 && DASH_INCH_MAP[p1]) {
+        detectedSize = DASH_INCH_MAP[p1];
+      }
+      if (prefix === 'WC5205') {
+        detectedStandard = 'JIC 37° / NPT';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male JIC 37° × Male NPT Pipe Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° Male × Male NPT Adaptor' });
+      } else if (prefix === 'WC5305') {
+        detectedStandard = 'JIC 37° / NPT';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male JIC 37° × Female NPT Pipe Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° × Female NPT Adaptor' });
+      } else if (prefix === 'WTF5405') {
+        detectedStandard = 'JIC 37° / NPT';
+        detectedAngle = '90°';
+        detectedConnectionType = '90° Male JIC 37° × Male NPT Elbow Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat 90° JIC 37° × Male NPT Elbow Adaptor' });
+      } else if (prefix === 'WC5315') {
+        detectedStandard = 'JIC 37° / SAE ORB';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male JIC 37° × Male SAE O-Ring Boss Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° × SAE ORB Adaptor' });
+      } else if (prefix === 'WC3309') {
+        detectedStandard = 'ORFS / SAE ORB';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male ORFS × Male SAE O-Ring Boss Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat ORFS × SAE ORB Adaptor' });
+      } else {
+        detectedStandard = 'NPT';
+        detectedAngle = prefix.startsWith('WTF') ? '90°' : 'Straight';
+        detectedConnectionType =
+          prefix === 'WC3109'
+            ? 'Male NPT × Female NPT Reducer Bushing'
+            : prefix === 'WC3069'
+              ? 'Male NPT × Male NPT Hex Nipple'
+              : 'NPT Pipe Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat NPT Pipe Adaptor' });
+      }
+    } else if (d1bMatch) {
+      const [, prefix, ang90, p1, p2] = d1bMatch;
+      detectedBrand = detectedBrand || 'Hazmat';
+      if (p1 && p2) {
+        detectedSize = p1 === p2 ? (DASH_INCH_MAP[p1] || `-${p1}`) : `-${p1} × -${p2}`;
+      } else if (p1 && DASH_INCH_MAP[p1]) {
+        detectedSize = DASH_INCH_MAP[p1];
+      }
+      if (prefix === 'D1BJ') {
+        detectedStandard = 'JIC 37° / BSP';
+        detectedAngle = ang90 ? '90°' : 'Straight';
+        detectedConnectionType = ang90
+          ? '90° Male JIC 37° × Male BSP Adaptor'
+          : 'Male JIC 37° × Male BSP Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Male BSP Adaptor' });
+      } else if (prefix === 'D1B') {
+        detectedStandard = 'BSP / BSPT';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male BSPT Taper / BSP Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat Male BSP / BSPT Taper Adaptor' });
+      } else if (upper === 'D1BT3232') {
+        detectedStandard = 'NPT / BSP';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'NPT / BSP Adaptor';
+        tokens.push({ token: 'D1BT3232', meaning: 'Hazmat NPT / BSP Adaptor (-32)' });
+      } else {
+        detectedStandard = 'Crimp Ferrule';
+        detectedConnectionType = 'Hose Ferrule / Interlock Collar';
+        tokens.push({ token: prefix, meaning: 'Hazmat Wire / Teflon Hose Collar' });
+      }
+    }
+  }
+
   // Dash size detection (first two digits or -XX) if not already found
   if (!detectedSize) {
     const dashMatch =
@@ -467,7 +550,7 @@ export function interpretFittingPattern(
       detectedStandard = 'NPT';
       detectedConnectionType = detectedConnectionType || 'Male NPTF Taper Pipe';
       tokens.push({ token: 'N / MP', meaning: 'NPT / NPTF National Pipe Taper' });
-    } else if (/^(D560000|D220000|D200000|D660022|D770000|DIBT)/.test(upper)) {
+    } else if (/^(D560000|D220000|D200000|D660022|D770000|DIBT|D1BT)/.test(upper)) {
       detectedBrand = detectedBrand || 'Hazmat';
       detectedStandard = 'Crimp Ferrule';
       tokens.push({ token: upper.slice(0, 7), meaning: 'Hazmat Hose Ferrule / Interlock Collar' });
@@ -649,6 +732,21 @@ export function createCatalogueDecoderIndex(
     addCodeKeys(exactSupplier, f.supplierItemCode, f);
     addCodeKeys(exactSupplier, f.stockItemCode, f);
     addCodeKeys(exactGates, f.gatesCode, f);
+
+    if ((f.supplierItemCode || '').trim().toUpperCase() === 'WC5205X06X02') {
+      addCodeKeys(exactSupplier, 'WC520506X02', f);
+    }
+
+    const prevRefMatches = (f.technicalNotes || '').matchAll(/Prev Supplier Ref:\s*([A-Z0-9\-./]+)/gi);
+    for (const pm of prevRefMatches) {
+      const prevCode = pm[1]?.trim();
+      if (!prevCode) continue;
+      if (/^G\d{4,5}-/i.test(prevCode)) {
+        addCodeKeys(exactGates, prevCode, f);
+      } else {
+        addCodeKeys(exactSupplier, prevCode, f);
+      }
+    }
 
     const std = normalizeSpecStandard(f.threadType, f.category);
     const dash = extractDashNumber(f.size);

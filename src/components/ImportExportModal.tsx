@@ -208,7 +208,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       );
       try {
         localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v3', '1');
+        localStorage.setItem('hazmat_pdf_synced_v4', '1');
         localStorage.setItem('gates_adapters_synced_v1', '1');
         localStorage.setItem('jic_category_synced_v1', '1');
         localStorage.setItem('hazmat_ai_audit_v2', '1');
@@ -241,7 +241,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       );
       try {
         localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v3', '1');
+        localStorage.setItem('hazmat_pdf_synced_v4', '1');
       } catch {
         // Ignore storage errors
       }
@@ -386,7 +386,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       try {
         localStorage.setItem('hazmat_ai_audit_v2', '1');
         localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v3', '1');
+        localStorage.setItem('hazmat_pdf_synced_v4', '1');
         localStorage.setItem('jic_category_synced_v1', '1');
       } catch {
         // Ignore storage errors
