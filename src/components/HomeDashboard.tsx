@@ -974,13 +974,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Primary Cross-Reference Codes */}
+                {/* Primary Cross-Reference Codes — Hazmat code placed first right after Description */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {[
-                    { label: 'Item code', val: singleResult.exactMatch.jachrisCode, highlight: true },
+                    {
+                      label: 'Hazmat / Brand / Supplier code',
+                      val: singleResult.exactMatch.supplierItemCode,
+                      highlight: true,
+                    },
+                    { label: 'Item code', val: singleResult.exactMatch.jachrisCode },
                     { label: 'Regular code', val: singleResult.exactMatch.regularCode },
                     { label: 'Gates code', val: singleResult.exactMatch.gatesCode },
-                    { label: 'Hazmat / Brand / Supplier code', val: singleResult.exactMatch.supplierItemCode },
                   ].map((item) => (
                     <div
                       key={item.label}
@@ -1066,11 +1070,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 <table className="w-max min-w-full text-left text-sm">
                   <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
                     <tr>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1D2330]">
@@ -1080,13 +1084,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         onClick={() => onOpenFittingDetail(m)}
                         className="hover:bg-white/[0.03] cursor-pointer"
                       >
-                        <td className="px-4 py-2.5 font-mono text-blue-400 whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{m.description}</td>
+                        <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
+                          {m.supplierItemCode || <span className="text-slate-600">—</span>}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
                           {m.jachrisCode || <span className="text-slate-600">—</span>}
                         </td>
                         <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">{m.regularCode || '—'}</td>
                         <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">{m.gatesCode || '—'}</td>
-                        <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">{m.supplierItemCode || '—'}</td>
-                        <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{m.description}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1108,27 +1114,27 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <table className="w-max min-w-full text-left text-sm">
                     <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
                       <tr>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Customer stock code</th>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Stock code</th>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Section</th>
                         <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item description</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Stock code</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Customer stock code</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Section</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1D2330]">
                       {singleResult.hazmatStockMatches.map((st) => (
                         <tr key={st.id} className="hover:bg-white/[0.02]">
-                          <td className="px-4 py-2.5 font-mono text-blue-400 whitespace-nowrap">
-                            {st.customerStockCode || '—'}
+                          <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{st.itemDescription || '—'}</td>
+                          <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
+                            {st.hazmatCode || '—'}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
                             {st.stockCode || '—'}
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
-                            {st.hazmatCode || '—'}
+                          <td className="px-4 py-2.5 font-mono text-slate-300 whitespace-nowrap">
+                            {st.customerStockCode || '—'}
                           </td>
                           <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">{st.section || '—'}</td>
-                          <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{st.itemDescription || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1152,11 +1158,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
                       <tr>
                         <th className="px-4 py-2.5 font-medium whitespace-nowrap">Brand</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
+                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
                         <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
                         <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
                         <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Supplier / Hazmat code</th>
-                        <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1D2330]">
@@ -1169,6 +1175,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           <td className="px-4 py-2.5 font-medium text-blue-300 whitespace-nowrap">
                             {m.brand || '—'}
                           </td>
+                          <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{m.description}</td>
+                          <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
+                            {m.supplierItemCode || '—'}
+                          </td>
                           <td className="px-4 py-2.5 font-mono text-slate-100 whitespace-nowrap">
                             {m.jachrisCode || '—'}
                           </td>
@@ -1178,10 +1188,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
                             {m.gatesCode || '—'}
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
-                            {m.supplierItemCode || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{m.description}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1533,9 +1539,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <th className="px-4 py-3 font-medium whitespace-nowrap">#</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Source & Confidence</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Description</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Item code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Regular code</th>
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Gates code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Size</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Angle</th>
@@ -1593,14 +1599,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           </div>
                         )}
                       </td>
+                      <td className="px-4 py-3 font-mono font-medium text-blue-300 whitespace-nowrap">
+                        {row.supplierItemCode || <span className="text-slate-600 font-normal">—</span>}
+                      </td>
                       <td className="px-4 py-3 font-mono text-slate-100 whitespace-nowrap">
                         {row.jachrisCode || <span className="text-slate-600">—</span>}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
                         {row.regularCode || <span className="text-slate-600">—</span>}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
-                        {row.supplierItemCode || <span className="text-slate-600">—</span>}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
                         {row.gatesCode || <span className="text-slate-600">—</span>}
@@ -1622,11 +1628,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                               `ai-${row.lineNumber}`,
                               [
                                 row.brand,
+                                row.fittingDescription,
+                                row.supplierItemCode,
                                 row.jachrisCode,
                                 row.regularCode,
-                                row.supplierItemCode,
                                 row.gatesCode,
-                                row.fittingDescription,
                               ]
                                 .filter(Boolean)
                                 .join(' | ')
