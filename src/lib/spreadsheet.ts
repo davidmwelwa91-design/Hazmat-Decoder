@@ -1,10 +1,14 @@
 import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import {
   AiOrderLineResult,
+  ExportPricingSource,
   FastMoverSettings,
   FittingInput,
   FittingRecord,
   GatesReferenceInput,
+  HazmatPriceInput,
+  HazmatPriceRecord,
   HazmatStockInput,
   RawStockSpreadsheetRow,
   StockImportPreviewItem,
@@ -88,59 +92,505 @@ export function exportFittingsToExcel(fittings: FittingRecord[], filename = 'haz
   );
 }
 
-export function exportAiResultsToCsv(results: AiOrderLineResult[], filename = 'hazmat_decoded_order.csv') {
-  const rows = results.map((r) => ({
-    Line: r.lineNumber,
-    'Original Input': r.originalLine,
-    'Extracted Code': r.extractedCode,
-    Brand: r.brand || '',
-    'Match Source': r.matchSource,
-    Confidence: r.confidence,
-    Uncertain: r.uncertain ? 'YES' : 'NO',
-    'Uncertainty Reason': r.uncertaintyReason,
-    Description: r.fittingDescription,
-    'Hazmat / Supplier code': r.supplierItemCode,
-    'Jachris code': r.jachrisCode,
-    'Regular code': r.regularCode,
-    'Gates code': r.gatesCode,
-    Size: r.size,
-    Angle: r.angle,
-    'Hose type': r.hoseType,
-    'Thread type': r.threadType,
-    'Connection type': r.connectionType,
-    Notes: r.notes,
-  }));
+export interface AiResolvedUnitPrice {
+  unitPrice: number | null;
+  currency?: string;
+  uom?: string;
+}
+
+export interface AiExportPricingOptions {
+  pricingSource: ExportPricingSource;
+  resolveUnitPrice?: (row: AiOrderLineResult) => AiResolvedUnitPrice;
+}
+
+export interface HazmatLogoImage {
+  buffer: Uint8Array;
+  width: number;
+  height: number;
+}
+
+const HAZMAT_LOGO_ASSET_URL = '/assets/aistudio/download__1__b52e4d97.webp';
+
+function sanitizeCsvTextCell(value: string): string {
+  if (/^[=+\t\r@]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
+
+export function buildAiResultsExportRows(
+  results: AiOrderLineResult[],
+  options: AiExportPricingOptions = { pricingSource: 'NONE' }
+): Array<Record<string, string | number>> {
+  const pricingSource = options.pricingSource || 'NONE';
+  const includePricing = pricingSource !== 'NONE';
+  const pricingLabel =
+    pricingSource === 'HAZMAT'
+      ? 'Hazmat Price List'
+      : pricingSource === 'MINING'
+        ? 'Mining Stock List'
+        : 'Unpriced';
+
+  let grandTotal = 0;
+  let pricedCount = 0;
+  const detectedCurrencies = new Set<string>();
+
+  const rows: Array<Record<string, string | number>> = results.map((r) => {
+    const qty =
+      typeof r.clientQty === 'number' && Number.isFinite(r.clientQty) && r.clientQty >= 0
+        ? r.clientQty
+        : 1;
+
+    const base: Record<string, string | number> = {
+      Line: r.lineNumber,
+      'Client Request': r.originalLine || '',
+      Description: r.fittingDescription || '',
+      'Hazmat Code': r.supplierItemCode || '',
+      'Jachris Code': r.jachrisCode || '',
+      'Regular Code': r.regularCode || '',
+      Qty: qty,
+    };
+
+    if (includePricing) {
+      const priceInfo = options.resolveUnitPrice?.(r);
+      const unitPrice =
+        priceInfo && typeof priceInfo.unitPrice === 'number' && Number.isFinite(priceInfo.unitPrice)
+          ? Math.round(priceInfo.unitPrice * 10000) / 10000
+          : null;
+      const lineTotal =
+        unitPrice !== null ? Math.round(unitPrice * qty * 100) / 100 : '';
+
+      if (unitPrice !== null && typeof lineTotal === 'number') {
+        grandTotal += lineTotal;
+        pricedCount++;
+        if (priceInfo?.currency) detectedCurrencies.add(priceInfo.currency);
+      }
+
+      base['UOM'] = priceInfo?.uom || '';
+      base['Currency'] = priceInfo?.currency || '';
+      base['Unit Price'] = unitPrice !== null ? unitPrice : '';
+      base['Line Total'] = lineTotal;
+    }
+
+    return base;
+  });
+
+  if (includePricing && rows.length > 0) {
+    const totalQty = results.reduce(
+      (sum, r) =>
+        sum +
+        (typeof r.clientQty === 'number' && Number.isFinite(r.clientQty) && r.clientQty >= 0
+          ? r.clientQty
+          : 1),
+      0
+    );
+    rows.push({
+      Line: '',
+      'Client Request': '',
+      Description: `GRAND TOTAL (${pricedCount}/${results.length} priced · ${pricingLabel})`,
+      'Hazmat Code': '',
+      'Jachris Code': '',
+      'Regular Code': '',
+      Qty: totalQty,
+      UOM: '',
+      Currency: detectedCurrencies.size === 1 ? Array.from(detectedCurrencies)[0] : '',
+      'Unit Price': '',
+      'Line Total': Math.round(grandTotal * 100) / 100,
+    });
+  }
+
+  return rows;
+}
+
+export function exportAiResultsToCsv(
+  results: AiOrderLineResult[],
+  filename = 'hazmat_decoded_order.csv',
+  pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' }
+) {
+  const rows = buildAiResultsExportRows(results, pricingOptions).map((row) => {
+    const safeRow: Record<string, string | number> = {};
+    for (const [key, val] of Object.entries(row)) {
+      safeRow[key] = typeof val === 'string' ? sanitizeCsvTextCell(val) : val;
+    }
+    return safeRow;
+  });
   const ws = XLSX.utils.json_to_sheet(rows);
   const csv = XLSX.utils.sheet_to_csv(ws);
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
 }
 
-export function exportAiResultsToExcel(results: AiOrderLineResult[], filename = 'hazmat_decoded_order.xlsx') {
-  const rows = results.map((r) => ({
-    Line: r.lineNumber,
-    'Original Input': r.originalLine,
-    'Extracted Code': r.extractedCode,
-    Brand: r.brand || '',
-    'Match Source': r.matchSource,
-    Confidence: r.confidence,
-    Uncertain: r.uncertain ? 'YES' : 'NO',
-    'Uncertainty Reason': r.uncertaintyReason,
-    Description: r.fittingDescription,
-    'Hazmat / Supplier code': r.supplierItemCode,
-    'Jachris code': r.jachrisCode,
-    'Regular code': r.regularCode,
-    'Gates code': r.gatesCode,
-    Size: r.size,
-    Angle: r.angle,
-    'Hose type': r.hoseType,
-    'Thread type': r.threadType,
-    'Connection type': r.connectionType,
-    Notes: r.notes,
+async function loadHazmatLogoPng(): Promise<HazmatLogoImage | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return null;
+  }
+  try {
+    const res = await fetch(HAZMAT_LOGO_ASSET_URL);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to decode logo image'));
+        el.src = objectUrl;
+      });
+      const width = img.naturalWidth || img.width || 240;
+      const height = img.naturalHeight || img.height || 80;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, width, height);
+      const pngBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!pngBlob) return null;
+      const buffer = new Uint8Array(await pngBlob.arrayBuffer());
+      return { buffer, width, height };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export function buildAiResultsWorkbook(
+  results: AiOrderLineResult[],
+  pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' },
+  logoImage?: HazmatLogoImage | null
+): ExcelJS.Workbook {
+  const pricingSource = pricingOptions.pricingSource || 'NONE';
+  const includePricing = pricingSource !== 'NONE';
+  const pricingLabel =
+    pricingSource === 'HAZMAT'
+      ? 'Hazmat Price List'
+      : pricingSource === 'MINING'
+        ? 'Mining Stock List'
+        : 'No Pricing Applied';
+
+  const exportRows = buildAiResultsExportRows(results, pricingOptions);
+  const hasSummaryRow = includePricing && results.length > 0;
+  const dataRows = hasSummaryRow ? exportRows.slice(0, -1) : exportRows;
+  const summaryRow = hasSummaryRow ? exportRows[exportRows.length - 1] : null;
+
+  const headers = includePricing
+    ? [
+        'Line',
+        'Client Request',
+        'Description',
+        'Hazmat Code',
+        'Jachris Code',
+        'Regular Code',
+        'Qty',
+        'UOM',
+        'Currency',
+        'Unit Price',
+        'Line Total',
+      ]
+    : [
+        'Line',
+        'Client Request',
+        'Description',
+        'Hazmat Code',
+        'Jachris Code',
+        'Regular Code',
+        'Qty',
+      ];
+
+  const colCount = headers.length;
+  const lastColLetter = String.fromCharCode(64 + colCount);
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Hazmat Hydraulics';
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet('Decoded Order', {
+    views: [{ state: 'frozen', ySplit: 6 }],
+    pageSetup: {
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      margins: {
+        left: 0.4,
+        right: 0.4,
+        top: 0.5,
+        bottom: 0.5,
+        header: 0.25,
+        footer: 0.25,
+      },
+    },
+  });
+
+  // Base column definitions & sensible widths
+  const baseWidths = includePricing
+    ? [7, 34, 38, 17, 17, 17, 9, 8, 10, 13, 15]
+    : [7, 36, 42, 18, 18, 18, 10];
+  const maxWidths = includePricing
+    ? [8, 48, 52, 24, 24, 24, 12, 10, 12, 16, 18]
+    : [8, 52, 56, 26, 26, 26, 12];
+
+  const computedWidths = headers.map((h, idx) => {
+    let maxLen = h.length + 2;
+    for (const r of dataRows) {
+      const val = String(r[h] ?? '');
+      if (val.length + 2 > maxLen) maxLen = val.length + 2;
+    }
+    return Math.min(maxWidths[idx], Math.max(baseWidths[idx], maxLen));
+  });
+
+  ws.columns = headers.map((h, idx) => ({
+    key: h,
+    width: computedWidths[idx],
   }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Decoded Order');
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+  // Top Header / Logo Banner (Rows 1-4)
+  for (let r = 1; r <= 4; r++) {
+    const row = ws.getRow(r);
+    row.height = r === 1 ? 26 : 18;
+    for (let c = 1; c <= colCount; c++) {
+      const cell = row.getCell(c);
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF8FAFC' },
+      };
+    }
+  }
+  ws.getRow(5).height = 10;
+
+  // Reserve A1:B4 for Hazmat logo
+  ws.mergeCells('A1:B4');
+  if (logoImage && logoImage.buffer.length > 0) {
+    const imageId = wb.addImage({
+      buffer: logoImage.buffer as unknown as ArrayBuffer,
+      extension: 'png',
+    });
+    const maxHeightPx = 76;
+    const maxWidthPx = 220;
+    const scale = Math.min(maxWidthPx / logoImage.width, maxHeightPx / logoImage.height, 1);
+    const drawW = Math.round(logoImage.width * scale);
+    const drawH = Math.round(logoImage.height * scale);
+    ws.addImage(imageId, {
+      tl: { col: 0.15, row: 0.25 },
+      ext: { width: drawW, height: drawH },
+    });
+  } else {
+    const fallbackBrandCell = ws.getCell('A1');
+    fallbackBrandCell.value = 'HAZMAT';
+    fallbackBrandCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FF0F172A' } };
+    fallbackBrandCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+
+  // Title & Metadata in C1:{lastCol}4
+  ws.mergeCells(`C1:${lastColLetter}1`);
+  const titleCell = ws.getCell('C1');
+  titleCell.value = 'HAZMAT HYDRAULICS — DECODED ORDER SCHEDULE';
+  titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FF0F172A' } };
+  titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  ws.mergeCells(`C2:${lastColLetter}2`);
+  const dateCell = ws.getCell('C2');
+  dateCell.value = `Generated: ${new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })}   |   Total Lines: ${results.length}   |   Total Qty: ${results.reduce(
+    (sum, r) =>
+      sum +
+      (typeof r.clientQty === 'number' && Number.isFinite(r.clientQty) && r.clientQty >= 0
+        ? r.clientQty
+        : 1),
+    0
+  )}`;
+  dateCell.font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
+  dateCell.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  ws.mergeCells(`C3:${lastColLetter}3`);
+  const pricingMetaCell = ws.getCell('C3');
+  pricingMetaCell.value = `Pricing List: ${pricingLabel}`;
+  pricingMetaCell.font = {
+    name: 'Calibri',
+    size: 10,
+    bold: includePricing,
+    color: { argb: includePricing ? 'FFB45309' : 'FF64748B' },
+  };
+  pricingMetaCell.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  ws.mergeCells(`C4:${lastColLetter}4`);
+  for (let c = 1; c <= colCount; c++) {
+    ws.getCell(4, c).border = {
+      bottom: { style: 'medium', color: { argb: 'FFF59E0B' } },
+    };
+  }
+
+  // Table Header Row (Row 6)
+  const headerRowNum = 6;
+  const headerRow = ws.getRow(headerRowNum);
+  headerRow.height = 26;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF0F172A' },
+    };
+    const isNumeric = h === 'Line' || h === 'Qty' || h === 'Unit Price' || h === 'Line Total';
+    const isCentered = h === 'Line' || h === 'Qty' || h === 'UOM' || h === 'Currency';
+    cell.alignment = {
+      horizontal: isCentered ? 'center' : isNumeric ? 'right' : 'left',
+      vertical: 'middle',
+      wrapText: true,
+    };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF0F172A' } },
+      bottom: { style: 'thin', color: { argb: 'FF0F172A' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } },
+    };
+  });
+
+  // Data Rows (Row 7+)
+  const firstDataRow = 7;
+  dataRows.forEach((rowObj, idx) => {
+    const excelRowNum = firstDataRow + idx;
+    const row = ws.getRow(excelRowNum);
+    const isAlt = idx % 2 === 1;
+    const reqLen = String(rowObj['Client Request'] ?? '').length;
+    const descLen = String(rowObj['Description'] ?? '').length;
+    const approxLines = Math.max(
+      1,
+      Math.ceil(reqLen / Math.max(computedWidths[1] - 2, 20)),
+      Math.ceil(descLen / Math.max(computedWidths[2] - 2, 20))
+    );
+    row.height = Math.max(22, approxLines * 15 + 6);
+
+    headers.forEach((h, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
+      const val = rowObj[h];
+
+      if (includePricing && h === 'Line Total') {
+        const numericResult = typeof val === 'number' ? val : undefined;
+        if (numericResult !== undefined) {
+          cell.value = {
+            formula: `IF(AND(ISNUMBER(G${excelRowNum}),ISNUMBER(J${excelRowNum})),ROUND(G${excelRowNum}*J${excelRowNum},2),"")`,
+            result: numericResult,
+          };
+        } else {
+          cell.value = '';
+        }
+      } else {
+        cell.value = val === undefined ? '' : val;
+      }
+
+      const isHazmatCol = h === 'Hazmat Code';
+      const isRightNum = h === 'Unit Price' || h === 'Line Total';
+      const isCenter = h === 'Line' || h === 'Qty' || h === 'UOM' || h === 'Currency';
+
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: isHazmatCol,
+        color: { argb: isHazmatCol ? 'FF0F172A' : 'FF1E293B' },
+      };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: isAlt ? 'FFF8FAFC' : 'FFFFFFFF' },
+      };
+      cell.alignment = {
+        horizontal: isCenter ? 'center' : isRightNum ? 'right' : 'left',
+        vertical: 'middle',
+        wrapText: h === 'Client Request' || h === 'Description',
+      };
+      if (h === 'Qty') {
+        cell.numFmt = '#,##0.##';
+      } else if (isRightNum) {
+        cell.numFmt = '#,##0.00';
+      }
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      };
+    });
+  });
+
+  const lastDataRow = firstDataRow + dataRows.length - 1;
+  if (dataRows.length > 0) {
+    ws.autoFilter = {
+      from: { row: headerRowNum, column: 1 },
+      to: { row: lastDataRow, column: colCount },
+    };
+  }
+
+  // Grand Total Footer Row (when pricing is applied)
+  if (summaryRow && dataRows.length > 0) {
+    const totalRowNum = lastDataRow + 1;
+    const totalRow = ws.getRow(totalRowNum);
+    totalRow.height = 26;
+
+    headers.forEach((h, cIdx) => {
+      const cell = totalRow.getCell(cIdx + 1);
+      if (h === 'Qty') {
+        cell.value = {
+          formula: `SUM(G${firstDataRow}:G${lastDataRow})`,
+          result: Number(summaryRow['Qty'] || 0),
+        };
+        cell.numFmt = '#,##0.##';
+      } else if (h === 'Line Total') {
+        cell.value = {
+          formula: `SUM(K${firstDataRow}:K${lastDataRow})`,
+          result: Number(summaryRow['Line Total'] || 0),
+        };
+        cell.numFmt = '#,##0.00';
+      } else {
+        cell.value = summaryRow[h] ?? '';
+      }
+
+      const isRightNum = h === 'Unit Price' || h === 'Line Total';
+      const isCenter = h === 'Line' || h === 'Qty' || h === 'UOM' || h === 'Currency';
+      cell.font = {
+        name: 'Calibri',
+        size: 10.5,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+      };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFEF3C7' },
+      };
+      cell.alignment = {
+        horizontal: isCenter ? 'center' : isRightNum ? 'right' : 'left',
+        vertical: 'middle',
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FF0F172A' } },
+        bottom: { style: 'double', color: { argb: 'FF0F172A' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      };
+    });
+  }
+
+  return wb;
+}
+
+export async function exportAiResultsToExcel(
+  results: AiOrderLineResult[],
+  filename = 'hazmat_decoded_order.xlsx',
+  pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' }
+): Promise<void> {
+  const logoImage = await loadHazmatLogoPng();
+  const wb = buildAiResultsWorkbook(results, pricingOptions, logoImage);
+  const out = await wb.xlsx.writeBuffer();
   downloadBlob(
     new Blob([out], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1139,6 +1589,147 @@ export function exportStockCatalogueToExcel(
   const ws = XLSX.utils.json_to_sheet(stockItemsToExportRows(items, options));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Stock Catalogue');
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  downloadBlob(
+    new Blob([out], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }),
+    filename
+  );
+}
+
+export async function parseHazmatPricesSpreadsheet(file: File): Promise<{
+  items: HazmatPriceInput[];
+  totalRows: number;
+  skippedInvalid: number;
+}> {
+  const buffer = await file.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) {
+    throw new Error('Spreadsheet contains no readable worksheets.');
+  }
+  const sheet = wb.Sheets[sheetName];
+  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+  const items: HazmatPriceInput[] = [];
+  let skippedInvalid = 0;
+
+  const findVal = (lowered: Map<string, string>, keys: string[]) => {
+    for (const k of keys) {
+      const val = lowered.get(k);
+      if (val !== undefined && val !== '') return val;
+    }
+    return '';
+  };
+
+  for (const row of rawRows) {
+    const lowered = new Map<string, string>();
+    for (const [k, v] of Object.entries(row)) {
+      lowered.set(normalizeHeader(k), v == null ? '' : String(v).trim());
+    }
+
+    const hazmatCode = findVal(lowered, [
+      'hazmat code',
+      'hazmatcode',
+      'hazmat supplier code',
+      'supplier code',
+      'supplier item code',
+      'stock code',
+      'item code',
+      'code',
+    ]);
+
+    const priceRaw = findVal(lowered, [
+      'unit price',
+      'hazmat price',
+      'price',
+      'selling price',
+      'list price',
+      'cost',
+      'unit cost',
+    ]);
+
+    const cleanedNum = Number(priceRaw.replace(/[^0-9.-]+/g, ''));
+    if (!hazmatCode || !priceRaw || !Number.isFinite(cleanedNum) || cleanedNum < 0) {
+      skippedInvalid++;
+      continue;
+    }
+
+    items.push({
+      hazmatCode,
+      unitPrice: Math.round(cleanedNum * 10000) / 10000,
+      currency: findVal(lowered, ['currency', 'curr']) || 'USD',
+      uom: findVal(lowered, ['uom', 'unit', 'unit of measure']) || 'EA',
+      description: findVal(lowered, ['description', 'item description', 'desc']),
+      notes: findVal(lowered, ['notes', 'comments']),
+    });
+  }
+
+  return {
+    items,
+    totalRows: rawRows.length,
+    skippedInvalid,
+  };
+}
+
+export function exportHazmatPriceTemplateCsv(filename = 'hazmat_prices_template.csv') {
+  const sample = [
+    {
+      'Hazmat Code': 'R2AT16',
+      'Unit Price': '24.50',
+      Currency: 'USD',
+      UOM: 'M',
+      Description: '1" 2-Wire Hydraulic Hose SAE 100R2AT',
+      Notes: 'Sample template row',
+    },
+    {
+      'Hazmat Code': 'WC5205X04X02',
+      'Unit Price': '6.75',
+      Currency: 'USD',
+      UOM: 'EA',
+      Description: '1/4 JIC Male x 1/8 NPT Male Adaptor',
+      Notes: '',
+    },
+  ];
+  const ws = XLSX.utils.json_to_sheet(sample);
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
+}
+
+export function exportHazmatPricesToCsv(
+  prices: HazmatPriceRecord[],
+  filename = 'hazmat_price_list.csv'
+) {
+  const rows = prices.map((p) => ({
+    'Hazmat Code': p.hazmatCode,
+    Description: p.description,
+    'Unit Price': p.unitPrice,
+    Currency: p.currency,
+    UOM: p.uom,
+    Notes: p.notes,
+    'Updated By': p.updatedBy,
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
+}
+
+export function exportHazmatPricesToExcel(
+  prices: HazmatPriceRecord[],
+  filename = 'hazmat_price_list.xlsx'
+) {
+  const rows = prices.map((p) => ({
+    'Hazmat Code': p.hazmatCode,
+    Description: p.description,
+    'Unit Price': p.unitPrice,
+    Currency: p.currency,
+    UOM: p.uom,
+    Notes: p.notes,
+    'Updated By': p.updatedBy,
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Hazmat Prices');
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   downloadBlob(
     new Blob([out], {

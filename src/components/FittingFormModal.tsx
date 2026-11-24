@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, AlertCircle, Save } from 'lucide-react';
-import { FittingInput, FittingRecord } from '../types/fitting';
+import { CURRENCY_OPTIONS, FittingInput, FittingRecord, HazmatPriceInput, HazmatPriceRecord } from '../types/fitting';
 import { CANONICAL_CATEGORIES } from '../lib/fittingClassifier';
 
 interface FittingFormModalProps {
@@ -8,8 +8,11 @@ interface FittingFormModalProps {
   mode: 'create' | 'edit';
   initialRecord?: FittingRecord | null;
   prefill?: Partial<FittingInput> | null;
+  canViewPrices?: boolean;
+  initialHazmatPrice?: HazmatPriceRecord | null;
   onClose: () => void;
   onSubmit: (input: FittingInput, editId?: string) => Promise<void>;
+  onSaveHazmatPrice?: (input: HazmatPriceInput) => Promise<void>;
 }
 
 const EMPTY_FORM: FittingInput = {
@@ -50,10 +53,16 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
   mode,
   initialRecord,
   prefill,
+  canViewPrices = false,
+  initialHazmatPrice = null,
   onClose,
   onSubmit,
+  onSaveHazmatPrice,
 }) => {
   const [form, setForm] = useState<FittingInput>(EMPTY_FORM);
+  const [hazmatUnitPrice, setHazmatUnitPrice] = useState('');
+  const [hazmatCurrency, setHazmatCurrency] = useState('USD');
+  const [hazmatUom, setHazmatUom] = useState('EA');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,7 +92,16 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
         isSample: false,
       });
     }
-  }, [isOpen, mode, initialRecord, prefill]);
+    if (initialHazmatPrice) {
+      setHazmatUnitPrice(String(initialHazmatPrice.unitPrice));
+      setHazmatCurrency(initialHazmatPrice.currency || 'USD');
+      setHazmatUom(initialHazmatPrice.uom || 'EA');
+    } else {
+      setHazmatUnitPrice('');
+      setHazmatCurrency('USD');
+      setHazmatUom('EA');
+    }
+  }, [isOpen, mode, initialRecord, prefill, initialHazmatPrice]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -107,10 +125,34 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
       setError('Enter at least one code (Item, Regular, Gates, or Hazmat / Supplier code).');
       return;
     }
+    if (canViewPrices && hazmatUnitPrice.trim() !== '') {
+      const parsed = Number(hazmatUnitPrice);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setError('Hazmat unit price must be a valid non-negative number.');
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
       await onSubmit(form, mode === 'edit' ? initialRecord?.id : undefined);
+      if (canViewPrices && onSaveHazmatPrice && hazmatUnitPrice.trim() !== '') {
+        const priceCode =
+          form.supplierItemCode.trim() ||
+          form.regularCode.trim() ||
+          form.jachrisCode.trim() ||
+          form.gatesCode.trim();
+        if (priceCode) {
+          await onSaveHazmatPrice({
+            hazmatCode: priceCode.toUpperCase(),
+            unitPrice: Number(hazmatUnitPrice),
+            currency: hazmatCurrency.trim().toUpperCase() || 'USD',
+            uom: hazmatUom.trim().toUpperCase() || 'EA',
+            description: form.description.trim(),
+            notes: initialHazmatPrice?.notes || '',
+          });
+        }
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save fitting.');
@@ -311,6 +353,55 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
               className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
             />
           </div>
+
+          {canViewPrices && onSaveHazmatPrice && (
+            <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md space-y-2.5">
+              <div className="text-xs font-medium text-slate-300">
+                Hazmat Unit Price (Optional · Admin Only)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Unit Price</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={hazmatUnitPrice}
+                    onChange={(e) => setHazmatUnitPrice(e.target.value)}
+                    placeholder="Leave blank if unset"
+                    className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded-md text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Currency</label>
+                  <select
+                    value={hazmatCurrency}
+                    onChange={(e) => setHazmatCurrency(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-[#12161F] border border-[#262D3B] rounded-md text-sm font-mono text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    {!CURRENCY_OPTIONS.some((c) => c.code === hazmatCurrency) && hazmatCurrency && (
+                      <option value={hazmatCurrency}>{hazmatCurrency}</option>
+                    )}
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">UOM</label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={hazmatUom}
+                    onChange={(e) => setHazmatUom(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded-md text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-1.5">Technical notes</label>

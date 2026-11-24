@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Edit2, Trash2, X } from 'lucide-react';
-import { FittingRecord, StockItemRecord } from '../types/fitting';
+import { FittingRecord, HazmatPriceRecord, StockItemRecord } from '../types/fitting';
 import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from './FastMoversDashboard';
 
 interface FittingDetailModalProps {
   record: FittingRecord | null;
   linkedStock?: StockItemRecord | null;
+  hazmatPrice?: HazmatPriceRecord | null;
   isAdmin: boolean;
   canViewFastMovers?: boolean;
+  canViewPrices?: boolean;
   onClose: () => void;
   onEdit: (record: FittingRecord) => void;
   onDelete: (record: FittingRecord) => Promise<void>;
@@ -16,8 +18,10 @@ interface FittingDetailModalProps {
 export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   record,
   linkedStock,
+  hazmatPrice,
   isAdmin,
   canViewFastMovers = true,
+  canViewPrices = false,
   onClose,
   onEdit,
   onDelete,
@@ -238,6 +242,32 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                     {record.stockAlertStatus || linkedStock?.stockAlertStatus}
                   </span>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Admin-Only Pricing Snapshot */}
+          {canViewPrices && (
+            <div className="space-y-2">
+              <div className="text-sm font-medium text-slate-400">Pricing Snapshot (Admin Only)</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Hazmat List Price</div>
+                  <div className="text-sm font-mono text-emerald-300 mt-0.5">
+                    {hazmatPrice
+                      ? `${hazmatPrice.currency} ${hazmatPrice.unitPrice.toFixed(2)} / ${hazmatPrice.uom || 'EA'}`
+                      : 'Not set'}
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="text-xs text-slate-400">Mining Stock Average Cost</div>
+                  <div className="text-sm font-mono text-slate-200 mt-0.5">
+                    {typeof (linkedStock?.averageCost ?? record.averageCost) === 'number' &&
+                    (linkedStock?.averageCost ?? record.averageCost ?? 0) > 0
+                      ? `USD ${(linkedStock?.averageCost ?? record.averageCost ?? 0).toFixed(2)} / ${linkedStock?.uomCode || record.uom || 'EA'}`
+                      : '—'}
+                  </div>
+                </div>
               </div>
             </div>
           )}

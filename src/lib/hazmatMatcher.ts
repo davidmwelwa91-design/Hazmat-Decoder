@@ -514,7 +514,7 @@ const DASH_SIZE_MAP: Record<string, string> = {
 };
 
 export function compactCode(value?: string): string {
-  return (value || '').trim().toUpperCase().replace(/[\s\-_./]/g, '');
+  return (value || '').trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
 }
 
 export function normCode(value?: string): string {
@@ -1161,7 +1161,17 @@ export function matchFittingToHazmatEntry(
       const hazmatCode = isGenericHazmatLabel(entry.hazmatCode)
         ? entry.stockCode.trim()
         : (entry.hazmatCode || entry.stockCode).trim();
-      if (hazmatCode) {
+      const entryCompact = compactCode(hazmatCode);
+      const regCompact = compactCode(fitting.regularCode);
+      const regExistsInByCode = Boolean(regCompact && index.byCode.has(regCompact));
+      const entryTail = entryCompact.match(/(\d{2})$/)?.[1];
+      const regTail = regCompact.match(/(\d{2})$/)?.[1];
+      const hasConflictingTail =
+        regExistsInByCode &&
+        entryCompact !== regCompact &&
+        Boolean(entryTail && regTail && entryTail !== regTail);
+
+      if (hazmatCode && !hasConflictingTail) {
         return { entry, hazmatCode, matchReason: 'Customer stock code' };
       }
     }

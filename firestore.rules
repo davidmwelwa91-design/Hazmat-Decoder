@@ -383,6 +383,28 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidHazmatPrice(data) {
+      return data.keys().hasAll([
+          'id', 'hazmatCode', 'compactCode', 'description', 'unitPrice',
+          'currency', 'uom', 'notes', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'hazmatCode', 'compactCode', 'description', 'unitPrice',
+          'currency', 'uom', 'notes', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'hazmatCode', 1, 80) &&
+        isReqString(data, 'compactCode', 1, 80) &&
+        isOptString(data, 'description', 300) &&
+        isNum(data, 'unitPrice') && data.unitPrice >= 0 &&
+        isOptString(data, 'currency', 16) &&
+        isOptString(data, 'uom', 32) &&
+        isOptString(data, 'notes', 300) &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Shared Fittings Catalogue (Admin & Main Admin writes, verified signed-in users read)
@@ -663,6 +685,31 @@ service cloud.firestore {
           'updatedBy', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isMainAdmin();
+    }
+
+    // Hazmat Price List (Admin & Main Admin only — reads & writes restricted from standard users)
+    match /hazmatPrices/{priceId} {
+      allow get: if isValidId(priceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(priceId) &&
+        isAdmin() &&
+        isValidHazmatPrice(incoming()) &&
+        incoming().id == priceId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(priceId) &&
+        isAdmin() &&
+        isValidHazmatPrice(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'hazmatCode', 'compactCode', 'description', 'unitPrice',
+          'currency', 'uom', 'notes', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(priceId) && isAdmin();
     }
   }
 }

@@ -114,4 +114,19 @@ export const DIRTY_DOZEN_CASES = [
     payload: { defaultPageSize: 100 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '15. Standard User Blocked from Reading or Writing Hazmat Prices',
+    path: '/hazmatPrices/hp_R2AT16_abc123',
+    op: 'get',
+    auth: { uid: 'user_abc', email: 'tech@hazmat.co', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '16. Negative Hazmat Price Rejected',
+    path: '/hazmatPrices/hp_R2AT16_abc123',
+    op: 'create',
+    auth: { uid: 'admin_uid', email: 'DavidMwelwa91@gmail.com', email_verified: true },
+    payload: { id: 'hp_R2AT16_abc123', hazmatCode: 'R2AT16', compactCode: 'R2AT16', unitPrice: -5 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

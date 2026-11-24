@@ -37,6 +37,7 @@ import {
   fetchCatalogueSearchIndex,
   fetchFastMoverSettings,
   fetchGatesReferencesIndex,
+  fetchHazmatPrices,
   fetchHazmatStockIndex,
   fetchStockImportHistory,
   fetchStockItemsIndex,
@@ -51,7 +52,9 @@ import {
   syncManuliCatalog,
   syncStockItemsToFittingsCatalogue,
   updateFitting,
+  upsertHazmatPrice,
 } from './lib/firestoreService';
+import { expandCodeAliases } from './lib/decodingEngine';
 import {
   computeStatsFromCatalogue,
   FIRESTORE_CACHE_TTL_MS,
@@ -69,6 +72,8 @@ import {
   FittingInput,
   FittingRecord,
   GatesReferenceRecord,
+  HazmatPriceInput,
+  HazmatPriceRecord,
   HazmatStockRecord,
   SearchHistoryEntry,
   StockImportHistoryEntry,
@@ -114,6 +119,7 @@ function AppShell() {
   const [hazmatStock, setHazmatStock] = useState<HazmatStockRecord[]>([]);
   const [gatesReferences, setGatesReferences] = useState<GatesReferenceRecord[]>([]);
   const [stockItems, setStockItems] = useState<StockItemRecord[]>([]);
+  const [hazmatPrices, setHazmatPrices] = useState<HazmatPriceRecord[]>([]);
   const [fastMoverSettings, setFastMoverSettings] = useState<FastMoverSettings>({
     ...DEFAULT_FAST_MOVER_SETTINGS,
     updatedBy: '',
@@ -158,6 +164,9 @@ function AppShell() {
   const [prefillRecord, setPrefillRecord] = useState<Partial<FittingInput> | null>(null);
   const [detailRecord, setDetailRecord] = useState<FittingRecord | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importModalInitialTab, setImportModalInitialTab] = useState<
+    'stock' | 'fittings' | 'hazmat-prices' | 'history'
+  >('stock');
   const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   const capabilities = useMemo(() => getUserCapabilities(userProfile), [userProfile]);
@@ -169,17 +178,19 @@ function AppShell() {
       hazmatStock: HazmatStockRecord[];
       gatesReferences: GatesReferenceRecord[];
       stockItems: StockItemRecord[];
+      hazmatPrices?: HazmatPriceRecord[];
       fastMoverSettings: FastMoverSettings;
       defaultPageSize?: number;
       stats: DashboardStats;
       syncedAt: number;
       source: 'firestore' | 'local-fallback';
-    }, modeOverride?: 'firestore' | 'cached' | 'local-fallback') => {
+    }, modeOverride?: 'firestore' | 'cached' | 'local-fallback', allowPrices = false) => {
       setStats(snapshot.stats);
       setCatalogue(snapshot.catalogue);
       setHazmatStock(snapshot.hazmatStock);
       setGatesReferences(snapshot.gatesReferences);
       setStockItems(snapshot.stockItems);
+      setHazmatPrices(allowPrices && Array.isArray(snapshot.hazmatPrices) ? snapshot.hazmatPrices : []);
       setFastMoverSettings(snapshot.fastMoverSettings);
       if (snapshot.defaultPageSize) {
         setDefaultPageSize(snapshot.defaultPageSize);
@@ -230,6 +241,10 @@ function AppShell() {
     async (profile: UserProfile, forceCloud = false) => {
       setStatsLoading(true);
       try {
+        const canReadAdminData =
+          (profile.role === 'main_admin' || profile.role === 'admin') &&
+          profile.status === 'active';
+
         // Check IndexedDB snapshot first so normal page reloads don't scan 10,000+ Firestore docs
         if (!forceCloud) {
           const cached = await loadCachedWorkspaceSnapshot();
@@ -238,10 +253,13 @@ function AppShell() {
             const cacheValid =
               (cached.source === 'firestore' && ageMs < FIRESTORE_CACHE_TTL_MS) ||
               (cached.source === 'local-fallback' && ageMs < 15 * 60 * 1000);
-            if (cacheValid) {
+            const hasAdminPriceCache =
+              !canReadAdminData || Array.isArray(cached.hazmatPrices);
+            if (cacheValid && hasAdminPriceCache) {
               applyWorkspaceSnapshot(
                 cached,
-                cached.source === 'local-fallback' ? 'local-fallback' : 'cached'
+                cached.source === 'local-fallback' ? 'local-fallback' : 'cached',
+                canReadAdminData
               );
               if (cached.source === 'local-fallback') {
                 setQuotaBanner((prev) => ({
@@ -263,6 +281,7 @@ function AppShell() {
           loadedStockItems,
           loadedFmSettings,
           loadedImportHistory,
+          loadedHazmatPrices,
         ] = await Promise.all([
           fetchCatalogueSearchIndex(),
           fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
@@ -273,14 +292,18 @@ function AppShell() {
             ...DEFAULT_FAST_MOVER_SETTINGS,
             updatedBy: '',
           })),
-          profile.role === 'main_admin' || profile.role === 'admin'
+          canReadAdminData
             ? fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[])
             : Promise.resolve([] as StockImportHistoryEntry[]),
+          canReadAdminData
+            ? fetchHazmatPrices().catch(() => [] as HazmatPriceRecord[])
+            : Promise.resolve([] as HazmatPriceRecord[]),
         ]);
 
         const currentStats = computeStatsFromCatalogue(indexRecords);
         setFastMoverSettings(loadedFmSettings);
         setImportHistory(loadedImportHistory);
+        setHazmatPrices(loadedHazmatPrices);
 
         let finalCatalogue = indexRecords;
         let finalStats = currentStats;
@@ -672,13 +695,15 @@ function AppShell() {
             hazmatStock: finalHazmatStock,
             gatesReferences: finalGatesRefs,
             stockItems: activeStockItems,
+            hazmatPrices: loadedHazmatPrices,
             fastMoverSettings: loadedFmSettings,
             defaultPageSize: settings?.defaultPageSize,
             stats: finalStats,
             syncedAt,
             source: 'firestore',
           },
-          'firestore'
+          'firestore',
+          canReadAdminData
         );
         setQuotaBanner({ active: false, dismissed: false, detail: '' });
 
@@ -690,6 +715,7 @@ function AppShell() {
           hazmatStock: finalHazmatStock,
           gatesReferences: finalGatesRefs,
           stockItems: activeStockItems,
+          hazmatPrices: canReadAdminData ? loadedHazmatPrices : undefined,
           fastMoverSettings: loadedFmSettings,
           defaultPageSize: settings?.defaultPageSize,
           stats: finalStats,
@@ -728,6 +754,7 @@ function AppShell() {
         setHazmatStock([]);
         setGatesReferences([]);
         setStockItems([]);
+        setHazmatPrices([]);
         setImportHistory([]);
         setSearchHistory([]);
         setClientStockAnalysis(null);
@@ -826,6 +853,34 @@ function AppShell() {
     await deleteFitting(record.id);
     await refreshCatalogue();
   };
+
+  const handleSaveSingleHazmatPrice = async (input: HazmatPriceInput) => {
+    await upsertHazmatPrice(input);
+    await refreshCatalogue();
+  };
+
+  const findHazmatPriceForFitting = useCallback(
+    (rec: FittingRecord | null | undefined): HazmatPriceRecord | null => {
+      if (!rec || !capabilities.canViewPrices || hazmatPrices.length === 0) return null;
+      const byAlias = new Map<string, HazmatPriceRecord>();
+      for (const p of hazmatPrices) {
+        for (const a of expandCodeAliases(p.compactCode || p.hazmatCode)) {
+          if (!byAlias.has(a)) byAlias.set(a, p);
+        }
+      }
+      const codes = [rec.supplierItemCode, rec.regularCode, rec.jachrisCode, rec.stockItemCode].filter(
+        Boolean
+      ) as string[];
+      for (const c of codes) {
+        for (const a of expandCodeAliases(c)) {
+          const hit = byAlias.get(a);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    },
+    [capabilities.canViewPrices, hazmatPrices]
+  );
 
   const handleManualSyncStockToCatalogue = async () => {
     if (!isAdmin || stockItems.length === 0) return;
@@ -1282,6 +1337,8 @@ function AppShell() {
                   hazmatStock={hazmatStock}
                   gatesReferences={gatesReferences}
                   stockItems={stockItems}
+                  hazmatPrices={hazmatPrices}
+                  canViewPrices={capabilities.canViewPrices}
                   stats={stats}
                   statsLoading={statsLoading}
                   isAdmin={isAdmin}
@@ -1294,8 +1351,12 @@ function AppShell() {
                     setPrefillRecord(prefill ?? null);
                     setFormModalOpen(true);
                   }}
-                  onOpenImportModal={() => setImportModalOpen(true)}
+                  onOpenImportModal={(initialTab) => {
+                    setImportModalInitialTab(initialTab || 'stock');
+                    setImportModalOpen(true);
+                  }}
                   onCatalogueUpdated={refreshCatalogue}
+                  onSaveSingleHazmatPrice={handleSaveSingleHazmatPrice}
                 />
               )}
 
@@ -1321,7 +1382,10 @@ function AppShell() {
                     setFormModalOpen(true);
                   }}
                   onDeleteFitting={handleDeleteRecord}
-                  onOpenImportExport={() => setImportModalOpen(true)}
+                  onOpenImportExport={() => {
+                    setImportModalInitialTab('stock');
+                    setImportModalOpen(true);
+                  }}
                   onSyncStockToCatalogue={handleManualSyncStockToCatalogue}
                   syncingStock={syncingStockToCat}
                   onStockUpdated={refreshCatalogue}
@@ -1388,15 +1452,20 @@ function AppShell() {
         mode={formMode}
         initialRecord={editingRecord}
         prefill={prefillRecord}
+        canViewPrices={capabilities.canViewPrices}
+        initialHazmatPrice={findHazmatPriceForFitting(editingRecord)}
         onClose={() => setFormModalOpen(false)}
         onSubmit={handleFormSubmit}
+        onSaveHazmatPrice={capabilities.canViewPrices ? handleSaveSingleHazmatPrice : undefined}
       />
 
       <FittingDetailModal
         record={detailRecord}
         linkedStock={linkedDetailStock}
+        hazmatPrice={findHazmatPriceForFitting(detailRecord)}
         isAdmin={isAdmin}
         canViewFastMovers={capabilities.canViewFastMovers}
+        canViewPrices={capabilities.canViewPrices}
         onClose={() => setDetailRecord(null)}
         onEdit={(rec) => {
           setFormMode('edit');
@@ -1409,6 +1478,7 @@ function AppShell() {
 
       <ImportExportModal
         isOpen={importModalOpen}
+        initialTab={importModalInitialTab}
         canUploadCatalogue={capabilities.canUploadCatalogue}
         canRunSystemSyncs={capabilities.canRunSystemSyncs}
         canViewFastMovers={capabilities.canViewFastMovers}
@@ -1416,6 +1486,7 @@ function AppShell() {
         catalogue={catalogue}
         hazmatStock={hazmatStock}
         stockItems={stockItems}
+        hazmatPrices={hazmatPrices}
         fastMoverSettings={fastMoverSettings}
         importHistory={importHistory}
         userEmail={userProfile?.email || ''}

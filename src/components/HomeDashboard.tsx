@@ -18,9 +18,13 @@ import {
 } from 'lucide-react';
 import {
   AiOrderLineResult,
+  CURRENCY_OPTIONS,
+  ExportPricingSource,
   FittingInput,
   FittingRecord,
   GatesReferenceRecord,
+  HazmatPriceInput,
+  HazmatPriceRecord,
   HazmatStockRecord,
   SearchHistoryEntry,
   SingleDecodeResult,
@@ -37,6 +41,8 @@ import {
   CatalogueDecoderIndex,
   createCatalogueDecoderIndex,
   decodeSingleCodeFast,
+  expandCodeAliases,
+  parseClientQuantityFromLine,
   resolveOrderLineFast,
   selectTopReferencesForAi,
 } from '../lib/decodingEngine';
@@ -46,6 +52,7 @@ import { ScrollableContainer } from './ScrollableContainer';
 import {
   createHazmatIndex,
   extractHazmatAttributes,
+  HazmatIndex,
   matchFittingToHazmatEntry,
 } from '../lib/hazmatMatcher';
 import { exportAiResultsToCsv, exportAiResultsToExcel } from '../lib/spreadsheet';
@@ -56,6 +63,8 @@ interface HomeDashboardProps {
   hazmatStock: HazmatStockRecord[];
   gatesReferences: GatesReferenceRecord[];
   stockItems?: StockItemRecord[];
+  hazmatPrices?: HazmatPriceRecord[];
+  canViewPrices?: boolean;
   stats: DashboardStats;
   statsLoading: boolean;
   isAdmin: boolean;
@@ -63,8 +72,9 @@ interface HomeDashboardProps {
   onBrowseFittings: () => void;
   onOpenFittingDetail: (record: FittingRecord) => void;
   onOpenAddFitting: (prefill?: Partial<FittingInput>) => void;
-  onOpenImportModal: () => void;
+  onOpenImportModal: (initialTab?: 'stock' | 'fittings' | 'hazmat-prices' | 'history') => void;
   onCatalogueUpdated: () => Promise<void>;
+  onSaveSingleHazmatPrice?: (input: HazmatPriceInput) => Promise<void>;
 }
 
 function normCode(v?: string): string {
@@ -72,7 +82,28 @@ function normCode(v?: string): string {
 }
 
 function compactCode(v?: string): string {
-  return (v || '').trim().toUpperCase().replace(/[\s\-_./]/g, '');
+  return (v || '').trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
+}
+
+function synthesizeFittingDescription(
+  rec: FittingRecord,
+  hazmatIndex: HazmatIndex,
+  resolvedHazmatCode: string
+): string {
+  if (rec.description?.trim()) return rec.description.trim();
+  const hm = matchFittingToHazmatEntry(rec, hazmatIndex);
+  if (hm?.entry?.itemDescription?.trim()) {
+    const parts = [hm.entry.itemDescription.trim(), rec.hoseType, rec.size].filter(Boolean);
+    return Array.from(new Set(parts)).join(' · ');
+  }
+  const parts = [
+    rec.regularCode,
+    rec.hoseType || rec.category,
+    rec.size,
+    rec.angle && rec.angle !== 'Straight' ? rec.angle : '',
+    rec.threadType,
+  ].filter(Boolean);
+  return parts.join(' · ') || resolvedHazmatCode || rec.jachrisCode;
 }
 
 function isFittingInIndex(
@@ -160,6 +191,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   hazmatStock,
   gatesReferences,
   stockItems = [],
+  hazmatPrices = [],
+  canViewPrices = false,
   stats,
   statsLoading,
   isAdmin,
@@ -169,12 +202,47 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenAddFitting,
   onOpenImportModal,
   onCatalogueUpdated,
+  onSaveSingleHazmatPrice,
 }) => {
   // O(1) indexed multi-brand decoder across Jachris, Gates, Aeroquip, Manuli, Hazmat & Mining Stock
   const decoderIndex = useMemo(
     () => createCatalogueDecoderIndex(catalogue, hazmatStock, gatesReferences, stockItems),
     [catalogue, hazmatStock, gatesReferences, stockItems]
   );
+
+  // Fast pricing lookup indexes (active only when canViewPrices is true)
+  const { hazmatPriceByCompact, miningStockById, miningStockByCode } = useMemo(() => {
+    const hMap = new Map<string, HazmatPriceRecord>();
+    const sById = new Map<string, StockItemRecord>();
+    const sByCode = new Map<string, StockItemRecord>();
+    if (!canViewPrices) {
+      return { hazmatPriceByCompact: hMap, miningStockById: sById, miningStockByCode: sByCode };
+    }
+    for (const p of hazmatPrices) {
+      for (const alias of expandCodeAliases(p.compactCode || p.hazmatCode)) {
+        if (!hMap.has(alias)) hMap.set(alias, p);
+      }
+    }
+    for (const s of stockItems) {
+      if (s.fittingId && !sById.has(s.fittingId)) {
+        sById.set(s.fittingId, s);
+      }
+      const codeFields = [s.itemCode, s.apn, s.supplierItemCode, s.jachrisCode, s.gatesCode, s.regularCode];
+      for (const cf of codeFields) {
+        if (!cf) continue;
+        for (const alias of expandCodeAliases(cf)) {
+          if (!sByCode.has(alias)) sByCode.set(alias, s);
+        }
+      }
+    }
+    return { hazmatPriceByCompact: hMap, miningStockById: sById, miningStockByCode: sByCode };
+  }, [canViewPrices, hazmatPrices, stockItems]);
+
+  const fittingById = useMemo(() => {
+    const m = new Map<string, FittingRecord>();
+    for (const f of catalogue) m.set(f.id, f);
+    return m;
+  }, [catalogue]);
 
   // Single-code decoder state
   const [singleQuery, setSingleQuery] = useState('');
@@ -198,6 +266,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [aiResults, setAiResults] = useState<AiOrderLineResult[]>([]);
   const [autoAddedCount, setAutoAddedCount] = useState(0);
   const [autoAddedCategories, setAutoAddedCategories] = useState<string[]>([]);
+
+  // Export pricing choice modal & inline Hazmat price editor
+  const [exportModalFormat, setExportModalFormat] = useState<'csv' | 'xlsx' | null>(null);
+  const [selectedPricingSource, setSelectedPricingSource] = useState<ExportPricingSource>('HAZMAT');
+  const [quickPriceTarget, setQuickPriceTarget] = useState<{
+    hazmatCode: string;
+    description: string;
+    unitPrice: string;
+    currency: string;
+    uom: string;
+    notes: string;
+  } | null>(null);
+  const [quickPriceSaving, setQuickPriceSaving] = useState(false);
+  const [quickPriceError, setQuickPriceError] = useState<string | null>(null);
 
   const todayFormatted = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
@@ -499,6 +581,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       // Step 3: Merge confirmed catalogue matches, exact Hazmat Stock matches, and AI results
       const hazmatIndex = createHazmatIndex(hazmatStock);
       const merged: AiOrderLineResult[] = preDecoded.map((entry) => {
+        const parsedQty = parseClientQuantityFromLine(entry.line);
+        const lineUpper = entry.line.toUpperCase();
+
         if (entry.exact) {
           const rec = entry.exact;
           const hazmatFallback = !rec.supplierItemCode
@@ -506,6 +591,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             : null;
           const resolvedHazmatCode = rec.supplierItemCode || hazmatFallback?.hazmatCode || '';
           const missingSupplier = !resolvedHazmatCode;
+          const isWc5305JicJicMismatch =
+            compactCode(resolvedHazmatCode).startsWith('WC5305') &&
+            /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
+          const uncertaintyReasons: string[] = [];
+          if (missingSupplier) {
+            uncertaintyReasons.push('Confirmed in catalogue, but Hazmat / supplier code is not yet populated.');
+          }
+          if (isWc5305JicJicMismatch) {
+            uncertaintyReasons.push(
+              'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+            );
+          }
+
           return {
             lineNumber: entry.lineNumber,
             originalLine: entry.line,
@@ -519,11 +617,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             brand: rec.brand || entry.pattern?.detectedBrand || '',
             matchSource: 'CATALOGUE_EXACT',
             confidence: 'HIGH',
-            uncertain: false,
-            uncertaintyReason: missingSupplier
-              ? 'Confirmed in catalogue, but Hazmat / supplier code is not yet populated.'
-              : '',
-            fittingDescription: rec.description,
+            uncertain: isWc5305JicJicMismatch,
+            uncertaintyReason: uncertaintyReasons.join(' '),
+            fittingDescription: synthesizeFittingDescription(rec, hazmatIndex, resolvedHazmatCode),
             category: inferFittingCategory({
               category: rec.category,
               description: rec.description,
@@ -541,6 +637,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             threadType: rec.threadType,
             connectionType: rec.connectionType,
             matchedFittingId: rec.id,
+            clientQty: parsedQty,
             notes:
               rec.technicalNotes ||
               `Confirmed from ${rec.brand || 'Hazmat'} catalogue record.`,
@@ -559,6 +656,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           });
           const hazmatCode = (st.hazmatCode || st.stockCode).trim();
           const code = st.customerStockCode || st.stockCode || hazmatCode;
+          const isWc5305JicJicMismatch =
+            compactCode(hazmatCode).startsWith('WC5305') &&
+            /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
           return {
             lineNumber: entry.lineNumber,
             originalLine: entry.line,
@@ -566,8 +666,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             brand: pat?.detectedBrand || 'Hazmat',
             matchSource: 'PATTERN_BASED',
             confidence: 'HIGH',
-            uncertain: false,
-            uncertaintyReason: '',
+            uncertain: isWc5305JicJicMismatch,
+            uncertaintyReason: isWc5305JicJicMismatch
+              ? 'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+              : '',
             fittingDescription: st.itemDescription || entry.line,
             category: inferFittingCategory({
               section: st.section,
@@ -585,6 +687,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             hoseType: attrs.hoseType || pat?.detectedHoseType || '',
             threadType: attrs.threadType || pat?.detectedStandard || '',
             connectionType: attrs.connectionType || pat?.detectedConnectionType || '',
+            clientQty: parsedQty,
             notes: `Matched Hazmat Stock sheet (${st.section || 'Stock'}).`,
           };
         }
@@ -613,6 +716,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             ...aiItem,
             brand: aiItem.brand || entry.pattern?.detectedBrand || '',
             category,
+            clientQty: aiItem.clientQty ?? parsedQty,
             notes: `${aiItem.notes || ''}${equivHint}`.trim(),
             lineNumber: entry.lineNumber,
             originalLine: entry.line,
@@ -639,6 +743,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           hoseType: entry.pattern?.detectedHoseType || '',
           threadType: entry.pattern?.detectedStandard || '',
           connectionType: entry.pattern?.detectedConnectionType || '',
+          clientQty: parsedQty,
           notes: '',
         };
       });
@@ -751,6 +856,163 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
   };
 
+  const resolveHazmatPriceRecord = (row: AiOrderLineResult): HazmatPriceRecord | undefined => {
+    if (!canViewPrices) return undefined;
+    const keys = [
+      row.supplierItemCode,
+      row.regularCode,
+      row.jachrisCode,
+      row.extractedCode,
+    ].filter(Boolean);
+    for (const k of keys) {
+      for (const alias of expandCodeAliases(k)) {
+        const hit = hazmatPriceByCompact.get(alias);
+        if (hit) return hit;
+      }
+    }
+    return undefined;
+  };
+
+  const resolveMiningStockRecord = (row: AiOrderLineResult): StockItemRecord | undefined => {
+    if (!canViewPrices) return undefined;
+    if (row.matchedFittingId) {
+      const byFit = miningStockById.get(row.matchedFittingId);
+      if (byFit) return byFit;
+    }
+    const keys = [
+      row.jachrisCode,
+      row.supplierItemCode,
+      row.regularCode,
+      row.gatesCode,
+      row.extractedCode,
+    ].filter(Boolean);
+    for (const k of keys) {
+      for (const alias of expandCodeAliases(k)) {
+        const hit = miningStockByCode.get(alias);
+        if (hit) return hit;
+      }
+    }
+    return undefined;
+  };
+
+  const resolveRowUnitPrice = (
+    row: AiOrderLineResult,
+    source: ExportPricingSource
+  ): { unitPrice: number | null; currency?: string; uom?: string } => {
+    if (!canViewPrices || source === 'NONE') {
+      return { unitPrice: null };
+    }
+    if (source === 'HAZMAT') {
+      const hp = resolveHazmatPriceRecord(row);
+      return hp
+        ? { unitPrice: hp.unitPrice, currency: hp.currency, uom: hp.uom }
+        : { unitPrice: null };
+    }
+    const ms = resolveMiningStockRecord(row);
+    const linkedFit = row.matchedFittingId ? fittingById.get(row.matchedFittingId) : undefined;
+    const cost = ms?.averageCost ?? linkedFit?.averageCost ?? null;
+    if (typeof cost === 'number' && Number.isFinite(cost) && cost > 0) {
+      return {
+        unitPrice: cost,
+        currency: 'USD',
+        uom: ms?.uomCode || linkedFit?.uom || 'EA',
+      };
+    }
+    return { unitPrice: null };
+  };
+
+  const updateRowClientQty = (lineNumber: number, rawValue: string) => {
+    const parsed = Number(rawValue);
+    const nextQty = rawValue === '' ? 0 : Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
+    setAiResults((prev) =>
+      prev.map((r) => (r.lineNumber === lineNumber ? { ...r, clientQty: nextQty } : r))
+    );
+  };
+
+  const triggerAiExport = async (format: 'csv' | 'xlsx') => {
+    if (canViewPrices) {
+      setSelectedPricingSource(hazmatPrices.length > 0 ? 'HAZMAT' : 'MINING');
+      setExportModalFormat(format);
+      return;
+    }
+    if (format === 'csv') {
+      exportAiResultsToCsv(aiResults, 'hazmat_decoded_order.csv', { pricingSource: 'NONE' });
+    } else {
+      await exportAiResultsToExcel(aiResults, 'hazmat_decoded_order.xlsx', { pricingSource: 'NONE' });
+    }
+  };
+
+  const executeConfirmedExport = async () => {
+    if (!exportModalFormat) return;
+    const format = exportModalFormat;
+    const pricingOptions = {
+      pricingSource: selectedPricingSource,
+      resolveUnitPrice: (row: AiOrderLineResult) => resolveRowUnitPrice(row, selectedPricingSource),
+    };
+    const suffix =
+      selectedPricingSource === 'HAZMAT'
+        ? '_hazmat_priced'
+        : selectedPricingSource === 'MINING'
+          ? '_mining_priced'
+          : '';
+    setExportModalFormat(null);
+    if (format === 'csv') {
+      exportAiResultsToCsv(aiResults, `hazmat_decoded_order${suffix}.csv`, pricingOptions);
+    } else {
+      await exportAiResultsToExcel(aiResults, `hazmat_decoded_order${suffix}.xlsx`, pricingOptions);
+    }
+  };
+
+  const openQuickPriceEditor = (row: AiOrderLineResult) => {
+    const existing = resolveHazmatPriceRecord(row);
+    const code =
+      existing?.hazmatCode ||
+      row.supplierItemCode ||
+      row.regularCode ||
+      row.jachrisCode ||
+      row.extractedCode;
+    setQuickPriceError(null);
+    setQuickPriceTarget({
+      hazmatCode: code,
+      description: existing?.description || row.fittingDescription || row.originalLine,
+      unitPrice: existing ? String(existing.unitPrice) : '',
+      currency: existing?.currency || 'USD',
+      uom: existing?.uom || (row.category === 'Hose' ? 'M' : 'EA'),
+      notes: existing?.notes || '',
+    });
+  };
+
+  const handleSaveQuickPrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickPriceTarget || !onSaveSingleHazmatPrice) return;
+    const parsed = Number(quickPriceTarget.unitPrice);
+    if (!quickPriceTarget.hazmatCode.trim()) {
+      setQuickPriceError('Hazmat / Supplier code is required.');
+      return;
+    }
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setQuickPriceError('Enter a valid non-negative unit price.');
+      return;
+    }
+    setQuickPriceSaving(true);
+    setQuickPriceError(null);
+    try {
+      await onSaveSingleHazmatPrice({
+        hazmatCode: quickPriceTarget.hazmatCode.trim().toUpperCase(),
+        description: quickPriceTarget.description.trim(),
+        unitPrice: parsed,
+        currency: quickPriceTarget.currency.trim().toUpperCase() || 'USD',
+        uom: quickPriceTarget.uom.trim().toUpperCase() || 'EA',
+        notes: quickPriceTarget.notes.trim(),
+      });
+      setQuickPriceTarget(null);
+    } catch (err) {
+      setQuickPriceError(err instanceof Error ? err.message : 'Unable to save Hazmat price.');
+    } finally {
+      setQuickPriceSaving(false);
+    }
+  };
+
   const statCards = [
     {
       label: 'Total codes',
@@ -793,7 +1055,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {isAdmin && stats.sampleCount > 0 && (
             <button
               type="button"
-              onClick={onOpenImportModal}
+              onClick={() => onOpenImportModal()}
               className="px-3.5 py-2 text-sm font-medium text-amber-300 bg-amber-950/30 hover:bg-amber-950/50 border border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Import Softr Catalogue
@@ -1304,22 +1566,31 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
 
           {aiResults.length > 0 && (
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canViewPrices && isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onOpenImportModal('hazmat-prices')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#222938] text-blue-300 border border-blue-800/50 rounded-md cursor-pointer"
+                >
+                  Manage Hazmat Prices ({hazmatPrices.length})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => exportAiResultsToCsv(aiResults)}
+                onClick={() => triggerAiExport('csv')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                Export CSV
+                {canViewPrices ? 'Export CSV (with Pricing...)' : 'Export CSV'}
               </button>
               <button
                 type="button"
-                onClick={() => exportAiResultsToExcel(aiResults)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
+                onClick={() => triggerAiExport('xlsx')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                Export Excel
+                {canViewPrices ? 'Export Excel (with Pricing...)' : 'Export Excel'}
               </button>
             </div>
           )}
@@ -1540,6 +1811,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Source & Confidence</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Description</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Client Qty</th>
+                    {canViewPrices && (
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Mining Price</th>
+                    )}
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Item code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Regular code</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">Gates code</th>
@@ -1550,7 +1825,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1D2330]">
-                  {aiResults.map((row) => (
+                  {aiResults.map((row) => {
+                    const qty =
+                      typeof row.clientQty === 'number' && Number.isFinite(row.clientQty)
+                        ? row.clientQty
+                        : 1;
+                    const hp = canViewPrices ? resolveHazmatPriceRecord(row) : undefined;
+                    const mp = canViewPrices ? resolveRowUnitPrice(row, 'MINING') : { unitPrice: null };
+                    return (
                     <tr
                       key={row.lineNumber}
                       className={row.uncertain ? 'bg-amber-950/10 hover:bg-amber-950/20' : 'hover:bg-white/[0.02]'}
@@ -1602,6 +1884,55 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       <td className="px-4 py-3 font-mono font-medium text-blue-300 whitespace-nowrap">
                         {row.supplierItemCode || <span className="text-slate-600 font-normal">—</span>}
                       </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          aria-label={`Client quantity for line ${row.lineNumber}`}
+                          value={qty}
+                          onChange={(e) => updateRowClientQty(row.lineNumber, e.target.value)}
+                          className="w-20 px-2 py-1 bg-[#090B0F] border border-[#2A3242] rounded text-sm font-mono tabular-nums text-white focus:outline-none focus:border-blue-500"
+                        />
+                      </td>
+                      {canViewPrices && (
+                        <td className="px-4 py-3 whitespace-nowrap text-xs font-mono tabular-nums">
+                          <div className="space-y-1">
+                            {hp ? (
+                              <div className="flex items-center gap-1.5 text-emerald-300">
+                                <span>
+                                  HZ: {hp.currency} {hp.unitPrice.toFixed(2)}/{hp.uom || 'EA'}
+                                </span>
+                                {isAdmin && onSaveSingleHazmatPrice && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openQuickPriceEditor(row)}
+                                    className="text-blue-400 hover:underline cursor-pointer"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              isAdmin &&
+                              onSaveSingleHazmatPrice && (
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickPriceEditor(row)}
+                                  className="text-blue-400 hover:underline cursor-pointer"
+                                >
+                                  + Set Hazmat price
+                                </button>
+                              )
+                            )}
+                            {mp.unitPrice !== null && (
+                              <div className="text-slate-400">
+                                MN: {mp.currency || 'USD'} {mp.unitPrice.toFixed(2)}/{mp.uom || 'EA'}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      )}
                       <td className="px-4 py-3 font-mono text-slate-100 whitespace-nowrap">
                         {row.jachrisCode || <span className="text-slate-600">—</span>}
                       </td>
@@ -1674,13 +2005,281 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </ScrollableContainer>
           </div>
         )}
       </section>
+
+      {/* Export Pricing Source Selection Modal (Admins Only) */}
+      {exportModalFormat && canViewPrices && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setExportModalFormat(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl p-5 sm:p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-white">
+                  Select Pricing List for {exportModalFormat === 'csv' ? 'CSV' : 'Excel (.xlsx)'} Export
+                </h3>
+                <p className="text-sm text-slate-400 mt-1">
+                  Which pricing list should be applied to the {aiResults.length} decoded line(s)? Line totals will use your Client Qty values.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportModalFormat(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-white/5 cursor-pointer"
+                aria-label="Close export modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {(
+                [
+                  {
+                    id: 'HAZMAT' as ExportPricingSource,
+                    title: 'Hazmat Price List',
+                    desc: 'Applies Hazmat unit prices maintained by Admins against Hazmat / Supplier codes.',
+                  },
+                  {
+                    id: 'MINING' as ExportPricingSource,
+                    title: 'Mining Stock List',
+                    desc: 'Applies Mining Stock List average costs linked by stock code, APN, or catalogue item.',
+                  },
+                  {
+                    id: 'NONE' as ExportPricingSource,
+                    title: 'No Pricing (Technical Codes & Quantities Only)',
+                    desc: 'Exports decoded cross-reference codes and client quantities without price columns.',
+                  },
+                ] as const
+              ).map((opt) => {
+                const statsForOpt =
+                  opt.id === 'NONE'
+                    ? null
+                    : aiResults.reduce(
+                        (acc, row) => {
+                          const qty =
+                            typeof row.clientQty === 'number' && Number.isFinite(row.clientQty)
+                              ? row.clientQty
+                              : 1;
+                          const resolved = resolveRowUnitPrice(row, opt.id);
+                          if (resolved.unitPrice !== null) {
+                            acc.priced++;
+                            acc.total += resolved.unitPrice * qty;
+                          }
+                          return acc;
+                        },
+                        { priced: 0, total: 0 }
+                      );
+
+                const active = selectedPricingSource === opt.id;
+                return (
+                  <label
+                    key={opt.id}
+                    className={`flex items-start gap-3 p-3.5 rounded-md border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-950/30 border-blue-500/70'
+                        : 'bg-[#090B0F] border-[#222834] hover:border-[#323C4E]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="export-pricing-source"
+                      checked={active}
+                      onChange={() => setSelectedPricingSource(opt.id)}
+                      className="mt-1 accent-blue-500"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-white">{opt.title}</span>
+                        {statsForOpt && (
+                          <span className="text-xs font-mono tabular-nums text-blue-300">
+                            {statsForOpt.priced}/{aiResults.length} priced · Est. {statsForOpt.total.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400 mt-1">{opt.desc}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {selectedPricingSource === 'HAZMAT' && isAdmin && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#090B0F] border border-[#222834] rounded text-xs text-slate-300">
+                <span>Need to add or update Hazmat prices before exporting?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportModalFormat(null);
+                    onOpenImportModal('hazmat-prices');
+                  }}
+                  className="text-blue-400 hover:underline font-medium shrink-0 cursor-pointer"
+                >
+                  Open Hazmat Prices
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setExportModalFormat(null)}
+                className="px-4 py-2 text-sm text-slate-300 bg-[#181D28] border border-[#2A3242] rounded-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedExport}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Download {exportModalFormat === 'csv' ? 'CSV' : 'Excel (.xlsx)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Inline Hazmat Price Modal */}
+      {quickPriceTarget && canViewPrices && isAdmin && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setQuickPriceTarget(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveQuickPrice}
+            className="w-full max-w-md bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">Set Hazmat Unit Price</h3>
+              <button
+                type="button"
+                onClick={() => setQuickPriceTarget(null)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {quickPriceError && (
+              <div className="p-2.5 bg-red-950/40 border border-red-800/60 rounded text-xs text-red-200">
+                {quickPriceError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Hazmat / Supplier Code</label>
+                <input
+                  type="text"
+                  required
+                  value={quickPriceTarget.hazmatCode}
+                  onChange={(e) =>
+                    setQuickPriceTarget({ ...quickPriceTarget, hazmatCode: e.target.value })
+                  }
+                  className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Unit Price</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={quickPriceTarget.unitPrice}
+                    onChange={(e) =>
+                      setQuickPriceTarget({ ...quickPriceTarget, unitPrice: e.target.value })
+                    }
+                    className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Currency</label>
+                  <select
+                    value={quickPriceTarget.currency}
+                    onChange={(e) =>
+                      setQuickPriceTarget({ ...quickPriceTarget, currency: e.target.value })
+                    }
+                    className="w-full px-2.5 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    {!CURRENCY_OPTIONS.some((c) => c.code === quickPriceTarget.currency) &&
+                      quickPriceTarget.currency && (
+                        <option value={quickPriceTarget.currency}>{quickPriceTarget.currency}</option>
+                      )}
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">UOM</label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={quickPriceTarget.uom}
+                    onChange={(e) =>
+                      setQuickPriceTarget({ ...quickPriceTarget, uom: e.target.value })
+                    }
+                    className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Description</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={quickPriceTarget.description}
+                  onChange={(e) =>
+                    setQuickPriceTarget({ ...quickPriceTarget, description: e.target.value })
+                  }
+                  className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-sm text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuickPriceTarget(null)}
+                className="px-3.5 py-2 text-sm text-slate-300 bg-[#181D28] border border-[#2A3242] rounded-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={quickPriceSaving}
+                className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+              >
+                {quickPriceSaving ? 'Saving...' : 'Save Hazmat Price'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -34,6 +34,8 @@ import {
   FittingRecord,
   GatesReferenceInput,
   GatesReferenceRecord,
+  HazmatPriceInput,
+  HazmatPriceRecord,
   HazmatStockInput,
   HazmatStockRecord,
   ProductCategoryRecord,
@@ -3082,5 +3084,209 @@ export async function applyClientStockQuantitiesToFirestore(
   }
   return { stockUpdated, fittingsUpdated };
 }
+
+// ============================================================================
+// Hazmat Price List CRUD & Bulk Import (Main Admin / Admin Only)
+// ============================================================================
+
+export function makeCompactHazmatPriceCode(code: string): string {
+  return (code || '').trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
+}
+
+export function makeDeterministicHazmatPriceId(hazmatCode: string): string {
+  const c = makeCompactHazmatPriceCode(hazmatCode) || 'ITEM';
+  const slug = c
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return `hp_${slug || 'item'}_${shortHash(c)}`.slice(0, 128);
+}
+
+function sanitizeHazmatPriceInput(input: HazmatPriceInput) {
+  const hazmatCode = cleanStr(input.hazmatCode, 120).toUpperCase();
+  const cCode = makeCompactHazmatPriceCode(hazmatCode).slice(0, 120);
+  if (!hazmatCode || !cCode) {
+    throw new Error('Hazmat / Supplier code is required.');
+  }
+  const rawPrice = Number(input.unitPrice);
+  if (!Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 10000000) {
+    throw new Error('Unit price must be a valid non-negative number (0 to 10,000,000).');
+  }
+  const unitPrice = Math.round(rawPrice * 10000) / 10000;
+  const currency = cleanStr(input.currency || 'USD', 16).toUpperCase() || 'USD';
+  const uom = cleanStr(input.uom || 'EA', 32).toUpperCase();
+  const description = cleanStr(input.description || '', 500);
+  const notes = cleanStr(input.notes || '', 500);
+  const updatedBy = cleanStr(
+    auth.currentUser?.email || auth.currentUser?.uid || 'admin',
+    200
+  );
+  return {
+    hazmatCode,
+    compactCode: cCode,
+    description,
+    unitPrice,
+    currency,
+    uom,
+    notes,
+    updatedBy,
+  };
+}
+
+export async function fetchHazmatPrices(): Promise<HazmatPriceRecord[]> {
+  const path = 'hazmatPrices';
+  try {
+    const snap = await getDocs(collection(db, path));
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<HazmatPriceRecord, 'id'>),
+      }))
+      .sort((a, b) => a.hazmatCode.localeCompare(b.hazmatCode));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+    return [];
+  }
+}
+
+export async function upsertHazmatPrice(
+  input: HazmatPriceInput,
+  existingId?: string
+): Promise<HazmatPriceRecord> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const sanitized = sanitizeHazmatPriceInput(input);
+  const docId = existingId || makeDeterministicHazmatPriceId(sanitized.hazmatCode);
+  const docRef = doc(db, 'hazmatPrices', docId);
+  const path = `hazmatPrices/${docId}`;
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      await updateDoc(docRef, {
+        ...sanitized,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: docId,
+        ...sanitized,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    void clearCachedWorkspaceSnapshot();
+    const fresh = await getDoc(docRef);
+    return {
+      id: docId,
+      ...(fresh.data() as Omit<HazmatPriceRecord, 'id'>),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+
+export async function bulkImportHazmatPrices(
+  inputs: HazmatPriceInput[],
+  existingPrices: HazmatPriceRecord[],
+  onProgress?: (processed: number, total: number) => void
+): Promise<{ inserted: number; updated: number; skipped: number }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const existingById = new Map<string, HazmatPriceRecord>();
+  const existingByCompact = new Map<string, HazmatPriceRecord>();
+  for (const p of existingPrices) {
+    existingById.set(p.id, p);
+    existingByCompact.set(makeCompactHazmatPriceCode(p.compactCode || p.hazmatCode), p);
+  }
+
+  const deduped = new Map<string, ReturnType<typeof sanitizeHazmatPriceInput> & { existing?: HazmatPriceRecord }>();
+  let skipped = 0;
+
+  for (const raw of inputs) {
+    try {
+      const sanitized = sanitizeHazmatPriceInput(raw);
+      const existing = existingByCompact.get(sanitized.compactCode);
+      const docId = existing?.id || makeDeterministicHazmatPriceId(sanitized.hazmatCode);
+      deduped.set(docId, { ...sanitized, existing });
+    } catch {
+      skipped++;
+    }
+  }
+
+  const entries = Array.from(deduped.entries());
+  let inserted = 0;
+  let updated = 0;
+  const CHUNK_SIZE = 200;
+
+  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
+    const chunk = entries.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    let chunkOps = 0;
+
+    for (const [docId, item] of chunk) {
+      const ref = doc(db, 'hazmatPrices', docId);
+      const { existing, ...payload } = item;
+      if (existing) {
+        const unchanged =
+          existing.unitPrice === payload.unitPrice &&
+          existing.currency === payload.currency &&
+          existing.uom === payload.uom &&
+          existing.description === payload.description &&
+          existing.notes === payload.notes &&
+          existing.hazmatCode === payload.hazmatCode;
+        if (unchanged) {
+          skipped++;
+          continue;
+        }
+        batch.update(ref, {
+          ...payload,
+          updatedAt: serverTimestamp(),
+        });
+        updated++;
+        chunkOps++;
+      } else {
+        batch.set(ref, {
+          id: docId,
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        inserted++;
+        chunkOps++;
+      }
+    }
+
+    if (chunkOps > 0) {
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'hazmatPrices');
+      }
+    }
+    onProgress?.(Math.min(i + chunk.length, entries.length), entries.length);
+  }
+
+  if (inserted > 0 || updated > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
+  return { inserted, updated, skipped };
+}
+
+export async function deleteHazmatPrice(priceId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+  const path = `hazmatPrices/${priceId}`;
+  try {
+    await deleteDoc(doc(db, 'hazmatPrices', priceId));
+    void clearCachedWorkspaceSnapshot();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 
 

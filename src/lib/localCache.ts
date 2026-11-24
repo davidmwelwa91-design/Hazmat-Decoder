@@ -2,6 +2,7 @@ import {
   FastMoverSettings,
   FittingRecord,
   GatesReferenceRecord,
+  HazmatPriceRecord,
   HazmatStockRecord,
   StockItemRecord,
 } from '../types/fitting';
@@ -22,6 +23,7 @@ export interface CachedWorkspaceSnapshot {
   hazmatStock: HazmatStockRecord[];
   gatesReferences: GatesReferenceRecord[];
   stockItems: StockItemRecord[];
+  hazmatPrices?: HazmatPriceRecord[];
   fastMoverSettings: FastMoverSettings;
   defaultPageSize?: number;
   stats: DashboardStatsSnapshot;
@@ -144,6 +146,9 @@ export async function saveCachedWorkspaceSnapshot(
     hazmatStock: sanitizeForStructuredClone(snapshot.hazmatStock),
     gatesReferences: sanitizeForStructuredClone(snapshot.gatesReferences),
     stockItems: sanitizeForStructuredClone(snapshot.stockItems),
+    hazmatPrices: snapshot.hazmatPrices
+      ? sanitizeForStructuredClone(snapshot.hazmatPrices)
+      : undefined,
   };
   await new Promise<void>((resolve) => {
     try {

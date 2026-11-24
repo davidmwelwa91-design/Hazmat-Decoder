@@ -257,6 +257,35 @@ export interface SingleDecodeResult {
   warning?: string;
 }
 
+export interface HazmatPriceRecord {
+  id: string;
+  hazmatCode: string;
+  compactCode: string;
+  description: string;
+  unitPrice: number;
+  currency: string;
+  uom: string;
+  notes: string;
+  updatedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type HazmatPriceInput = Omit<
+  HazmatPriceRecord,
+  'id' | 'compactCode' | 'updatedBy' | 'createdAt' | 'updatedAt'
+> & { compactCode?: string };
+
+export type ExportPricingSource = 'NONE' | 'MINING' | 'HAZMAT';
+
+export const CURRENCY_OPTIONS: Array<{ code: string; label: string }> = [
+  { code: 'USD', label: 'USD — US Dollar' },
+  { code: 'ZMW', label: 'ZMW — Zambian Kwacha' },
+  { code: 'ZAR', label: 'ZAR — South African Rand' },
+  { code: 'EUR', label: 'EUR — Euro' },
+  { code: 'GBP', label: 'GBP — British Pound' },
+];
+
 export interface AiOrderLineResult {
   lineNumber: number;
   originalLine: string;
@@ -279,6 +308,7 @@ export interface AiOrderLineResult {
   connectionType: string;
   matchedFittingId?: string;
   autoAddedToCatalogue?: boolean;
+  clientQty?: number;
   notes: string;
 }
 

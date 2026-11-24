@@ -1,22 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Database,
+  DollarSign,
   Download,
+  Edit2,
   FileSpreadsheet,
   History,
   Loader2,
   RefreshCw,
+  Save,
+  Search,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  CURRENCY_OPTIONS,
   FastMoverSettings,
   FittingInput,
   FittingRecord,
+  HazmatPriceInput,
+  HazmatPriceRecord,
   HazmatStockRecord,
   StockImportHistoryEntry,
   StockImportPreviewResult,
@@ -28,9 +35,13 @@ import {
   exportFastMoversToExcel,
   exportFittingsToCsv,
   exportFittingsToExcel,
+  exportHazmatPricesToCsv,
+  exportHazmatPricesToExcel,
+  exportHazmatPriceTemplateCsv,
   exportStockCatalogueToCsv,
   exportStockCatalogueToExcel,
   parseCatalogueSpreadsheet,
+  parseHazmatPricesSpreadsheet,
   parseStockSpreadsheet,
 } from '../lib/spreadsheet';
 import { createHazmatIndex } from '../lib/hazmatMatcher';
@@ -39,9 +50,11 @@ import {
   AttachedDatabaseImportResult,
   auditAndSyncHazmatWithAi,
   bulkImportFittings,
+  bulkImportHazmatPrices,
   BulkImportSummary,
   clearSampleFittings,
   commitStockImport,
+  deleteHazmatPrice,
   GatesAdaptersSyncResult,
   HazmatAiAuditResult,
   HazmatPdfSyncResult,
@@ -56,10 +69,12 @@ import {
   syncJicCategoryCatalogue,
   syncManuliCatalog,
   syncStockItemsToFittingsCatalogue,
+  upsertHazmatPrice,
 } from '../lib/firestoreService';
 
 interface ImportExportModalProps {
   isOpen: boolean;
+  initialTab?: 'stock' | 'fittings' | 'hazmat-prices' | 'history';
   canUploadCatalogue: boolean;
   canRunSystemSyncs: boolean;
   canViewFastMovers: boolean;
@@ -67,6 +82,7 @@ interface ImportExportModalProps {
   catalogue: FittingRecord[];
   hazmatStock: HazmatStockRecord[];
   stockItems: StockItemRecord[];
+  hazmatPrices?: HazmatPriceRecord[];
   fastMoverSettings: FastMoverSettings;
   importHistory: StockImportHistoryEntry[];
   userEmail: string;
@@ -77,6 +93,7 @@ interface ImportExportModalProps {
 
 export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   isOpen,
+  initialTab,
   canUploadCatalogue,
   canRunSystemSyncs,
   canViewFastMovers,
@@ -84,6 +101,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   catalogue,
   hazmatStock,
   stockItems,
+  hazmatPrices = [],
   fastMoverSettings,
   importHistory,
   userEmail,
@@ -91,9 +109,55 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   onClose,
   onCompleted,
 }) => {
-  const [modalTab, setModalTab] = useState<'stock' | 'fittings' | 'history'>('stock');
+  const [modalTab, setModalTab] = useState<'stock' | 'fittings' | 'hazmat-prices' | 'history'>('stock');
   const fileRef = useRef<HTMLInputElement | null>(null);
   const stockFileRef = useRef<HTMLInputElement | null>(null);
+  const hazmatPriceFileRef = useRef<HTMLInputElement | null>(null);
+
+  // Hazmat price management state
+  const [hpCode, setHpCode] = useState('');
+  const [hpUnitPrice, setHpUnitPrice] = useState('');
+  const [hpCurrency, setHpCurrency] = useState('USD');
+  const [hpUom, setHpUom] = useState('EA');
+  const [hpDescription, setHpDescription] = useState('');
+  const [hpNotes, setHpNotes] = useState('');
+  const [hpEditingId, setHpEditingId] = useState<string | undefined>(undefined);
+  const [hpSaving, setHpSaving] = useState(false);
+  const [hpSearch, setHpSearch] = useState('');
+  const [hpSummary, setHpSummary] = useState<string | null>(null);
+
+  const hazmatCodeSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ code: string; desc: string }> = [];
+    for (const h of hazmatStock) {
+      const code = (h.hazmatCode || h.stockCode || '').trim();
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        list.push({ code, desc: h.itemDescription || '' });
+      }
+      if (list.length >= 300) break;
+    }
+    for (const f of catalogue) {
+      const code = (f.supplierItemCode || '').trim();
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        list.push({ code, desc: f.description || '' });
+      }
+      if (list.length >= 600) break;
+    }
+    return list;
+  }, [hazmatStock, catalogue]);
+
+  const filteredHazmatPrices = useMemo(() => {
+    const q = hpSearch.trim().toUpperCase();
+    if (!q) return hazmatPrices;
+    return hazmatPrices.filter(
+      (p) =>
+        p.hazmatCode.toUpperCase().includes(q) ||
+        p.description.toUpperCase().includes(q) ||
+        p.notes.toUpperCase().includes(q)
+    );
+  }, [hazmatPrices, hpSearch]);
 
   // Stock workbook preview & commit state
   const [stockSourceType, setStockSourceType] = useState<'EXCEL' | 'CSV'>('EXCEL');
@@ -131,10 +195,25 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!canUploadCatalogue && modalTab === 'history') {
+    if (isOpen && initialTab) {
+      if (initialTab === 'hazmat-prices' && (!canViewPrices || !canUploadCatalogue)) {
+        setModalTab('stock');
+      } else if (initialTab === 'history' && !canUploadCatalogue) {
+        setModalTab('stock');
+      } else {
+        setModalTab(initialTab);
+      }
+    }
+  }, [isOpen, initialTab, canViewPrices, canUploadCatalogue]);
+
+  useEffect(() => {
+    if (!canUploadCatalogue && (modalTab === 'history' || modalTab === 'hazmat-prices')) {
       setModalTab('stock');
     }
-  }, [canUploadCatalogue, modalTab]);
+    if (!canViewPrices && modalTab === 'hazmat-prices') {
+      setModalTab('stock');
+    }
+  }, [canUploadCatalogue, canViewPrices, modalTab]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -520,6 +599,101 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     }
   };
 
+  const resetHazmatPriceForm = () => {
+    setHpCode('');
+    setHpUnitPrice('');
+    setHpCurrency('USD');
+    setHpUom('EA');
+    setHpDescription('');
+    setHpNotes('');
+    setHpEditingId(undefined);
+  };
+
+  const handleSaveSingleHazmatPrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedPrice = Number(hpUnitPrice);
+    if (!hpCode.trim()) {
+      setError('Hazmat / Supplier code is required.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setError('Unit price must be a valid non-negative number.');
+      return;
+    }
+    setError(null);
+    setHpSummary(null);
+    setHpSaving(true);
+    try {
+      const payload: HazmatPriceInput = {
+        hazmatCode: hpCode.trim().toUpperCase(),
+        unitPrice: parsedPrice,
+        currency: hpCurrency.trim().toUpperCase() || 'USD',
+        uom: hpUom.trim().toUpperCase() || 'EA',
+        description: hpDescription.trim(),
+        notes: hpNotes.trim(),
+      };
+      const saved = await upsertHazmatPrice(payload, hpEditingId);
+      setHpSummary(
+        `${hpEditingId ? 'Updated' : 'Saved'} Hazmat price for ${saved.hazmatCode}: ${saved.currency} ${saved.unitPrice.toFixed(2)}/${saved.uom || 'EA'}.`
+      );
+      resetHazmatPriceForm();
+      await onCompleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save Hazmat price.');
+    } finally {
+      setHpSaving(false);
+    }
+  };
+
+  const handleHazmatPriceSpreadsheetUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setHpSummary(null);
+    try {
+      const parsed = await parseHazmatPricesSpreadsheet(file);
+      if (parsed.items.length === 0) {
+        setError(
+          `No valid Hazmat price rows found in "${file.name}". Ensure columns include "Hazmat Code" and "Unit Price".`
+        );
+        return;
+      }
+      setProgress({
+        stage: `Importing ${parsed.items.length} Hazmat price(s) to Firestore...`,
+        processed: 0,
+        total: parsed.items.length,
+      });
+      const res = await bulkImportHazmatPrices(parsed.items, hazmatPrices, (processed, total) =>
+        setProgress({
+          stage: `Importing ${parsed.items.length} Hazmat price(s) to Firestore...`,
+          processed,
+          total,
+        })
+      );
+      setProgress(null);
+      setHpSummary(
+        `Imported "${file.name}": ${res.inserted} added · ${res.updated} updated · ${res.skipped} unchanged/skipped (${parsed.skippedInvalid} invalid rows ignored).`
+      );
+      await onCompleted();
+    } catch (err) {
+      setProgress(null);
+      setError(err instanceof Error ? err.message : 'Failed to import Hazmat price spreadsheet.');
+    }
+  };
+
+  const handleDeleteHazmatPrice = async (rec: HazmatPriceRecord) => {
+    setError(null);
+    setHpSummary(null);
+    try {
+      await deleteHazmatPrice(rec.id);
+      setHpSummary(`Removed Hazmat price for ${rec.hazmatCode}.`);
+      await onCompleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete Hazmat price.');
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
@@ -579,6 +753,20 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 ? 'Fittings Catalogue Import / Export'
                 : 'Fittings Catalogue Export'}
           </button>
+          {canUploadCatalogue && canViewPrices && (
+            <button
+              type="button"
+              onClick={() => setModalTab('hazmat-prices')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                modalTab === 'hazmat-prices'
+                  ? 'border-blue-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <DollarSign className="w-4 h-4" />
+              Hazmat Prices ({hazmatPrices.length})
+            </button>
+          )}
           {canUploadCatalogue && (
             <button
               type="button"
@@ -866,6 +1054,315 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   Stock workbook uploads are restricted to Admin and Main Admin accounts. Standard users can download the price-free stock catalogue above.
                 </div>
               )}
+            </div>
+          )}
+
+          {modalTab === 'hazmat-prices' && canUploadCatalogue && canViewPrices && (
+            <div className="space-y-5">
+              {/* Export & Bulk Upload Hazmat Prices */}
+              <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-medium text-white">Hazmat Price List</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Restricted to Admin and Main Admin accounts. Used when exporting decoded orders under Hazmat pricing.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => exportHazmatPriceTemplateCsv()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> CSV Template
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hazmatPrices.length === 0}
+                      onClick={() => exportHazmatPricesToCsv(hazmatPrices)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded disabled:opacity-40 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export CSV
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hazmatPrices.length === 0}
+                      onClick={() => exportHazmatPricesToExcel(hazmatPrices)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded disabled:opacity-40 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export Excel
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  ref={hazmatPriceFileRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={handleHazmatPriceSpreadsheetUpload}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  disabled={Boolean(progress)}
+                  onClick={() => hazmatPriceFileRef.current?.click()}
+                  className="w-full py-4 px-4 border border-dashed border-[#30394C] hover:border-blue-500/70 rounded-md bg-[#0E121A] text-center transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-4 h-4 text-blue-400 mx-auto mb-1.5" />
+                  <div className="text-sm font-medium text-slate-200">
+                    Bulk Upload Hazmat Price List (.csv, .xlsx, .xls)
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    Columns: Hazmat Code (required), Unit Price (required), Currency, UOM, Description, Notes
+                  </div>
+                </button>
+
+                {progress && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs text-slate-400 tabular-nums">
+                      <span>{progress.stage}</span>
+                      <span>
+                        {progress.processed} / {progress.total}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-[#1C222E] rounded overflow-hidden">
+                      <div
+                        className="h-full bg-blue-600 transition-all"
+                        style={{
+                          width: `${Math.round((progress.processed / Math.max(1, progress.total)) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {hpSummary && (
+                  <div className="flex items-start gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>{hpSummary}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Add / Update Single Hazmat Price */}
+              <form
+                onSubmit={handleSaveSingleHazmatPrice}
+                className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-semibold text-white">
+                    {hpEditingId ? 'Edit Hazmat Price Entry' : 'Add / Update Single Hazmat Price'}
+                  </h4>
+                  {hpEditingId && (
+                    <button
+                      type="button"
+                      onClick={resetHazmatPriceForm}
+                      className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs text-slate-400 mb-1">Hazmat / Supplier Code *</label>
+                    <input
+                      type="text"
+                      list="hazmat-price-code-list"
+                      required
+                      value={hpCode}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHpCode(val);
+                        if (!hpDescription) {
+                          const match = hazmatCodeSuggestions.find(
+                            (s) => s.code.toUpperCase() === val.trim().toUpperCase()
+                          );
+                          if (match?.desc) setHpDescription(match.desc);
+                        }
+                      }}
+                      placeholder="e.g. R2AT16 or WC5205X04X02"
+                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                    />
+                    <datalist id="hazmat-price-code-list">
+                      {hazmatCodeSuggestions.map((s) => (
+                        <option key={s.code} value={s.code}>
+                          {s.desc}
+                        </option>
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Unit Price *</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      value={hpUnitPrice}
+                      onChange={(e) => setHpUnitPrice(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Currency</label>
+                      <select
+                        value={hpCurrency}
+                        onChange={(e) => setHpCurrency(e.target.value)}
+                        className="w-full px-2 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                      >
+                        {!CURRENCY_OPTIONS.some((c) => c.code === hpCurrency) && hpCurrency && (
+                          <option value={hpCurrency}>{hpCurrency}</option>
+                        )}
+                        {CURRENCY_OPTIONS.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">UOM</label>
+                      <input
+                        type="text"
+                        maxLength={32}
+                        value={hpUom}
+                        onChange={(e) => setHpUom(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Description</label>
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={hpDescription}
+                      onChange={(e) => setHpDescription(e.target.value)}
+                      placeholder="Optional item description"
+                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Notes</label>
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={hpNotes}
+                      onChange={(e) => setHpNotes(e.target.value)}
+                      placeholder="Quote ref, supplier batch, etc."
+                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={hpSaving}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {hpSaving ? 'Saving...' : hpEditingId ? 'Update Price' : 'Save Hazmat Price'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Current Hazmat Prices Table */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-medium text-white">
+                    Saved Hazmat Prices ({filteredHazmatPrices.length})
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={hpSearch}
+                      onChange={(e) => setHpSearch(e.target.value)}
+                      placeholder="Filter by code or description..."
+                      className="w-full pl-8 pr-3 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {filteredHazmatPrices.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-400 bg-[#090B0F] border border-[#222834] rounded-md">
+                    {hazmatPrices.length === 0
+                      ? 'No Hazmat prices entered yet. Add prices above or upload a CSV/Excel price sheet.'
+                      : 'No Hazmat prices match your search.'}
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto overflow-x-auto border border-[#222834] rounded-md">
+                    <table className="w-max min-w-full text-left text-xs">
+                      <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2">Hazmat Code</th>
+                          <th className="px-3 py-2">Description</th>
+                          <th className="px-3 py-2 text-right">Unit Price</th>
+                          <th className="px-3 py-2">UOM</th>
+                          <th className="px-3 py-2">Updated By</th>
+                          <th className="px-3 py-2 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1D2330]">
+                        {filteredHazmatPrices.slice(0, 200).map((p) => (
+                          <tr key={p.id} className="hover:bg-white/[0.02]">
+                            <td className="px-3 py-2 font-mono font-medium text-blue-300 whitespace-nowrap">
+                              {p.hazmatCode}
+                            </td>
+                            <td className="px-3 py-2 text-slate-200 max-w-[240px] truncate">
+                              {p.description || '—'}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-300 whitespace-nowrap">
+                              {p.currency} {p.unitPrice.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-400 whitespace-nowrap">
+                              {p.uom || 'EA'}
+                            </td>
+                            <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                              {p.updatedBy}
+                            </td>
+                            <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHpEditingId(p.id);
+                                  setHpCode(p.hazmatCode);
+                                  setHpUnitPrice(String(p.unitPrice));
+                                  setHpCurrency(p.currency || 'USD');
+                                  setHpUom(p.uom || 'EA');
+                                  setHpDescription(p.description || '');
+                                  setHpNotes(p.notes || '');
+                                }}
+                                className="p-1 text-slate-400 hover:text-blue-400 cursor-pointer"
+                                title="Edit price"
+                              >
+                                <Edit2 className="w-3.5 h-3.5 inline" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteHazmatPrice(p)}
+                                className="p-1 text-slate-400 hover:text-red-400 cursor-pointer"
+                                title="Delete price"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 inline" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

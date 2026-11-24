@@ -589,6 +589,28 @@
         "skippedDuplicateCount", "requiresReviewCount", "missingInfoCount",
         "fastMoversDetected", "importedBy", "importedByEmail", "createdAt"
       ]
+    },
+    "HazmatPrice": {
+      "title": "HazmatPrice",
+      "description": "Admin-managed Hazmat unit prices keyed by normalized Hazmat / supplier code.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hazmatCode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "compactCode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "unitPrice": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "uom": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "hazmatCode", "compactCode", "description", "unitPrice",
+        "currency", "uom", "notes", "updatedBy", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -611,6 +633,10 @@
     "/importHistory/{importId}": {
       "schema": { "$ref": "#/entities/StockImportHistory" },
       "description": "Audit log of stock spreadsheet imports."
+    },
+    "/hazmatPrices/{priceId}": {
+      "schema": { "$ref": "#/entities/HazmatPrice" },
+      "description": "Admin-managed Hazmat unit prices (restricted to Admin & Main Admin)."
     },
     "/hazmatStock/{stockId}": {
       "schema": { "$ref": "#/entities/HazmatStockItem" },

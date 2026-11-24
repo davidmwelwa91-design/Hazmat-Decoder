@@ -12,7 +12,93 @@ function norm(value: string): string {
 }
 
 function compact(value: string): string {
-  return value.trim().toUpperCase().replace(/[\s\-_./]/g, '');
+  return value.trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
+}
+
+const WEATHERHEAD_PREFIX_RE =
+  /^(WC(?:3069|3109|3309|5015|5205|5305|5315)|WTF(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707))(.+)$/;
+
+/**
+ * Generates deterministic normalized code aliases (e.g., WC5205-04-02 <-> WC5205X04X02,
+ * DIBJ-12-08 <-> D1BJ1208, ORFS-04-04 -> ORFSF0404) without inventing cross-brand parts.
+ */
+export function expandCodeAliases(raw: string): string[] {
+  const n = norm(raw);
+  const c = compact(raw);
+  const out = new Set<string>();
+  if (n) out.add(n);
+  if (c && c.length >= 2) out.add(c);
+
+  if (c.length >= 4) {
+    // Weatherhead / Hazmat X-separated series: WC5205-04-02 -> WC52050402 -> WC5205X04X02
+    const wcMatch = c.match(WEATHERHEAD_PREFIX_RE);
+    if (wcMatch) {
+      const prefix = wcMatch[1];
+      const rest = wcMatch[2];
+      const restDigits = rest.replace(/X/g, '');
+      out.add(`${prefix}${restDigits}`);
+      if (/^\d{4}$/.test(restDigits)) {
+        out.add(`${prefix}X${restDigits.slice(0, 2)}X${restDigits.slice(2, 4)}`);
+        out.add(`${prefix}${restDigits.slice(0, 2)}X${restDigits.slice(2, 4)}`);
+      } else if (/^\d{2}$/.test(restDigits)) {
+        out.add(`${prefix}X${restDigits}`);
+      }
+    }
+
+    // D1B / D1BJ / D1BT <-> DIB / DIBJ / DIBT (common OCR/human 1 vs I confusion)
+    if (/^D1B/.test(c)) {
+      out.add(`DIB${c.slice(3)}`);
+    } else if (/^DIB/.test(c)) {
+      out.add(`D1B${c.slice(3)}`);
+    }
+
+    // Generic ORFS(-45/-90)-XX-XX -> ORFSF(45/90)XXXX when omitted F denotes female swivel hose fitting
+    const orfsMatch = c.match(/^ORFS(45|90)?(\d{4})$/);
+    if (orfsMatch) {
+      out.add(`ORFSF${orfsMatch[1] || ''}${orfsMatch[2]}`);
+    }
+  }
+
+  return Array.from(out);
+}
+
+/**
+ * Extracts explicit client order quantity from a line (e.g., "2x Hose...", "QTY: 5", "10 pcs"),
+ * safely ignoring fitting dash sizes (-24-24), roll lengths ("X 90M"), and mm dimensions ("25mm").
+ */
+export function parseClientQuantityFromLine(rawLine: string): number {
+  const line = (rawLine || '').trim();
+  if (!line) return 1;
+
+  const parsePositive = (numStr: string | undefined): number | null => {
+    if (!numStr) return null;
+    const val = Number(numStr);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  };
+
+  // 1. Leading quantity like "2x ...", "10 x ..."
+  const leading = line.match(/^\s*(\d+(?:\.\d+)?)\s*[x×]\s+(?=[A-Z0-9])/i);
+  const leadingVal = parsePositive(leading?.[1]);
+  if (leadingVal !== null) return leadingVal;
+
+  // 2. Explicit QTY label: "QTY: 5", "Qty = 12"
+  const qtyTag = line.match(/\b(?:QTY|QUANTITY)\s*[:=\-]?\s*(\d+(?:\.\d+)?)\b/i);
+  const qtyTagVal = parsePositive(qtyTag?.[1]);
+  if (qtyTagVal !== null) return qtyTagVal;
+
+  // 3. Explicit piece/roll/assembly unit (excluding roll spec like "25mm NB X 90M")
+  const unitMatch = line.match(
+    /(?:^|[\s,;])(\d+(?:\.\d+)?)\s*(?:PCS|PC|EA|EACH|NOS|NO|UNITS?|LENGTHS?|ROLLS?|ASSEMBLIES?)\b/i
+  );
+  const unitVal = parsePositive(unitMatch?.[1]);
+  if (unitVal !== null) return unitVal;
+
+  // 4. Trailing "x 5"
+  const trailing = line.match(/(?:\s+|,\s*)[x×]\s*(\d+(?:\.\d+)?)\s*$/i);
+  const trailingVal = parsePositive(trailing?.[1]);
+  if (trailingVal !== null) return trailingVal;
+
+  return 1;
 }
 
 const DASH_INCH_MAP: Record<string, string> = {
@@ -400,12 +486,12 @@ export function interpretFittingPattern(
     }
   }
 
-  // Hazmat / Weatherhead adaptors & D1B / D1BT / DIBT series (before generic 2-digit fallback)
+  // Hazmat / Weatherhead adaptors & D1B / D1BT / DIBT / DIBJ series (before generic 2-digit fallback)
   if (!detectedStandard && !detectedSize) {
     const wcMatch = upper.match(
-      /^(WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF3507|WTF3708|WTF3709)(?:X?(\d{2})(?:X(\d{2}))?)?/
+      /^(WC5015|WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF3507|WTF3708|WTF3709)(?:[-X]?(\d{2})(?:[-X]?(\d{2}))?)?/
     );
-    const d1bMatch = upper.match(/^(D1BJ|D1BT|DIBT|D1B)(90)?(\d{2})(\d{2})?/);
+    const d1bMatch = upper.match(/^(D1BJ|DIBJ|D1BT|DIBT|D1B|DIB)[-\s]?(90)?[-\s]?(\d{2})[-\s]?(\d{2})?/);
     if (wcMatch) {
       const [, prefix, p1, p2] = wcMatch;
       detectedBrand = detectedBrand || 'Hazmat';
@@ -414,7 +500,12 @@ export function interpretFittingPattern(
       } else if (p1 && DASH_INCH_MAP[p1]) {
         detectedSize = DASH_INCH_MAP[p1];
       }
-      if (prefix === 'WC5205') {
+      if (prefix === 'WC5015') {
+        detectedStandard = 'JIC 37°';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male JIC 37° × Male JIC 37° Union Adaptor';
+        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Male JIC 37° Union Adaptor' });
+      } else if (prefix === 'WC5205') {
         detectedStandard = 'JIC 37° / NPT';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male JIC 37° × Male NPT Pipe Adaptor';
@@ -423,7 +514,7 @@ export function interpretFittingPattern(
         detectedStandard = 'JIC 37° / NPT';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male JIC 37° × Female NPT Pipe Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° × Female NPT Adaptor' });
+        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Female NPT Adaptor' });
       } else if (prefix === 'WTF5405') {
         detectedStandard = 'JIC 37° / NPT';
         detectedAngle = '90°';
@@ -458,19 +549,19 @@ export function interpretFittingPattern(
       } else if (p1 && DASH_INCH_MAP[p1]) {
         detectedSize = DASH_INCH_MAP[p1];
       }
-      if (prefix === 'D1BJ') {
+      if (prefix === 'D1BJ' || prefix === 'DIBJ') {
         detectedStandard = 'JIC 37° / BSP';
         detectedAngle = ang90 ? '90°' : 'Straight';
         detectedConnectionType = ang90
           ? '90° Male JIC 37° × Male BSP Adaptor'
           : 'Male JIC 37° × Male BSP Adaptor';
         tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Male BSP Adaptor' });
-      } else if (prefix === 'D1B') {
+      } else if (prefix === 'D1B' || prefix === 'DIB') {
         detectedStandard = 'BSP / BSPT';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male BSPT Taper / BSP Adaptor';
         tokens.push({ token: prefix, meaning: 'Hazmat Male BSP / BSPT Taper Adaptor' });
-      } else if (upper === 'D1BT3232') {
+      } else if (upper.replace(/[\s-]/g, '') === 'D1BT3232' || upper.replace(/[\s-]/g, '') === 'DIBT3232') {
         detectedStandard = 'NPT / BSP';
         detectedAngle = 'Straight';
         detectedConnectionType = 'NPT / BSP Adaptor';
@@ -546,7 +637,11 @@ export function interpretFittingPattern(
       detectedStandard = 'Komatsu metric 30°';
       detectedConnectionType = detectedConnectionType || 'Komatsu 30° Metric Flare';
       tokens.push({ token: upper.startsWith('KOMF') ? 'KOMF' : upper.includes('FKM') ? 'FKM' : 'KMT', meaning: 'Komatsu Metric 30° Flare (JIS B 8363)' });
-    } else if (upper.includes('MP') || /\d{2}N\b/.test(upper) || upper.includes('NPT')) {
+    } else if (
+      /\b\d+MP\b/.test(upper) ||
+      /(?:^|[-\s])\d{2}N\b/.test(upper) ||
+      /\bNPTF?\b/.test(upper)
+    ) {
       detectedStandard = 'NPT';
       detectedConnectionType = detectedConnectionType || 'Male NPTF Taper Pipe';
       tokens.push({ token: 'N / MP', meaning: 'NPT / NPTF National Pipe Taper' });
@@ -554,6 +649,10 @@ export function interpretFittingPattern(
       detectedBrand = detectedBrand || 'Hazmat';
       detectedStandard = 'Crimp Ferrule';
       tokens.push({ token: upper.slice(0, 7), meaning: 'Hazmat Hose Ferrule / Interlock Collar' });
+    } else if (upper.includes('COMPRESSED AIR')) {
+      detectedStandard = 'Compressed Air Hose';
+      detectedHoseType = detectedHoseType || 'Compressed Air Heavy Duty Hose';
+      tokens.push({ token: 'AIR HOSE', meaning: 'Compressed Air Industrial Hose' });
     }
   }
 
@@ -575,9 +674,10 @@ export function interpretFittingPattern(
     }
   }
 
-  // Angle tokens if not already resolved by Manuli code structure
+  // Angle tokens if not already resolved by Manuli code structure (avoid confusing hose roll lengths like "X 90M")
   if (!detectedAngle) {
-    if (upper.includes('90M')) {
+    const isLinearRollLength = /\bX\s*90\s*M\b|\b90\s*M\s+(?:ROLL|BLK|BLACK|COMPRESSED|AIR|HOSE)\b/.test(upper);
+    if (!isLinearRollLength && /(?:[A-Z\d-]90M\b)/.test(upper)) {
       detectedAngle = '90° (Medium Drop)';
       tokens.push({ token: '90M', meaning: '90° Elbow, Medium Drop' });
     } else if (upper.includes('90S') || upper.includes('9S')) {
@@ -586,10 +686,10 @@ export function interpretFittingPattern(
     } else if (upper.includes('90L')) {
       detectedAngle = '90° (Long Drop)';
       tokens.push({ token: '90L', meaning: '90° Elbow, Long Drop' });
-    } else if (upper.includes('90')) {
+    } else if (!isLinearRollLength && /(?:^|[^A-Z\d])90(?:°|º|\b|[-A-Z])/.test(upper)) {
       detectedAngle = '90°';
       tokens.push({ token: '90', meaning: '90° Elbow' });
-    } else if (upper.includes('45')) {
+    } else if (/(?:^|[^A-Z\d])45(?:°|º|\b|[-A-Z])/.test(upper)) {
       detectedAngle = '45°';
       tokens.push({ token: '45', meaning: '45° Elbow' });
     }
@@ -649,10 +749,36 @@ export interface CatalogueDecoderIndex {
 
 function addCodeKeys(map: Map<string, FittingRecord>, code: string | undefined, record: FittingRecord) {
   if (!code) return;
-  const n = norm(code);
-  const c = compact(code);
-  if (n && !map.has(n)) map.set(n, record);
-  if (c && c.length >= 2 && !map.has(c)) map.set(c, record);
+  for (const key of expandCodeAliases(code)) {
+    if (key && !map.has(key)) map.set(key, record);
+  }
+}
+
+const DESC_SYNONYMS: Record<string, string> = {
+  BLACK: 'BLK',
+  WHITE: 'WHT',
+  METRE: 'M',
+  METRES: 'M',
+  METER: 'M',
+  METERS: 'M',
+  HEAVY: 'HEAVY',
+  DUTY: 'DUTY',
+};
+
+const DESC_STOP_WORDS = new Set(['X', 'OF', 'AND', 'WITH', 'FOR', 'THE', 'TO', 'IN', 'A']);
+
+function normalizeDescriptionTokens(text: string): string[] {
+  const upper = (text || '')
+    .toUpperCase()
+    .replace(/[°º"']/g, ' ')
+    .replace(/(\d+)\s+MM\b/g, '$1MM');
+  const rawTokens = upper.split(/[^A-Z0-9]+/).filter((t) => t.length >= 2);
+  const out: string[] = [];
+  for (const t of rawTokens) {
+    if (DESC_STOP_WORDS.has(t)) continue;
+    out.push(DESC_SYNONYMS[t] || t);
+  }
+  return Array.from(new Set(out));
 }
 
 function extractDashNumber(sizeStr: string | undefined): string {
@@ -769,23 +895,41 @@ export function createCatalogueDecoderIndex(
     searchEntries.push({ record: f, searchBlobUpper, codesCompact });
   }
 
-  // Index Mining Stock items (itemCode & APN) into exactStockApn linking to catalogue record when present
+  // Index Mining Stock items (itemCode & APN) into exactStockApn AND searchEntries for unlinked items
+  const indexedStockIds = new Set<string>();
   for (const s of stockItems) {
-    const linked =
+    const linkedFromCat =
       (s.fittingId && byId.get(s.fittingId)) ||
       (s.itemCode && exactSupplier.get(compact(s.itemCode))) ||
       (s.apn && exactSupplier.get(compact(s.apn))) ||
       (s.apn && exactGates.get(compact(s.apn))) ||
-      stockItemToVirtualFitting(s);
-    addCodeKeys(exactStockApn, s.itemCode, linked);
-    addCodeKeys(exactStockApn, s.apn, linked);
+      undefined;
+    const targetRecord = linkedFromCat || stockItemToVirtualFitting(s);
+    addCodeKeys(exactStockApn, s.itemCode, targetRecord);
+    addCodeKeys(exactStockApn, s.apn, targetRecord);
+
+    if (!linkedFromCat && !indexedStockIds.has(targetRecord.id)) {
+      indexedStockIds.add(targetRecord.id);
+      const codeFields = [
+        targetRecord.jachrisCode,
+        targetRecord.regularCode,
+        targetRecord.supplierItemCode,
+        targetRecord.gatesCode,
+        targetRecord.stockItemCode || '',
+      ];
+      searchEntries.push({
+        record: targetRecord,
+        searchBlobUpper: `${codeFields.join(' ')} ${s.apn || ''} ${s.brand || ''} ${s.mainCategory} ${s.subcategory} ${s.description}`.toUpperCase(),
+        codesCompact: codeFields.map((c) => compact(c || '')).filter(Boolean),
+      });
+    }
   }
 
   const hazmatSearchEntries: CatalogueDecoderIndex['hazmatSearchEntries'] = [];
   for (const h of hazmatStock) {
     const cands = [h.customerStockCode, h.stockCode, h.hazmatCode].filter(Boolean);
     for (const c of cands) {
-      for (const k of [norm(c), compact(c)]) {
+      for (const k of expandCodeAliases(c)) {
         if (!k) continue;
         const arr = hazmatByCode.get(k);
         if (arr) {
@@ -965,12 +1109,30 @@ export function decodeSingleCodeFast(
     };
   }
 
-  const hazmatStockMatches = includeSimilar
+  const queryAliases = expandCodeAliases(queryTrimmed);
+  let hazmatStockMatches = includeSimilar
     ? findMatchingHazmatStockIndexed(queryTrimmed, index)
-    : index.hazmatByCode.get(qNorm) || index.hazmatByCode.get(qCompact) || [];
+    : [];
+  if (!includeSimilar) {
+    for (const k of queryAliases) {
+      const hm = index.hazmatByCode.get(k);
+      if (hm && hm.length > 0) {
+        hazmatStockMatches = hm;
+        break;
+      }
+    }
+  }
+
+  const lookupMap = (map: Map<string, FittingRecord>): FittingRecord | undefined => {
+    for (const k of queryAliases) {
+      const hit = map.get(k);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
 
   // 1. Exact Jachris code
-  const exactJachris = index.exactJachris.get(qNorm) || index.exactJachris.get(qCompact);
+  const exactJachris = lookupMap(index.exactJachris);
   if (exactJachris) {
     const cross = includeSimilar
       ? findCrossBrandAndSimilar(queryTrimmed, index, exactJachris)
@@ -988,27 +1150,9 @@ export function decodeSingleCodeFast(
     };
   }
 
-  // 2. Exact Regular code
-  const exactRegular = index.exactRegular.get(qNorm) || index.exactRegular.get(qCompact);
-  if (exactRegular) {
-    const cross = includeSimilar
-      ? findCrossBrandAndSimilar(queryTrimmed, index, exactRegular)
-      : { similarMatches: [], crossBrandMatches: [] };
-    return {
-      query: queryTrimmed,
-      matchType: 'EXACT_REGULAR',
-      confidence: 'CONFIRMED',
-      exactMatch: exactRegular,
-      partialMatches: [],
-      similarMatches: cross.similarMatches,
-      crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
-      missingFields: getMissingFields(exactRegular),
-    };
-  }
-
-  // 3. Exact Supplier / Brand (Hazmat, Aeroquip, Manuli, Gates Adapter, Stock Item Code)
-  const exactSupplier = index.exactSupplier.get(qNorm) || index.exactSupplier.get(qCompact);
+  // 2. Exact Supplier / Brand (Hazmat, Aeroquip, Manuli, Gates Adapter, Stock Item Code)
+  // Checked before Regular so explicit Hazmat codes (e.g. METF15L08) never collide with legacy Regular fields
+  const exactSupplier = lookupMap(index.exactSupplier);
   if (exactSupplier) {
     const cross = includeSimilar
       ? findCrossBrandAndSimilar(queryTrimmed, index, exactSupplier)
@@ -1026,8 +1170,8 @@ export function decodeSingleCodeFast(
     };
   }
 
-  // 3b. Exact Gates code
-  const exactGates = index.exactGates.get(qNorm) || index.exactGates.get(qCompact);
+  // 3. Exact Gates code
+  const exactGates = lookupMap(index.exactGates);
   if (exactGates) {
     const cross = includeSimilar
       ? findCrossBrandAndSimilar(queryTrimmed, index, exactGates)
@@ -1045,8 +1189,27 @@ export function decodeSingleCodeFast(
     };
   }
 
-  // 3c. Exact Mining Stock Item Code or APN
-  const exactStock = index.exactStockApn.get(qNorm) || index.exactStockApn.get(qCompact);
+  // 4. Exact Regular code
+  const exactRegular = lookupMap(index.exactRegular);
+  if (exactRegular) {
+    const cross = includeSimilar
+      ? findCrossBrandAndSimilar(queryTrimmed, index, exactRegular)
+      : { similarMatches: [], crossBrandMatches: [] };
+    return {
+      query: queryTrimmed,
+      matchType: 'EXACT_REGULAR',
+      confidence: 'CONFIRMED',
+      exactMatch: exactRegular,
+      partialMatches: [],
+      similarMatches: cross.similarMatches,
+      crossBrandMatches: cross.crossBrandMatches,
+      hazmatStockMatches,
+      missingFields: getMissingFields(exactRegular),
+    };
+  }
+
+  // 5. Exact Mining Stock Item Code or APN
+  const exactStock = lookupMap(index.exactStockApn);
   if (exactStock) {
     const cross = includeSimilar
       ? findCrossBrandAndSimilar(queryTrimmed, index, exactStock)
@@ -1189,31 +1352,47 @@ export function resolveOrderLineFast(
 } {
   const trimmed = line.trim();
   const tokens = trimmed.split(/[\s,;:/|()]+/).filter((t) => t.length >= 2);
+  const fourgrams: string[] = [];
+  for (let i = 0; i < tokens.length - 3; i++) {
+    fourgrams.push(`${tokens[i]} ${tokens[i + 1]} ${tokens[i + 2]} ${tokens[i + 3]}`);
+  }
+  const trigrams: string[] = [];
+  for (let i = 0; i < tokens.length - 2; i++) {
+    trigrams.push(`${tokens[i]} ${tokens[i + 1]} ${tokens[i + 2]}`);
+  }
   const bigrams: string[] = [];
   for (let i = 0; i < tokens.length - 1; i++) {
     bigrams.push(`${tokens[i]} ${tokens[i + 1]}`);
   }
-  const candidates = [trimmed, ...bigrams.slice().reverse(), ...tokens.slice().reverse()];
+  const candidates = [
+    trimmed,
+    ...fourgrams.slice().reverse(),
+    ...trigrams.slice().reverse(),
+    ...bigrams.slice().reverse(),
+    ...tokens.slice().reverse(),
+  ];
 
   let exactMatch: FittingRecord | undefined;
   let hazmatMatch: HazmatStockRecord | undefined;
 
   for (const cand of candidates) {
-    const n = norm(cand);
-    const c = compact(cand);
-    if (!n) continue;
+    const aliases = expandCodeAliases(cand);
+    if (aliases.length === 0) continue;
+
+    const lookupAliases = (map: Map<string, FittingRecord>): FittingRecord | undefined => {
+      for (const k of aliases) {
+        const found = map.get(k);
+        if (found) return found;
+      }
+      return undefined;
+    };
 
     const hit =
-      index.exactJachris.get(n) ||
-      index.exactJachris.get(c) ||
-      index.exactRegular.get(n) ||
-      index.exactRegular.get(c) ||
-      index.exactSupplier.get(n) ||
-      index.exactSupplier.get(c) ||
-      index.exactGates.get(n) ||
-      index.exactGates.get(c) ||
-      index.exactStockApn.get(n) ||
-      index.exactStockApn.get(c);
+      lookupAliases(index.exactJachris) ||
+      lookupAliases(index.exactSupplier) ||
+      lookupAliases(index.exactGates) ||
+      lookupAliases(index.exactRegular) ||
+      lookupAliases(index.exactStockApn);
 
     if (hit) {
       exactMatch = hit;
@@ -1221,9 +1400,46 @@ export function resolveOrderLineFast(
     }
 
     if (!hazmatMatch) {
-      const hm = index.hazmatByCode.get(n) || index.hazmatByCode.get(c);
-      if (hm && hm.length > 0) {
-        hazmatMatch = hm[0];
+      for (const k of aliases) {
+        const hm = index.hazmatByCode.get(k);
+        if (hm && hm.length > 0) {
+          hazmatMatch = hm[0];
+          break;
+        }
+      }
+    }
+  }
+
+  // Normalized description-token fallback across Catalogue & Mining Stock (e.g. "25mm NB X 90M BLACK COMPRESSED AIR HEAVY DUTY HOSE")
+  if (!exactMatch && !hazmatMatch) {
+    const queryTokens = normalizeDescriptionTokens(trimmed);
+    if (queryTokens.length >= 3) {
+      let bestEntry: FittingRecord | undefined;
+      let bestRatio = 0;
+      let bestHits = 0;
+
+      for (const entry of index.searchEntries) {
+        const entryTokens = normalizeDescriptionTokens(
+          `${entry.record.description} ${entry.record.hoseType} ${entry.record.size}`
+        );
+        if (entryTokens.length === 0) continue;
+        const entrySet = new Set(entryTokens);
+        let hits = 0;
+        for (const qt of queryTokens) {
+          if (entrySet.has(qt)) hits++;
+        }
+        const ratio = hits / queryTokens.length;
+        if (hits >= 4 && ratio >= 0.72) {
+          if (hits > bestHits || (hits === bestHits && ratio > bestRatio)) {
+            bestHits = hits;
+            bestRatio = ratio;
+            bestEntry = entry.record;
+          }
+        }
+      }
+
+      if (bestEntry) {
+        exactMatch = bestEntry;
       }
     }
   }
