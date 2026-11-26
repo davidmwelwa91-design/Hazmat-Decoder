@@ -15,12 +15,25 @@ function compact(value: string): string {
   return value.trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
 }
 
-const WEATHERHEAD_PREFIX_RE =
-  /^(WC(?:3069|3109|3309|5015|5205|5305|5315)|WTF(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707))(.+)$/;
+const WEATHERHEAD_BASE_PREFIX_RE =
+  /^W?(C(?:3069|3109|3309|5015|5129|5205|5229|5305|5315|5325|3507|3708|3709|5355|5365|5405|5506|5705|5706|5707)|TF(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707))(.+)$/;
+
+function padWeatherheadParts(rest: string): string[] {
+  const tokens = (rest || '')
+    .toUpperCase()
+    .split(/[^0-9]+/)
+    .filter(Boolean)
+    .map((t) => (t.length === 1 ? `0${t}` : t));
+  if (tokens.length === 1 && /^\d{4}$/.test(tokens[0])) {
+    return [tokens[0].slice(0, 2), tokens[0].slice(2, 4)];
+  }
+  return tokens;
+}
 
 /**
- * Generates deterministic normalized code aliases (e.g., WC5205-04-02 <-> WC5205X04X02,
- * DIBJ-12-08 <-> D1BJ1208, ORFS-04-04 -> ORFSF0404) without inventing cross-brand parts.
+ * Generates deterministic normalized code aliases across Hazmat, HAW, Intertraco, and Eaton/Weatherhead
+ * (e.g., C5205X4X2 / C5205-04-02 <-> WC5205X04X02, SN03T-08 <-> D220000-08NS,
+ * S0420-12 <-> D560000-12NS, DIBJ-12-08 <-> D1BJ1208, ORFS-04-04 -> ORFSF0404).
  */
 export function expandCodeAliases(raw: string): string[] {
   const n = norm(raw);
@@ -30,18 +43,114 @@ export function expandCodeAliases(raw: string): string[] {
   if (c && c.length >= 2) out.add(c);
 
   if (c.length >= 4) {
-    // Weatherhead / Hazmat X-separated series: WC5205-04-02 -> WC52050402 -> WC5205X04X02
-    const wcMatch = c.match(WEATHERHEAD_PREFIX_RE);
+    // Eaton/Weatherhead C*/TF* <-> Hazmat/HAW WC*/WTF* X-separated series
+    const wcMatch = n.replace(/\s+/g, '').match(WEATHERHEAD_BASE_PREFIX_RE);
     if (wcMatch) {
-      const prefix = wcMatch[1];
-      const rest = wcMatch[2];
-      const restDigits = rest.replace(/X/g, '');
-      out.add(`${prefix}${restDigits}`);
-      if (/^\d{4}$/.test(restDigits)) {
-        out.add(`${prefix}X${restDigits.slice(0, 2)}X${restDigits.slice(2, 4)}`);
-        out.add(`${prefix}${restDigits.slice(0, 2)}X${restDigits.slice(2, 4)}`);
-      } else if (/^\d{2}$/.test(restDigits)) {
-        out.add(`${prefix}X${restDigits}`);
+      const basePrefix = wcMatch[1] || '';
+      const restRaw = wcMatch[2] || '';
+      if (basePrefix && restRaw) {
+        const paddedTokens = padWeatherheadParts(restRaw);
+        const isTfFamily = /^(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707)$/.test(
+          basePrefix.replace(/^(?:C|TF)/, '')
+        );
+        const hazPrefix = isTfFamily
+          ? `WTF${basePrefix.replace(/^(?:C|TF)/, '')}`
+          : `W${basePrefix}`;
+        const eatonPrefix = isTfFamily ? `C${basePrefix.replace(/^(?:C|TF)/, '')}` : basePrefix;
+
+        for (const pfx of [basePrefix, hazPrefix, eatonPrefix]) {
+          if (paddedTokens.length >= 2) {
+            const a = paddedTokens[0];
+            const b = paddedTokens[1];
+            out.add(`${pfx}${a}${b}`);
+            out.add(`${pfx}X${a}X${b}`);
+            out.add(`${pfx}${a}X${b}`);
+            out.add(`${pfx}-${a}-${b}`);
+          } else if (paddedTokens.length === 1) {
+            const a = paddedTokens[0];
+            out.add(`${pfx}${a}`);
+            out.add(`${pfx}X${a}`);
+            out.add(`${pfx}-${a}`);
+          }
+        }
+      }
+    }
+
+    // Intertraco Ferrules <-> Hazmat / HAW Collar codes
+    const interFer = c.match(/^(SN03T|S0420|S619|S00TK)(\d{2})(?:NS)?$/);
+    if (interFer) {
+      const [, ser, dash] = interFer;
+      out.add(`${ser}-${dash}`);
+      if (ser === 'SN03T') {
+        out.add(`D220000-${dash}NS`);
+        out.add(`D220000${dash}NS`);
+        if (dash === '08') {
+          out.add('D200000-08NS');
+          out.add('D20000008NS');
+        }
+      } else if (ser === 'S0420') {
+        out.add(`D560000-${dash}NS`);
+        out.add(`D560000${dash}NS`);
+      } else if (ser === 'S619') {
+        out.add(`D660022-${dash}`);
+        out.add(`D660022${dash}`);
+        if (dash === '20') {
+          out.add('D660022-20NS');
+          out.add('D66002220NS');
+        }
+      } else if (ser === 'S00TK') {
+        out.add(`D770000-${dash}`);
+        out.add(`D770000${dash}`);
+      }
+    }
+
+    const hazFer = c.match(/^(D220000|D200000|D560000|D660022|D770000)(\d{2})(?:NS)?$/);
+    if (hazFer) {
+      const [, ser, dash] = hazFer;
+      if (ser === 'D220000' || ser === 'D200000') {
+        out.add(`SN03T-${dash}`);
+        out.add(`SN03T${dash}`);
+        out.add(`D220000-${dash}NS`);
+        if (dash === '08') out.add('D200000-08NS');
+      } else if (ser === 'D560000') {
+        out.add(`S0420-${dash}`);
+        out.add(`S0420${dash}`);
+      } else if (ser === 'D660022') {
+        out.add(`S619-${dash}`);
+        out.add(`S619${dash}`);
+      } else if (ser === 'D770000') {
+        out.add(`S00TK-${dash}`);
+        out.add(`S00TK${dash}`);
+      }
+    }
+
+    // Intertraco B-Series Inserts (HOSE-END order) <-> HAW / Hazmat (END+HOSE order)
+    const interB = c.match(
+      /^(FJH[149]1B|FB[149]3B|OR[149]3B|AX[149][02]B|FL[149]3B|FS[149]3B)(\d{2})(\d{2})$/
+    );
+    if (interB) {
+      const [, ser, hose, end] = interB;
+      out.add(`${ser}-${hose}-${end}`);
+      const ang = ser[ser.length - 3] === '4' ? '45' : ser[ser.length - 3] === '9' ? '90' : '';
+      if (ser.startsWith('FJH')) {
+        out.add(`JICF${ang}${end}${hose}`);
+        out.add(`JICF${ang}-${end}-${hose}`);
+      } else if (ser.startsWith('FB')) {
+        out.add(`BSPF${ang}${end}${hose}`);
+        out.add(`BSPF${ang}-${end}-${hose}`);
+      } else if (ser.startsWith('OR')) {
+        out.add(`ORFSF${ang}${end}${hose}`);
+        out.add(`ORFSF${ang}-${end}-${hose}`);
+      } else if (ser.startsWith('AX') && ser.endsWith('0B')) {
+        out.add(`FL3${ang}${end}${hose}`);
+        out.add(`FL3${ang}-${end}-${hose}`);
+      } else if (ser.startsWith('AX') && ser.endsWith('2B')) {
+        out.add(`FL6${ang}${end}${hose}`);
+        out.add(`FL6${ang}-${end}-${hose}`);
+      } else if (ser.startsWith('FL')) {
+        out.add(`METF${ang}${end}L${hose}`);
+      } else if (ser.startsWith('FS')) {
+        out.add(`METF${ang}${end}S${hose}`);
       }
     }
 
@@ -486,64 +595,160 @@ export function interpretFittingPattern(
     }
   }
 
-  // Hazmat / Weatherhead adaptors & D1B / D1BT / DIBT / DIBJ series (before generic 2-digit fallback)
+  // Intertraco Ferrules & B-Series Hose Inserts (before generic fallback)
+  if (!detectedStandard && !detectedSize) {
+    const ferMatch = upper.match(/^(SN03T|S0420|S619|S00TK|S0210)[-\s]?(\d{2})?/);
+    const interBMatch = upper.match(/^(FJH(?:11|41|91)B|FB(?:13|43|93)B|OR(?:13|43|93)B|FL(?:13|43|93)B|FS(?:13|43|93)B|AX(?:10|40|90|12)B)[-\s]?(\d{2})?[-\s]?(\d{2})?/);
+    if (ferMatch) {
+      const [, ser, d] = ferMatch;
+      detectedBrand = detectedBrand || 'Intertraco';
+      detectedStandard = 'Crimp Ferrule';
+      detectedConnectionType = 'Swaged Hose Ferrule / Interlock Collar';
+      const hazSeries =
+        ser === 'D560000' || ser === 'S0420'
+          ? 'Hazmat D560000'
+          : ser === 'S619'
+            ? 'Hazmat D660022'
+            : ser === 'S00TK'
+              ? 'Hazmat D770000'
+              : 'Hazmat D220000';
+      tokens.push({ token: ser, meaning: `Intertraco ${ser} Ferrule (${hazSeries} equiv)` });
+      if (d && DASH_INCH_MAP[d]) {
+        detectedSize = DASH_INCH_MAP[d];
+      }
+    } else if (interBMatch) {
+      const [, pref, h, end] = interBMatch;
+      detectedBrand = detectedBrand || 'Intertraco';
+      detectedAngle = /4[013]B/.test(pref) ? '45°' : /9[013]B/.test(pref) ? '90°' : 'Straight';
+      if (pref.startsWith('FJH')) {
+        detectedStandard = 'JIC 37°';
+        detectedConnectionType = 'Female JIC 37° Swivel';
+      } else if (pref.startsWith('FB')) {
+        detectedStandard = 'BSPP';
+        detectedConnectionType = 'Female BSPP 60° Cone Swivel';
+      } else if (pref.startsWith('OR')) {
+        detectedStandard = 'ORFS';
+        detectedConnectionType = 'Female ORFS Swivel';
+      } else if (pref.startsWith('FL')) {
+        detectedStandard = 'DIN Light Series';
+        detectedConnectionType = 'Female DIN 24° Light (DKOL)';
+      } else if (pref.startsWith('FS')) {
+        detectedStandard = 'DIN Heavy Series';
+        detectedConnectionType = 'Female DIN 24° Heavy (DKOS)';
+      } else if (pref === 'AX12B') {
+        detectedStandard = 'SAE Code 62';
+        detectedConnectionType = '4-Bolt Heavy Flange Code 62';
+      } else {
+        detectedStandard = 'SAE Code 61';
+        detectedConnectionType = '4-Bolt Flange Code 61';
+      }
+      tokens.push({ token: pref, meaning: `Intertraco B-Series ${detectedStandard} Hose Insert` });
+      if (h && end) {
+        detectedSize =
+          pref.startsWith('FL') || pref.startsWith('FS')
+            ? `${end}mm × ${DASH_INCH_MAP[h] || `-${h}`}`
+            : h === end
+              ? DASH_INCH_MAP[h] || `-${h}`
+              : `-${h} × -${end}`;
+      }
+    }
+  }
+
+  // Hazmat / HAW / Eaton Weatherhead adaptors & D1B / D1BT / DIBT / DIBJ series
   if (!detectedStandard && !detectedSize) {
     const wcMatch = upper.match(
-      /^(WC5015|WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF3507|WTF3708|WTF3709)(?:[-X]?(\d{2})(?:[-X]?(\d{2}))?)?/
+      /^(W?C5015|W?C5129|W?C5205|W?C5229|W?C5305|W?C5315|W?C5325|W?C3069|W?C3109|W?C3309|W?TF5355|C5355|W?TF5365|C5365|W?TF5405|C5405|W?TF5506|C5506|W?TF5705|C5705|W?TF5706|C5706|W?TF5707|C5707|W?TF3507|C3507|W?TF3708|C3708|W?TF3709|C3709)(?:[-X]?(\d{1,2})(?:[-X]?(\d{1,2}))?)?/
     );
-    const d1bMatch = upper.match(/^(D1BJ|DIBJ|D1BT|DIBT|D1B|DIB)[-\s]?(90)?[-\s]?(\d{2})[-\s]?(\d{2})?/);
+    const d1bMatch = upper.match(/^(D1BJ|DIBJ|D1BT|DIBT|D1B|DIB|BF)[-\s]?(90)?[-\s]?(\d{2})[-\s]?(\d{2})?/);
     if (wcMatch) {
-      const [, prefix, p1, p2] = wcMatch;
-      detectedBrand = detectedBrand || 'Hazmat';
+      const [, rawPrefix, p1Raw, p2Raw] = wcMatch;
+      const p1 = p1Raw && p1Raw.length === 1 ? `0${p1Raw}` : p1Raw;
+      const p2 = p2Raw && p2Raw.length === 1 ? `0${p2Raw}` : p2Raw;
+      const isBareWeatherhead = /^C\d{4}$/.test(rawPrefix) || /^TF\d{4}$/.test(rawPrefix);
+      detectedBrand = detectedBrand || (isBareWeatherhead ? 'Eaton / Weatherhead' : 'Hazmat');
+      const normPfx = rawPrefix.replace(/^(?:W|C|TF)+/, '');
       if (p1 && p2) {
         detectedSize = p1 === p2 ? (DASH_INCH_MAP[p1] || `-${p1}`) : `-${p1} × -${p2}`;
       } else if (p1 && DASH_INCH_MAP[p1]) {
         detectedSize = DASH_INCH_MAP[p1];
       }
-      if (prefix === 'WC5015') {
+      if (normPfx === '5015') {
         detectedStandard = 'JIC 37°';
         detectedAngle = 'Straight';
-        detectedConnectionType = 'Male JIC 37° × Male JIC 37° Union Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Male JIC 37° Union Adaptor' });
-      } else if (prefix === 'WC5205') {
+        detectedConnectionType = 'Female JIC × Male JIC Union / Reducer';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat JIC 37° Union / Reducer' });
+      } else if (normPfx === '5129' || normPfx === '5229') {
+        detectedStandard = 'JIC 37°';
+        detectedAngle = 'Straight';
+        detectedConnectionType = normPfx === '5129' ? 'Female JIC 37° Cap' : 'Male JIC 37° Plug';
+        tokens.push({ token: rawPrefix, meaning: `Weatherhead/Hazmat ${detectedConnectionType}` });
+      } else if (normPfx === '5205') {
         detectedStandard = 'JIC 37° / NPT';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male JIC 37° × Male NPT Pipe Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° Male × Male NPT Adaptor' });
-      } else if (prefix === 'WC5305') {
-        detectedStandard = 'JIC 37° / NPT';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat JIC 37° Male × Male NPT Adaptor' });
+      } else if (normPfx === '5305') {
+        detectedStandard = 'JIC 37°';
         detectedAngle = 'Straight';
-        detectedConnectionType = 'Male JIC 37° × Female NPT Pipe Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Female NPT Adaptor' });
-      } else if (prefix === 'WTF5405') {
+        detectedConnectionType = 'Male JIC 37° × Male JIC 37° Straight Union';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat Male JIC 37° Straight Union' });
+      } else if (normPfx === '5325') {
+        detectedStandard = 'JIC 37°';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male JIC 37° Bulkhead Union';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat JIC 37° Bulkhead Union' });
+      } else if (normPfx === '5405') {
         detectedStandard = 'JIC 37° / NPT';
         detectedAngle = '90°';
         detectedConnectionType = '90° Male JIC 37° × Male NPT Elbow Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat 90° JIC 37° × Male NPT Elbow Adaptor' });
-      } else if (prefix === 'WC5315') {
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat 90° JIC 37° × Male NPT Elbow Adaptor' });
+      } else if (normPfx === '5355') {
+        detectedStandard = 'JIC 37° / NPT';
+        detectedAngle = '45°';
+        detectedConnectionType = '45° Male JIC 37° × Male NPT Elbow Adaptor';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat 45° JIC 37° × Male NPT Elbow' });
+      } else if (normPfx === '5365') {
+        detectedStandard = 'JIC 37° / SAE ORB';
+        detectedAngle = '45°';
+        detectedConnectionType = '45° Male JIC 37° × Male SAE ORB Elbow';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat 45° JIC 37° × SAE ORB Elbow' });
+      } else if (normPfx === '5506') {
+        detectedStandard = 'JIC 37°';
+        detectedAngle = '90°';
+        detectedConnectionType = '90° Male JIC 37° × Female JIC Swivel Elbow';
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat 90° JIC Swivel Elbow' });
+      } else if (normPfx === '5705' || normPfx === '5706' || normPfx === '5707') {
+        detectedStandard = 'JIC 37°';
+        detectedAngle = '90°';
+        detectedConnectionType =
+          normPfx === '5706' ? 'JIC 37° Swivel Run Tee' : normPfx === '5707' ? 'JIC 37° Swivel Branch Tee' : 'All-Male JIC 37° Tee';
+        tokens.push({ token: rawPrefix, meaning: `Weatherhead/Hazmat ${detectedConnectionType}` });
+      } else if (normPfx === '5315') {
         detectedStandard = 'JIC 37° / SAE ORB';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male JIC 37° × Male SAE O-Ring Boss Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat JIC 37° × SAE ORB Adaptor' });
-      } else if (prefix === 'WC3309') {
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat JIC 37° × SAE ORB Adaptor' });
+      } else if (normPfx === '3309') {
         detectedStandard = 'ORFS / SAE ORB';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male ORFS × Male SAE O-Ring Boss Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat ORFS × SAE ORB Adaptor' });
+        tokens.push({ token: rawPrefix, meaning: 'Weatherhead/Hazmat ORFS × SAE ORB Adaptor' });
       } else {
         detectedStandard = 'NPT';
-        detectedAngle = prefix.startsWith('WTF') ? '90°' : 'Straight';
+        detectedAngle = /^(3507|3708|3709)$/.test(normPfx) ? '90°' : 'Straight';
         detectedConnectionType =
-          prefix === 'WC3109'
+          normPfx === '3109'
             ? 'Male NPT × Female NPT Reducer Bushing'
-            : prefix === 'WC3069'
+            : normPfx === '3069'
               ? 'Male NPT × Male NPT Hex Nipple'
-              : 'NPT Pipe Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat NPT Pipe Adaptor' });
+              : normPfx === '3709'
+                ? 'All-Female NPTF Pipe Tee'
+                : 'NPT Pipe Adaptor';
+        tokens.push({ token: rawPrefix, meaning: `Weatherhead/Hazmat ${detectedConnectionType}` });
       }
     } else if (d1bMatch) {
       const [, prefix, ang90, p1, p2] = d1bMatch;
-      detectedBrand = detectedBrand || 'Hazmat';
+      detectedBrand = detectedBrand || 'HAW / Hazmat';
       if (p1 && p2) {
         detectedSize = p1 === p2 ? (DASH_INCH_MAP[p1] || `-${p1}`) : `-${p1} × -${p2}`;
       } else if (p1 && DASH_INCH_MAP[p1]) {
@@ -555,12 +760,17 @@ export function interpretFittingPattern(
         detectedConnectionType = ang90
           ? '90° Male JIC 37° × Male BSP Adaptor'
           : 'Male JIC 37° × Male BSP Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat Male JIC 37° × Male BSP Adaptor' });
+        tokens.push({ token: prefix, meaning: 'HAW / Hazmat Male JIC 37° × Male BSP Adaptor' });
       } else if (prefix === 'D1B' || prefix === 'DIB') {
         detectedStandard = 'BSP / BSPT';
         detectedAngle = 'Straight';
         detectedConnectionType = 'Male BSPT Taper / BSP Adaptor';
-        tokens.push({ token: prefix, meaning: 'Hazmat Male BSP / BSPT Taper Adaptor' });
+        tokens.push({ token: prefix, meaning: 'HAW / Hazmat Male BSP / BSPT Taper Adaptor' });
+      } else if (prefix === 'BF') {
+        detectedStandard = 'BSPP';
+        detectedAngle = 'Straight';
+        detectedConnectionType = 'Male BSPP × Female BSPP Swivel Adaptor';
+        tokens.push({ token: prefix, meaning: 'HAW / Hazmat BSPP Male × Female Adaptor' });
       } else if (upper.replace(/[\s-]/g, '') === 'D1BT3232' || upper.replace(/[\s-]/g, '') === 'DIBT3232') {
         detectedStandard = 'NPT / BSP';
         detectedAngle = 'Straight';
@@ -851,7 +1061,16 @@ export function createCatalogueDecoderIndex(
 
   const searchEntries: CatalogueDecoderIndex['searchEntries'] = [];
 
-  for (const f of catalogue) {
+  // Index Hazmat/primary records before HAW/Intertraco/Weatherhead cross-ref expansion rows
+  // so primary Hazmat records are never shadowed in exactSupplier / exactRegular lookups.
+  const brandPriority = (r: FittingRecord) => {
+    const b = (r.brand || '').trim().toUpperCase();
+    if (!b || b === 'HAZMAT' || b === 'JACHRIS' || b === 'GATES') return 0;
+    return 1;
+  };
+  const prioritizedCatalogue = [...catalogue].sort((a, b) => brandPriority(a) - brandPriority(b));
+
+  for (const f of prioritizedCatalogue) {
     byId.set(f.id, f);
     addCodeKeys(exactJachris, f.jachrisCode, f);
     addCodeKeys(exactRegular, f.regularCode, f);
@@ -891,7 +1110,7 @@ export function createCatalogueDecoderIndex(
       f.stockItemCode || '',
     ];
     const codesCompact = codeFields.map((c) => compact(c || '')).filter(Boolean);
-    const searchBlobUpper = `${codeFields.join(' ')} ${f.brand || ''} ${f.category} ${f.threadType} ${f.hoseType} ${f.size} ${f.description}`.toUpperCase();
+    const searchBlobUpper = `${codeFields.join(' ')} ${f.brand || ''} ${f.category} ${f.threadType} ${f.hoseType} ${f.size} ${f.description} ${f.technicalNotes || ''}`.toUpperCase();
     searchEntries.push({ record: f, searchBlobUpper, codesCompact });
   }
 

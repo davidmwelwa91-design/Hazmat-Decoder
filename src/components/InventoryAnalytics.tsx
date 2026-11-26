@@ -6,6 +6,7 @@ import { ScrollableContainer } from './ScrollableContainer';
 
 interface InventoryAnalyticsProps {
   stockItems: StockItemRecord[];
+  canViewInventoryAnalytics?: boolean;
   canViewFastMovers?: boolean;
   canViewPrices?: boolean;
   onOpenStockItem: (item: StockItemRecord) => void;
@@ -80,6 +81,7 @@ function renderHorizontalBars(
 
 export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
   stockItems,
+  canViewInventoryAnalytics = true,
   canViewFastMovers = true,
   canViewPrices = true,
   onOpenStockItem,
@@ -213,6 +215,17 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
     }
     return `${row.criticalOrReorderCount} alerts`;
   };
+
+  if (!canViewInventoryAnalytics) {
+    return (
+      <div className="max-w-lg mx-auto mt-12 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-2.5">
+        <h2 className="text-lg font-semibold text-white">Inventory Analytics Restricted</h2>
+        <p className="text-sm text-slate-400">
+          Inventory Analytics and demand velocity reports are restricted to Admin and Main Admin accounts.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

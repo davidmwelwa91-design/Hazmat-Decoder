@@ -1,5 +1,10 @@
 import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
 import {
+  buildHawIntertracoWeatherheadCatalogueInputs,
+  buildHazmatCrossRefEnrichment,
+  isGenericHazmatStubDescription,
+} from '../data/hawIntertracoWeatherheadCatalogue';
+import {
   FastMoverSettings,
   FittingInput,
   FittingRecord,
@@ -106,11 +111,12 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
   const pushUniqueInput = (input: FittingInput) => {
     const key = fittingDedupKey(input);
     const sup = (input.supplierItemCode || '').trim().toUpperCase();
+    const reg = (input.regularCode || '').trim().toUpperCase();
     const brand = (input.brand || '').trim().toUpperCase();
     if (seenKeys.has(key)) return;
-    if (sup && brand && seenSupplierBrand.has(`${brand}|${sup}`)) return;
+    if (sup && brand && !reg && seenSupplierBrand.has(`${brand}|${sup}`)) return;
     seenKeys.add(key);
-    if (sup && brand) seenSupplierBrand.add(`${brand}|${sup}`);
+    if (sup && brand && !reg) seenSupplierBrand.add(`${brand}|${sup}`);
     combinedInputs.push(input);
   };
 
@@ -130,11 +136,30 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     }
   }
 
+  for (const item of combinedInputs) {
+    const hazCode = (item.supplierItemCode || item.regularCode || '').trim();
+    if (!hazCode) continue;
+    const enrichment = buildHazmatCrossRefEnrichment(hazCode);
+    if (!enrichment) continue;
+    if (isGenericHazmatStubDescription(item.description)) {
+      item.description = enrichment.description;
+    }
+    const existingNotes = (item.technicalNotes || '').trim();
+    if (!existingNotes.toUpperCase().includes(enrichment.crossRefNote.toUpperCase())) {
+      item.technicalNotes = existingNotes
+        ? `${existingNotes} · Cross-Ref: ${enrichment.crossRefNote}`.slice(0, 1500)
+        : `Cross-Ref: ${enrichment.crossRefNote}`.slice(0, 1500);
+    }
+  }
+
   for (const aero of buildAeroquipCatalogueInputs()) {
     pushUniqueInput(aero);
   }
   for (const man of manuliResult.items) {
     pushUniqueInput(man);
+  }
+  for (const brandItem of buildHawIntertracoWeatherheadCatalogueInputs(masterHazmat)) {
+    pushUniqueInput(brandItem);
   }
 
   const catalogue: FittingRecord[] = combinedInputs.map((input, idx) => ({

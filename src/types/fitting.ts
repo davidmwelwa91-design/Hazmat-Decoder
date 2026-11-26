@@ -324,14 +324,81 @@ export interface ThreadStandard {
   measurementGuidance: string;
   applicableFittings: string;
   compatibilityWarning: string;
+  calloutSpecs?: {
+    maleFeature: string;
+    femaleFeature: string;
+    sealMechanism: string;
+    threadPitchForm: string;
+  };
   commonDashTable: Array<{
     dash: string;
     nominalInchOrMm: string;
     threadSpec: string;
     pitchOrTpi: string;
+    maleOdMm?: string;
+    femaleIdMm?: string;
+    extraSpec?: string;
   }>;
-  diagramImage: string;
-  diagramType: 'jic37' | 'orfs' | 'bspp' | 'bspt' | 'npt' | 'sae61' | 'sae62' | 'din_l' | 'din_s' | 'metric' | 'komatsu30';
+  diagramImage?: string;
+  diagramType:
+    | 'jic37'
+    | 'sae45'
+    | 'orfs'
+    | 'orb'
+    | 'bspp'
+    | 'bspt'
+    | 'npt'
+    | 'sae61'
+    | 'sae62'
+    | 'din_l'
+    | 'din_s'
+    | 'metric'
+    | 'komatsu30'
+    | 'jis30_bspp';
+}
+
+export type HoseCategory =
+  | 'Wire Braid'
+  | 'Heavy Multi-Spiral'
+  | 'Suction & Return'
+  | 'Specialty & Non-Conductive'
+  | 'Air, Solvent & Protection';
+
+export interface HoseTypeGuide {
+  id: string;
+  name: string;
+  shortCode: string;
+  category: HoseCategory;
+  standards: string;
+  construction: string;
+  tubeAndCover: string;
+  pressureRange: string;
+  temperatureRange: string;
+  bendRadiusNote: string;
+  compatibleFittings: string;
+  applications: string[];
+  hazmatCodes: string;
+  jachrisCodes: string;
+  gatesManuliCrossRef: string;
+  selectionWarning: string;
+  diagramVariant:
+    | 'braid_1'
+    | 'braid_2'
+    | 'spiral_4'
+    | 'spiral_6'
+    | 'suction_helix'
+    | 'thermoplastic'
+    | 'air_gp'
+    | 'sleeve_guard';
+  sizeSpecTable: Array<{
+    dash: string;
+    idInch: string;
+    idMm: string;
+    maxWpBar: string;
+    maxWpPsi: string;
+    minBurstPsi: string;
+    minBendMm: string;
+  }>;
 }
 
 export interface SearchHistoryEntry {

@@ -701,7 +701,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#181D28] hover:bg-[#222938] border border-[#2A3242] rounded-md cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${syncingGuides ? 'animate-spin' : ''}`} />
-                      {syncingGuides ? 'Syncing...' : 'Sync verified Thread Guides to Firestore'}
+                      {syncingGuides ? 'Syncing...' : 'Sync verified Reference Guides to Firestore'}
                     </button>
 
                     <button

@@ -2,17 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Database,
   DollarSign,
   Download,
   Edit2,
   FileSpreadsheet,
   History,
-  Loader2,
-  RefreshCw,
   Save,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -46,28 +42,17 @@ import {
 } from '../lib/spreadsheet';
 import { createHazmatIndex } from '../lib/hazmatMatcher';
 import {
-  AeroquipSyncResult,
-  AttachedDatabaseImportResult,
-  auditAndSyncHazmatWithAi,
   bulkImportFittings,
   bulkImportHazmatPrices,
   BulkImportSummary,
   clearSampleFittings,
   commitStockImport,
   deleteHazmatPrice,
-  GatesAdaptersSyncResult,
-  HazmatAiAuditResult,
-  HazmatPdfSyncResult,
-  importAttachedSoftrDatabase,
-  importDefaultMiningStockCsv,
-  JicCategorySyncResult,
-  ManuliSyncResult,
+  fetchCatalogueSearchIndex,
+  fetchStockItemsIndex,
+  PostUploadSyncResult,
   StockToCatalogueSyncResult,
-  syncAeroquipCatalog,
-  syncGatesAdaptersCatalog,
-  syncHazmatPdfCatalog,
-  syncJicCategoryCatalogue,
-  syncManuliCatalog,
+  syncCatalogueOnUpload,
   syncStockItemsToFittingsCatalogue,
   upsertHazmatPrice,
 } from '../lib/firestoreService';
@@ -184,13 +169,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   );
   const [progress, setProgress] = useState<{ stage: string; processed: number; total: number } | null>(null);
   const [summary, setSummary] = useState<BulkImportSummary | null>(null);
-  const [attachedSummary, setAttachedSummary] = useState<AttachedDatabaseImportResult | null>(null);
-  const [hazmatSyncSummary, setHazmatSyncSummary] = useState<HazmatPdfSyncResult | null>(null);
-  const [gatesSyncSummary, setGatesSyncSummary] = useState<GatesAdaptersSyncResult | null>(null);
-  const [jicSyncSummary, setJicSyncSummary] = useState<JicCategorySyncResult | null>(null);
-  const [aeroquipSyncSummary, setAeroquipSyncSummary] = useState<AeroquipSyncResult | null>(null);
-  const [manuliSyncSummary, setManuliSyncSummary] = useState<ManuliSyncResult | null>(null);
-  const [aiAuditSummary, setAiAuditSummary] = useState<HazmatAiAuditResult | null>(null);
+  const [postUploadSyncSummary, setPostUploadSyncSummary] = useState<PostUploadSyncResult | null>(null);
   const [clearingSamples, setClearingSamples] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -232,8 +211,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     if (!file) return;
     setError(null);
     setSummary(null);
-    setAttachedSummary(null);
-    setAiAuditSummary(null);
+    setPostUploadSyncSummary(null);
     try {
       const parsed = await parseCatalogueSpreadsheet(file);
       setParsedRows(parsed.records);
@@ -251,8 +229,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   const handleRunImport = async () => {
     if (!parsedRows || parsedRows.length === 0) return;
     setError(null);
-    setAttachedSummary(null);
-    setAiAuditSummary(null);
+    setPostUploadSyncSummary(null);
     setProgress({ stage: 'Importing to Cloud Firestore...', processed: 0, total: parsedRows.length });
     try {
       const res = await bulkImportFittings(
@@ -262,220 +239,17 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         (processed, total) => setProgress({ stage: 'Importing to Cloud Firestore...', processed, total })
       );
       setSummary(res);
+      if (res.inserted > 0 || res.updated > 0) {
+        const syncRes = await syncCatalogueOnUpload(hazmatStock, (stage, processed, total) =>
+          setProgress({ stage, processed, total })
+        );
+        setPostUploadSyncSummary(syncRes);
+      }
       setProgress(null);
       await onCompleted();
     } catch (err) {
       setProgress(null);
       setError(err instanceof Error ? err.message : 'Bulk import failed.');
-    }
-  };
-
-  const handleSyncAttachedCsvs = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Starting attached CSV database import...', processed: 0, total: 1 });
-    try {
-      const res = await importAttachedSoftrDatabase(
-        catalogue,
-        hazmatStock,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v4', '1');
-        localStorage.setItem('gates_adapters_synced_v1', '1');
-        localStorage.setItem('jic_category_synced_v1', '1');
-        localStorage.setItem('hazmat_ai_audit_v2', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setAttachedSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Attached CSV import failed.');
-    }
-  };
-
-  const handleSyncHazmatPdf = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Matching Hazmat Fittings codes from STOCK file...', processed: 0, total: 1 });
-    try {
-      const res = await syncHazmatPdfCatalog(
-        catalogue,
-        hazmatStock,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v4', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setHazmatSyncSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Hazmat STOCK sync failed.');
-    }
-  };
-
-  const handleSyncGatesAdapters = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Syncing Gates Adapters catalogue...', processed: 0, total: 1 });
-    try {
-      const res = await syncGatesAdaptersCatalog(catalogue, (stage, processed, total) =>
-        setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('gates_adapters_synced_v1', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setGatesSyncSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Gates Adapters sync failed.');
-    }
-  };
-
-  const handleSyncJicCategory = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Scanning catalogue for JIC fittings...', processed: 0, total: 1 });
-    try {
-      const res = await syncJicCategoryCatalogue(
-        catalogue,
-        hazmatStock,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('jic_category_synced_v1', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setJicSyncSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'JIC category sync failed.');
-    }
-  };
-
-  const handleSyncAeroquipCatalogue = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAeroquipSyncSummary(null);
-    setManuliSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Adding Aeroquip fittings & hoses to catalogue...', processed: 0, total: 1 });
-    try {
-      const res = await syncAeroquipCatalog(catalogue, (stage, processed, total) =>
-        setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setAeroquipSyncSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Aeroquip catalogue sync failed.');
-    }
-  };
-
-  const handleSyncManuliCatalogue = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAeroquipSyncSummary(null);
-    setManuliSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Adding Manuli hoses & fittings to catalogue...', processed: 0, total: 1 });
-    try {
-      const res = await syncManuliCatalog(catalogue, (stage, processed, total) =>
-        setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('manuli_catalogue_synced_v1', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setManuliSyncSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Manuli catalogue sync failed.');
-    }
-  };
-
-  const handleRunAiHazmatAudit = async () => {
-    setError(null);
-    setSummary(null);
-    setAttachedSummary(null);
-    setHazmatSyncSummary(null);
-    setGatesSyncSummary(null);
-    setJicSyncSummary(null);
-    setAiAuditSummary(null);
-    setProgress({ stage: 'Auditing Hazmat STOCK file with AI...', processed: 0, total: 1 });
-    try {
-      const res = await auditAndSyncHazmatWithAi(
-        catalogue,
-        hazmatStock,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('hazmat_ai_audit_v2', '1');
-        localStorage.setItem('hazmat_pdf_synced_v1', '1');
-        localStorage.setItem('hazmat_pdf_synced_v4', '1');
-        localStorage.setItem('jic_category_synced_v1', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setAiAuditSummary(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'AI Hazmat audit failed.');
     }
   };
 
@@ -498,6 +272,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     if (!file) return;
     setError(null);
     setStockCommitResult(null);
+    setStockToCatalogueResult(null);
     try {
       const lower = file.name.toLowerCase();
       setStockSourceType(lower.endsWith('.csv') ? 'CSV' : 'EXCEL');
@@ -521,6 +296,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   const handleCommitStockImport = async () => {
     if (!stockPreview) return;
     setError(null);
+    setStockToCatalogueResult(null);
     setProgress({
       stage: `Importing ${stockPreview.fileName}...`,
       processed: 0,
@@ -536,66 +312,23 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       );
       setStockCommitResult(res);
       setStockPreview(null);
+      if (res.importedCount > 0 || res.updatedCount > 0) {
+        const [freshStockItems, freshCatalogue] = await Promise.all([
+          fetchStockItemsIndex().catch(() => stockItems),
+          fetchCatalogueSearchIndex().catch(() => catalogue),
+        ]);
+        const catRes = await syncStockItemsToFittingsCatalogue(
+          freshStockItems,
+          freshCatalogue,
+          (stage, processed, total) => setProgress({ stage, processed, total })
+        );
+        setStockToCatalogueResult(catRes);
+      }
       setProgress(null);
       await onCompleted();
     } catch (err) {
       setProgress(null);
       setError(err instanceof Error ? err.message : 'Stock import commit failed.');
-    }
-  };
-
-  const handleSyncDefaultMiningStock = async () => {
-    setError(null);
-    setStockCommitResult(null);
-    setProgress({ stage: 'Loading attached Mining stock list Copy...', processed: 0, total: 1 });
-    try {
-      const res = await importDefaultMiningStockCsv(
-        stockItems,
-        catalogue,
-        fastMoverSettings,
-        userEmail,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      setStockCommitResult({
-        importedCount: res.importedCount,
-        updatedCount: res.updatedCount,
-        skippedDuplicateCount: 0,
-        linkedFittingsUpdated: 0,
-      });
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Default stock import failed.');
-    }
-  };
-
-  const handleSyncStockToCatalogue = async () => {
-    setError(null);
-    setStockToCatalogueResult(null);
-    setProgress({
-      stage: 'Adding uploaded fittings & hoses to Fittings Catalogue...',
-      processed: 0,
-      total: Math.max(1, stockItems.length),
-    });
-    try {
-      const res = await syncStockItemsToFittingsCatalogue(
-        stockItems,
-        catalogue,
-        (stage, processed, total) => setProgress({ stage, processed, total })
-      );
-      try {
-        localStorage.setItem('mining_stock_to_catalogue_synced_v1', '1');
-        localStorage.setItem('hazmat_stock_file_v3', '1');
-      } catch {
-        // Ignore storage errors
-      }
-      setStockToCatalogueResult(res);
-      setProgress(null);
-      await onCompleted();
-    } catch (err) {
-      setProgress(null);
-      setError(err instanceof Error ? err.message : 'Sync to Fittings Catalogue failed.');
     }
   };
 
@@ -709,11 +442,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-white">Catalogue &amp; Stock Import / Export</h2>
             <p className="text-sm text-slate-400 mt-0.5">
-              {canRunSystemSyncs
-                ? 'Import stock workbooks, upload fittings data, export reports, and run system catalogue syncs.'
-                : canUploadCatalogue
-                  ? 'Upload and download catalogue & stock workbooks, or review import history.'
-                  : 'Download fittings & stock reference sheets (pricing and Fast Movers excluded).'}
+              {canUploadCatalogue
+                ? 'Upload fittings or stock workbooks, review import history, and export catalogue reports. Catalog bundles sync automatically.'
+                : 'Download fittings & stock reference sheets (pricing and Fast Movers excluded).'}
             </p>
           </div>
           <button
@@ -747,11 +478,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            {canRunSystemSyncs
-              ? 'Fittings Decoder Import & AI Sync'
-              : canUploadCatalogue
-                ? 'Fittings Catalogue Import / Export'
-                : 'Fittings Catalogue Export'}
+            {canUploadCatalogue ? 'Fittings Catalogue Import / Export' : 'Fittings Catalogue Export'}
           </button>
           {canUploadCatalogue && canViewPrices && (
             <button
@@ -869,41 +596,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
               {canUploadCatalogue ? (
                 <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-4">
-                  <div className="p-3.5 bg-[#0E131D] border border-blue-900/40 rounded-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-semibold text-white">
-                        {canRunSystemSyncs
-                          ? 'Attached Mining stock list Copy.xlsx & Fittings Sync'
-                          : 'Sync Stock to Fittings Catalogue'}
-                      </div>
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        {canRunSystemSyncs
-                          ? 'Re-sync or populate all 1,259 mining stock records cleanly without overwriting manual codes.'
-                          : 'Link eligible uploaded stock items into the Fittings & Hoses cross-reference catalogue.'}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={Boolean(progress) || stockItems.length === 0}
-                        onClick={() => void handleSyncStockToCatalogue()}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white rounded-md whitespace-nowrap cursor-pointer"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${progress ? 'animate-spin' : ''}`} />
-                        Add Fittings &amp; Hoses to Catalogue
-                      </button>
-                      {canRunSystemSyncs && (
-                        <button
-                          type="button"
-                          disabled={Boolean(progress)}
-                          onClick={() => void handleSyncDefaultMiningStock()}
-                          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md whitespace-nowrap cursor-pointer"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${progress ? 'animate-spin' : ''}`} />
-                          Sync Mining Stock List
-                        </button>
-                      )}
-                    </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-white">Upload Stock Workbook</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Eligible hydraulic fittings and hoses uploaded here are automatically matched and synced into the Fittings Catalogue.
+                    </p>
                   </div>
 
                   <input
@@ -1459,238 +1156,10 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               {/* Admin & Main Admin Bulk Import Section */}
               {canUploadCatalogue ? (
             <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-4">
-              {/* Attached Softr Database & Hazmat PDF One-Click Sync (Main Admin only) */}
-              {canRunSystemSyncs && (
-              <div className="p-3.5 bg-[#0E131D] border border-blue-900/40 rounded-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    Attached Catalogue Bundles, Aeroquip &amp; Manuli Sync
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Fittings.csv (2,287) · Gates Adapters (2,025) · Hazmat STOCK (765) · Aeroquip PDF (1,269) · Manuli CSVs (4,587)
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleRunAiHazmatAudit()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-50 text-emerald-200 border border-emerald-700/60 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                    AI Audit &amp; Sync Hazmat
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncJicCategory()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#181D28] hover:bg-[#202736] disabled:opacity-50 text-blue-300 border border-blue-800/50 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync JIC Category
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncGatesAdapters()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#181D28] hover:bg-[#202736] disabled:opacity-50 text-blue-300 border border-blue-800/50 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync Gates Adapters
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncHazmatPdf()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#181D28] hover:bg-[#202736] disabled:opacity-50 text-blue-300 border border-blue-800/50 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync Hazmat STOCK Codes
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncAeroquipCatalogue()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#181D28] hover:bg-[#202736] disabled:opacity-50 text-sky-300 border border-sky-800/50 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync Aeroquip Catalogue
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncManuliCatalogue()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#181D28] hover:bg-[#202736] disabled:opacity-50 text-cyan-300 border border-cyan-800/50 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    Sync Manuli Catalogue
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(progress)}
-                    onClick={() => void handleSyncAttachedCsvs()}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    {progress ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Database className="w-3.5 h-3.5" />
-                    )}
-                    Import Attached CSVs
-                  </button>
-                </div>
-              </div>
-              )}
-
-              {aiAuditSummary && (
-                <div className="p-3.5 bg-emerald-950/30 border border-emerald-800/50 rounded-md space-y-2.5 text-sm text-emerald-100">
-                  <div className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div className="space-y-1 min-w-0">
-                      <div className="font-semibold text-white tabular-nums">
-                        Hazmat AI Audit Complete · {aiAuditSummary.totalHazmatItems} Hazmat items verified
-                      </div>
-                      <div className="text-emerald-200/90 tabular-nums">
-                        Already represented: <strong>{aiAuditSummary.alreadyInCatalogCount}</strong> ·
-                        Missing items added: <strong>{aiAuditSummary.missingAddedCount}</strong> ·
-                        Recategorized: <strong>{aiAuditSummary.recategorizedCount}</strong> ·
-                        {aiAuditSummary.aiUsed
-                          ? ` AI interpreted ${aiAuditSummary.aiClassifiedGroups} description groups`
-                          : ' Deterministic description rules applied'}
-                      </div>
-                      {aiAuditSummary.aiWarning && (
-                        <div className="text-xs text-amber-300">{aiAuditSummary.aiWarning}</div>
-                      )}
-                    </div>
-                  </div>
-                  {aiAuditSummary.changes.length > 0 && (
-                    <div className="max-h-56 overflow-y-auto overflow-x-auto bg-[#090C12] border border-[#1E293B] rounded p-2.5 space-y-1.5">
-                      {aiAuditSummary.changes.slice(0, 120).map((ch, idx) => (
-                        <div
-                          key={`${ch.code}-${idx}`}
-                          className="flex flex-wrap items-baseline justify-between gap-2 text-xs border-b border-white/5 pb-1 last:border-b-0 last:pb-0"
-                        >
-                          <div className="min-w-0">
-                            <span
-                              className={`inline-block font-mono font-semibold mr-1.5 ${
-                                ch.action === 'ADDED' ? 'text-blue-300' : 'text-amber-300'
-                              }`}
-                            >
-                              [{ch.action}]
-                            </span>
-                            <span className="font-mono text-white mr-1.5">{ch.code}</span>
-                            <span className="text-slate-400">{ch.description}</span>
-                          </div>
-                          <div className="text-slate-300 whitespace-nowrap font-mono">
-                            {ch.previousCategory ? `${ch.previousCategory} → ` : ''}
-                            <span className="text-emerald-300">{ch.newCategory}</span>
-                          </div>
-                        </div>
-                      ))}
-                      {aiAuditSummary.changes.length > 120 && (
-                        <div className="text-xs text-slate-400 pt-1">
-                          Showing first 120 of {aiAuditSummary.changes.length} updates.
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {aeroquipSyncSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    Aeroquip catalogue sync complete: {aeroquipSyncSummary.inserted} items inserted ·{' '}
-                    {aeroquipSyncSummary.updatedExisting} existing records enriched ·{' '}
-                    {aeroquipSyncSummary.skippedDuplicates} duplicates skipped ({aeroquipSyncSummary.totalCatalogItems} verified SKUs).
-                  </span>
-                </div>
-              )}
-
-              {manuliSyncSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    Manuli catalogue sync complete: {manuliSyncSummary.inserted} items inserted ·{' '}
-                    {manuliSyncSummary.updatedExisting} existing records enriched ·{' '}
-                    {manuliSyncSummary.skippedDuplicates} duplicates skipped ({manuliSyncSummary.hosesCount} hoses +{' '}
-                    {manuliSyncSummary.fittingsCount} fittings/accessories).
-                  </span>
-                </div>
-              )}
-
-              {jicSyncSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    JIC category sync complete: {jicSyncSummary.updatedToJic} fittings moved to JIC ·{' '}
-                    {jicSyncSummary.updatedOtherCategories} misclassified adaptors corrected.
-                  </span>
-                </div>
-              )}
-
-              {gatesSyncSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    Gates Adapters sync complete: {gatesSyncSummary.updatedExisting} existing records updated ·{' '}
-                    {gatesSyncSummary.insertedMissing} missing codes inserted.
-                  </span>
-                </div>
-              )}
-
-              {hazmatSyncSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    Hazmat STOCK sync complete: {hazmatSyncSummary.updatedExisting} existing fittings matched ·{' '}
-                    {hazmatSyncSummary.insertedFromPdf} hoses & fittings added ·{' '}
-                    {hazmatSyncSummary.hazmatStockCount} Hazmat stock references synced.
-                  </span>
-                </div>
-              )}
-
-              {attachedSummary && (
-                <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    Database synced: {attachedSummary.fittingsSummary.inserted} fittings inserted ·{' '}
-                    {attachedSummary.fittingsSummary.updated} updated ·{' '}
-                    {attachedSummary.hazmatStockImported} Hazmat stock items ·{' '}
-                    {attachedSummary.gatesRefsImported} Gates abbreviations.
-                  </span>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-[#1D2330]">
-                <h3 className="text-sm font-medium text-white">Upload Another CSV / Excel File</h3>
+              <div>
+                <h3 className="text-sm font-medium text-white">Upload Fittings CSV / Excel File</h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Automatically maps Item code, Regular code, Category, Description, Size, Angle, Hose type, Gates code, Hazmat / Supplier code, and Notes.
+                  Automatically maps codes and syncs newly uploaded fittings with Hazmat STOCK, JIC categories, and brand cross-references.
                 </p>
               </div>
 
@@ -1765,11 +1234,18 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   </div>
 
                   {summary && (
-                    <div className="flex items-center gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>
-                        Import complete: {summary.inserted} inserted · {summary.updated} updated · {summary.skipped} skipped · {summary.errors} errors.
-                      </span>
+                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div>
+                          Import complete: {summary.inserted} inserted · {summary.updated} updated · {summary.skipped} skipped · {summary.errors} errors.
+                        </div>
+                        {postUploadSyncSummary && (
+                          <div className="text-emerald-300/90">
+                            Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} Hazmat matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 

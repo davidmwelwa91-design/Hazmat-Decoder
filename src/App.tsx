@@ -47,6 +47,7 @@ import {
   subscribeUserSearchHistory,
   syncAeroquipCatalog,
   syncGatesAdaptersCatalog,
+  syncHawIntertracoWeatherheadCatalog,
   syncHazmatPdfCatalog,
   syncJicCategoryCatalogue,
   syncManuliCatalog,
@@ -55,6 +56,15 @@ import {
   upsertHazmatPrice,
 } from './lib/firestoreService';
 import { expandCodeAliases } from './lib/decodingEngine';
+import {
+  applyHazmatMatchToFitting,
+  createHazmatIndex,
+  matchFittingToHazmatEntry,
+} from './lib/hazmatMatcher';
+import {
+  buildHazmatCrossRefEnrichment,
+  isGenericHazmatStubDescription,
+} from './data/hawIntertracoWeatherheadCatalogue';
 import {
   computeStatsFromCatalogue,
   FIRESTORE_CACHE_TTL_MS,
@@ -103,6 +113,154 @@ type NavTab =
 const HAZMAT_LOGO_PATH = '/assets/aistudio/download__1__b52e4d97.webp';
 const APP_TAGLINE = 'Engineering reliability. Keeping industry moving';
 
+function computeStartupSyncNeeds(
+  records: FittingRecord[],
+  stockList: StockItemRecord[],
+  isMainAdminUser: boolean,
+  alreadyAttempted: boolean
+) {
+  if (!isMainAdminUser || alreadyAttempted) {
+    return {
+      needsInitialDatabaseImport: false,
+      needsHazmatPdfSync: false,
+      needsGatesAdaptersSync: false,
+      needsJicCategorySync: false,
+      needsHazmatAiAudit: false,
+      needsAeroquipSync: false,
+      needsManuliSync: false,
+      needsHawIntertracoWeatherheadSync: false,
+      needsDefaultStockSeed: false,
+      needsStockToCatalogueSync: false,
+      anyNeeded: false,
+    };
+  }
+
+  const stats = computeStatsFromCatalogue(records);
+  const needsInitialDatabaseImport =
+    stats.totalCodes === 0 || (stats.sampleCount > 0 && stats.totalCodes <= 20);
+
+  const hasRecords = !needsInitialDatabaseImport && records.length > 0;
+
+  const needsHazmatPdfSync =
+    hasRecords &&
+    (localStorage.getItem('hazmat_pdf_synced_v4') !== '1' ||
+      !records.some((f) => f.supplierItemCode === 'R2AT04') ||
+      !records.some((f) => f.supplierItemCode === 'BKHR-16') ||
+      !records.some((f) => f.supplierItemCode === 'METF18L08') ||
+      !records.some((f) => f.supplierItemCode === 'WC5205X10X08') ||
+      !records.some((f) => f.supplierItemCode === 'WTF5405X12X12') ||
+      !records.some((f) => f.supplierItemCode === 'DIBT0604') ||
+      records.some((f) => f.jachrisCode === 'HHWB0025' && f.supplierItemCode !== 'R2AT16'));
+
+  const needsGatesAdaptersSync =
+    hasRecords &&
+    (localStorage.getItem('gates_adapters_synced_v1') !== '1' ||
+      !records.some((f) => f.supplierItemCode === 'G60301-0404X') ||
+      records.some(
+        (f) => /^G609[0-5]\d-/.test(f.supplierItemCode) && f.category === 'Adapter / plug'
+      ) ||
+      records.some(
+        (f) =>
+          /^G(?:63980|64094|64097|64098|64099|64790|64792|64793|64794|64795|65097|65099|65597|65599|73050|73060)-/.test(
+            f.supplierItemCode
+          ) && f.category !== 'Adapter / plug'
+      ));
+
+  const needsJicCategorySync =
+    hasRecords &&
+    (localStorage.getItem('jic_category_synced_v1') !== '1' ||
+      records.some((f) => {
+        if (f.isSample || f.category === 'JIC') return false;
+        const inferred = inferFittingCategory({
+          category: f.category,
+          description: f.description,
+          threadType: f.threadType,
+          connectionType: f.connectionType,
+          code: [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]
+            .filter(Boolean)
+            .join(' '),
+        });
+        return inferred === 'JIC';
+      }));
+
+  const needsHazmatAiAudit =
+    hasRecords &&
+    (localStorage.getItem('hazmat_ai_audit_v2') !== '1' ||
+      !records.some((f) => f.regularCode === 'CAHU0016' || f.supplierItemCode === 'R816') ||
+      !records.some((f) => f.regularCode === 'LWB 20' || f.supplierItemCode === 'LWB 20') ||
+      !records.some((f) => f.regularCode === 'KOMF0808' || f.supplierItemCode === 'KOMF0808') ||
+      !records.some(
+        (f) =>
+          f.category === 'Quick coupler' &&
+          /CLAW/i.test(f.description) &&
+          /FEMALE/i.test(f.description)
+      ) ||
+      records.some(
+        (f) =>
+          !f.isSample &&
+          ((f.category === 'DIN' &&
+            /(SPRING GUARD|BALL VAL|LPBV|HPBV|NPTM20)/i.test(
+              `${f.description} ${f.regularCode} ${f.supplierItemCode}`
+            )) ||
+            (f.category !== 'Hose ferrule' &&
+              /\b(COLLAR|LAROX)\b/i.test(`${f.description} ${f.regularCode}`)))
+      ));
+
+  const needsAeroquipSync =
+    hasRecords &&
+    (localStorage.getItem('aeroquip_catalogue_synced_v1') !== '1' ||
+      !records.some((f) => f.supplierItemCode === 'FCM4432' && f.brand === 'Aeroquip') ||
+      !records.some((f) => f.supplierItemCode === 'FCP0138' && f.brand === 'Aeroquip') ||
+      !records.some((f) => f.supplierItemCode === 'FBM3011' && f.brand === 'Aeroquip'));
+
+  const needsManuliSync =
+    hasRecords &&
+    (localStorage.getItem('manuli_catalogue_synced_v1') !== '1' ||
+      !records.some((f) => f.supplierItemCode === 'H01007006' && f.brand === 'Manuli') ||
+      !records.some((f) => f.supplierItemCode === 'OPK20512-06A04' && f.brand === 'Manuli') ||
+      !records.some((f) => f.supplierItemCode === 'M22512' && f.brand === 'Manuli'));
+
+  const needsHawIntertracoWeatherheadSync =
+    hasRecords &&
+    (localStorage.getItem('haw_intertraco_weatherhead_synced_v1') !== '1' ||
+      !records.some(
+        (f) => f.regularCode === 'C5205X04X02' && f.brand === 'Eaton / Weatherhead'
+      ) ||
+      !records.some((f) => f.regularCode === 'SN03T-08' && f.brand === 'Intertraco') ||
+      !records.some((f) => f.regularCode === 'BSPF-04-06' && f.brand === 'HAW'));
+
+  const needsDefaultStockSeed = stockList.length === 0;
+  const needsStockToCatalogueSync =
+    stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
+    (stockList.length > 0 && localStorage.getItem('hazmat_stock_file_v3') !== '1');
+
+  const anyNeeded =
+    needsInitialDatabaseImport ||
+    needsHazmatPdfSync ||
+    needsGatesAdaptersSync ||
+    needsJicCategorySync ||
+    needsHazmatAiAudit ||
+    needsAeroquipSync ||
+    needsManuliSync ||
+    needsHawIntertracoWeatherheadSync ||
+    needsDefaultStockSeed ||
+    needsStockToCatalogueSync;
+
+  return {
+    needsInitialDatabaseImport,
+    needsHazmatPdfSync,
+    needsGatesAdaptersSync,
+    needsJicCategorySync,
+    needsHazmatAiAudit,
+    needsAeroquipSync,
+    needsManuliSync,
+    needsHawIntertracoWeatherheadSync,
+    needsDefaultStockSeed,
+    needsStockToCatalogueSync,
+    anyNeeded,
+  };
+}
+
 function AppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -148,7 +306,6 @@ function AppShell() {
   const autoImportedRef = useRef(false);
   const autoStockSeededRef = useRef(false);
   const autoStockToCatalogueSyncedRef = useRef(false);
-  const [syncingStockToCat, setSyncingStockToCat] = useState(false);
   const [dataSourceMode, setDataSourceMode] = useState<'firestore' | 'cached' | 'local-fallback'>('firestore');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [quotaBanner, setQuotaBanner] = useState<{
@@ -245,7 +402,10 @@ function AppShell() {
           (profile.role === 'main_admin' || profile.role === 'admin') &&
           profile.status === 'active';
 
-        // Check IndexedDB snapshot first so normal page reloads don't scan 10,000+ Firestore docs
+        const isMainAdminUser = profile.role === 'main_admin' && profile.status === 'active';
+
+        // Check IndexedDB snapshot first so normal page reloads don't scan 10,000+ Firestore docs,
+        // unless Main Admin has unsynced startup bundles/stock that must auto-sync on startup.
         if (!forceCloud) {
           const cached = await loadCachedWorkspaceSnapshot();
           if (cached && cached.catalogue.length > 0) {
@@ -255,7 +415,15 @@ function AppShell() {
               (cached.source === 'local-fallback' && ageMs < 15 * 60 * 1000);
             const hasAdminPriceCache =
               !canReadAdminData || Array.isArray(cached.hazmatPrices);
-            if (cacheValid && hasAdminPriceCache) {
+            const cachedNeedsStartupSync =
+              cached.source === 'firestore' &&
+              computeStartupSyncNeeds(
+                cached.catalogue,
+                cached.stockItems || [],
+                isMainAdminUser,
+                autoImportedRef.current
+              ).anyNeeded;
+            if (cacheValid && hasAdminPriceCache && !cachedNeedsStartupSync) {
               applyWorkspaceSnapshot(
                 cached,
                 cached.source === 'local-fallback' ? 'local-fallback' : 'cached',
@@ -311,114 +479,21 @@ function AppShell() {
         let finalGatesRefs = gatesRecords;
         let activeStockItems = loadedStockItems;
 
-        const isMainAdminUser = profile.role === 'main_admin' && profile.status === 'active';
-
-        const needsInitialDatabaseImport =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          (currentStats.totalCodes === 0 ||
-            (currentStats.sampleCount > 0 && currentStats.totalCodes <= 20));
-
-        const needsHazmatPdfSync =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('hazmat_pdf_synced_v4') !== '1' ||
-            !indexRecords.some((f) => f.supplierItemCode === 'R2AT04') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'BKHR-16') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'METF18L08') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'WC5205X10X08') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'WTF5405X12X12') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'DIBT0604') ||
-            indexRecords.some(
-              (f) => f.jachrisCode === 'HHWB0025' && f.supplierItemCode !== 'R2AT16'
-            ));
-
-        const needsGatesAdaptersSync =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('gates_adapters_synced_v1') !== '1' ||
-            !indexRecords.some((f) => f.supplierItemCode === 'G60301-0404X') ||
-            indexRecords.some(
-              (f) => /^G609[0-5]\d-/.test(f.supplierItemCode) && f.category === 'Adapter / plug'
-            ) ||
-            indexRecords.some(
-              (f) =>
-                /^G(?:63980|64094|64097|64098|64099|64790|64792|64793|64794|64795|65097|65099|65597|65599|73050|73060)-/.test(
-                  f.supplierItemCode
-                ) && f.category !== 'Adapter / plug'
-            ));
-
-        const needsJicCategorySync =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('jic_category_synced_v1') !== '1' ||
-            indexRecords.some((f) => {
-              if (f.isSample || f.category === 'JIC') return false;
-              const inferred = inferFittingCategory({
-                category: f.category,
-                description: f.description,
-                threadType: f.threadType,
-                connectionType: f.connectionType,
-                code: [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]
-                  .filter(Boolean)
-                  .join(' '),
-              });
-              return inferred === 'JIC';
-            }));
-
-        const needsHazmatAiAudit =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('hazmat_ai_audit_v2') !== '1' ||
-            !indexRecords.some((f) => f.regularCode === 'CAHU0016' || f.supplierItemCode === 'R816') ||
-            !indexRecords.some((f) => f.regularCode === 'LWB 20' || f.supplierItemCode === 'LWB 20') ||
-            !indexRecords.some((f) => f.regularCode === 'KOMF0808' || f.supplierItemCode === 'KOMF0808') ||
-            !indexRecords.some(
-              (f) =>
-                f.category === 'Quick coupler' &&
-                /CLAW/i.test(f.description) &&
-                /FEMALE/i.test(f.description)
-            ) ||
-            indexRecords.some(
-              (f) =>
-                !f.isSample &&
-                ((f.category === 'DIN' &&
-                  /(SPRING GUARD|BALL VAL|LPBV|HPBV|NPTM20)/i.test(
-                    `${f.description} ${f.regularCode} ${f.supplierItemCode}`
-                  )) ||
-                  (f.category !== 'Hose ferrule' &&
-                    /\b(COLLAR|LAROX)\b/i.test(`${f.description} ${f.regularCode}`)))
-            ));
-
-        const needsAeroquipSync =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('aeroquip_catalogue_synced_v1') !== '1' ||
-            !indexRecords.some((f) => f.supplierItemCode === 'FCM4432' && f.brand === 'Aeroquip') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'FCP0138' && f.brand === 'Aeroquip') ||
-            !indexRecords.some((f) => f.supplierItemCode === 'FBM3011' && f.brand === 'Aeroquip'));
-
-        const needsManuliSync =
-          isMainAdminUser &&
-          !autoImportedRef.current &&
-          !needsInitialDatabaseImport &&
-          indexRecords.length > 0 &&
-          (localStorage.getItem('manuli_catalogue_synced_v1') !== '1' ||
-            !indexRecords.some((f) => f.supplierItemCode === 'H01007006' && f.brand === 'Manuli') ||
-            !indexRecords.some(
-              (f) => f.supplierItemCode === 'OPK20512-06A04' && f.brand === 'Manuli'
-            ) ||
-            !indexRecords.some((f) => f.supplierItemCode === 'M22512' && f.brand === 'Manuli'));
+        const {
+          needsInitialDatabaseImport,
+          needsHazmatPdfSync,
+          needsGatesAdaptersSync,
+          needsJicCategorySync,
+          needsHazmatAiAudit,
+          needsAeroquipSync,
+          needsManuliSync,
+          needsHawIntertracoWeatherheadSync,
+        } = computeStartupSyncNeeds(
+          indexRecords,
+          loadedStockItems,
+          isMainAdminUser,
+          autoImportedRef.current
+        );
 
         if (needsInitialDatabaseImport) {
           autoImportedRef.current = true;
@@ -443,6 +518,13 @@ function AppShell() {
             await syncManuliCatalog(afterSoftrIndex, (stage, processed, total) => {
               setSyncStatus({ active: true, stage, processed, total });
             });
+            await syncHawIntertracoWeatherheadCatalog(
+              afterSoftrIndex,
+              stockRecords,
+              (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              }
+            );
             try {
               localStorage.setItem('hazmat_pdf_synced_v1', '1');
               localStorage.setItem('hazmat_pdf_synced_v4', '1');
@@ -451,6 +533,7 @@ function AppShell() {
               localStorage.setItem('hazmat_ai_audit_v2', '1');
               localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
               localStorage.setItem('manuli_catalogue_synced_v1', '1');
+              localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
             } catch {
               // Ignore storage errors
             }
@@ -472,7 +555,8 @@ function AppShell() {
           needsJicCategorySync ||
           needsHazmatAiAudit ||
           needsAeroquipSync ||
-          needsManuliSync
+          needsManuliSync ||
+          needsHawIntertracoWeatherheadSync
         ) {
           autoImportedRef.current = true;
           try {
@@ -589,6 +673,28 @@ function AppShell() {
               if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
               try {
                 localStorage.setItem('manuli_catalogue_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsHawIntertracoWeatherheadSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Merging HAW, Intertraco & Eaton/Weatherhead codes (matching Hazmat)...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncHawIntertracoWeatherheadCatalog(
+                indexRecords,
+                stockRecords,
+                (stage, processed, total) => {
+                  setSyncStatus({ active: true, stage, processed, total });
+                }
+              );
+              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              try {
+                localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
               } catch {
                 // Ignore storage errors
               }
@@ -841,10 +947,33 @@ function AppShell() {
   };
 
   const handleFormSubmit = async (input: FittingInput, editId?: string) => {
+    let enrichedInput: FittingInput = { ...input };
+    if (hazmatStock.length > 0) {
+      const hazmatIndex = createHazmatIndex(hazmatStock);
+      const match = matchFittingToHazmatEntry(enrichedInput, hazmatIndex);
+      if (match) {
+        enrichedInput = applyHazmatMatchToFitting(enrichedInput, match).updated;
+      }
+    }
+    const hazCode = (enrichedInput.supplierItemCode || enrichedInput.regularCode || '').trim();
+    if (hazCode) {
+      const crossRef = buildHazmatCrossRefEnrichment(hazCode);
+      if (crossRef) {
+        if (isGenericHazmatStubDescription(enrichedInput.description)) {
+          enrichedInput.description = crossRef.description;
+        }
+        const notes = (enrichedInput.technicalNotes || '').trim();
+        if (!notes.toUpperCase().includes(crossRef.crossRefNote.toUpperCase())) {
+          enrichedInput.technicalNotes = notes
+            ? `${notes} · Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500)
+            : `Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500);
+        }
+      }
+    }
     if (editId) {
-      await updateFitting(editId, input);
+      await updateFitting(editId, enrichedInput);
     } else {
-      await createFitting(input);
+      await createFitting(enrichedInput);
     }
     await refreshCatalogue();
   };
@@ -882,33 +1011,14 @@ function AppShell() {
     [capabilities.canViewPrices, hazmatPrices]
   );
 
-  const handleManualSyncStockToCatalogue = async () => {
-    if (!isAdmin || stockItems.length === 0) return;
-    setSyncingStockToCat(true);
-    setSyncStatus({
-      active: true,
-      stage: 'Adding uploaded fittings & hoses to Fittings Catalogue...',
-      processed: 0,
-      total: stockItems.length,
-    });
-    try {
-      await syncStockItemsToFittingsCatalogue(
-        stockItems,
-        catalogue,
-        (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
-      );
-      await refreshCatalogue();
-    } finally {
-      setSyncStatus(null);
-      setSyncingStockToCat(false);
-    }
-  };
-
   useEffect(() => {
     if (!capabilities.canViewFastMovers && activeTab === 'fast-movers') {
       setActiveTab('home');
     }
-  }, [capabilities.canViewFastMovers, activeTab]);
+    if (!capabilities.canViewInventoryAnalytics && activeTab === 'analytics') {
+      setActiveTab('home');
+    }
+  }, [capabilities.canViewFastMovers, capabilities.canViewInventoryAnalytics, activeTab]);
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
@@ -916,8 +1026,10 @@ function AppShell() {
     ...(capabilities.canViewFastMovers
       ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', icon: <Flame className="w-4 h-4" /> }]
       : []),
-    { id: 'analytics', label: 'Inventory Analytics', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'thread-guide', label: 'Thread guide', icon: <BookOpen className="w-4 h-4" /> },
+    ...(capabilities.canViewInventoryAnalytics
+      ? [{ id: 'analytics' as NavTab, label: 'Inventory Analytics', icon: <BarChart3 className="w-4 h-4" /> }]
+      : []),
+    { id: 'thread-guide', label: 'Reference Guide', icon: <BookOpen className="w-4 h-4" /> },
   ];
 
   const linkedDetailStock = useMemo(() => {
@@ -1325,7 +1437,7 @@ function AppShell() {
                   onClick={() => setActiveTab('thread-guide')}
                   className="px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
                 >
-                  Open Thread guide
+                  Open Reference Guide
                 </button>
               </div>
             </div>
@@ -1386,8 +1498,6 @@ function AppShell() {
                     setImportModalInitialTab('stock');
                     setImportModalOpen(true);
                   }}
-                  onSyncStockToCatalogue={handleManualSyncStockToCatalogue}
-                  syncingStock={syncingStockToCat}
                   onStockUpdated={refreshCatalogue}
                   selectedStockItemExternally={selectedStockItem}
                   onClearExternalStockSelection={() => setSelectedStockItem(null)}
@@ -1423,9 +1533,10 @@ function AppShell() {
                 />
               )}
 
-              {activeTab === 'analytics' && (
+              {activeTab === 'analytics' && capabilities.canViewInventoryAnalytics && (
                 <InventoryAnalytics
                   stockItems={stockItems}
+                  canViewInventoryAnalytics={capabilities.canViewInventoryAnalytics}
                   canViewFastMovers={capabilities.canViewFastMovers}
                   canViewPrices={capabilities.canViewPrices}
                   onOpenStockItem={(item) => {

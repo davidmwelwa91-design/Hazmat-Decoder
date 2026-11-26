@@ -7,7 +7,6 @@ import {
   Eye,
   FileSpreadsheet,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -15,7 +14,6 @@ import {
 } from 'lucide-react';
 import { FastMoverSettings, FittingRecord, StockItemRecord } from '../types/fitting';
 import { CANONICAL_CATEGORIES, inferFittingCategory } from '../lib/fittingClassifier';
-import { isStockEligibleForFittingsCatalogue } from '../lib/stockToCatalogue';
 import { StockItemEditModal } from './StockItemEditModal';
 import { ScrollableContainer } from './ScrollableContainer';
 
@@ -31,8 +29,6 @@ interface FittingsCatalogueProps {
   onEditFitting: (record: FittingRecord) => void;
   onDeleteFitting: (record: FittingRecord) => Promise<void>;
   onOpenImportExport: () => void;
-  onSyncStockToCatalogue?: () => Promise<void>;
-  syncingStock?: boolean;
   onStockUpdated: () => Promise<void>;
   selectedStockItemExternally?: StockItemRecord | null;
   onClearExternalStockSelection?: () => void;
@@ -134,8 +130,6 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   onEditFitting,
   onDeleteFitting,
   onOpenImportExport,
-  onSyncStockToCatalogue,
-  syncingStock = false,
   onStockUpdated,
   selectedStockItemExternally,
   onClearExternalStockSelection,
@@ -430,11 +424,6 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     }
   };
 
-  const hasEligibleUnlinkedStock = useMemo(
-    () => stockItems.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId),
-    [stockItems]
-  );
-
   const renderDash = (val: string, mono = false) =>
     val && val.trim() ? (
       <span className={mono ? 'font-mono text-slate-200' : 'text-slate-200'}>{val}</span>
@@ -460,17 +449,6 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {isAdmin && onSyncStockToCatalogue && hasEligibleUnlinkedStock && (
-            <button
-              type="button"
-              disabled={syncingStock}
-              onClick={() => void onSyncStockToCatalogue()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-emerald-200 bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-700/60 rounded-md transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${syncingStock ? 'animate-spin' : ''}`} />
-              {syncingStock ? 'Syncing Stock...' : 'Sync Stock to Fittings'}
-            </button>
-          )}
           <button
             type="button"
             onClick={onOpenImportExport}

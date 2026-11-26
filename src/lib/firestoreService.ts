@@ -85,6 +85,11 @@ import {
   stockItemToFittingInput,
 } from './stockToCatalogue';
 import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
+import {
+  buildHawIntertracoWeatherheadCatalogueInputs,
+  buildHazmatCrossRefEnrichment,
+  isGenericHazmatStubDescription,
+} from '../data/hawIntertracoWeatherheadCatalogue';
 import { loadAndBuildManuliCatalogueInputs } from './manuliCatalogue';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
@@ -1579,6 +1584,382 @@ export async function syncManuliCatalog(
   };
 }
 
+export interface HawIntertracoWeatherheadSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  enrichedHazmatCount: number;
+  skippedDuplicates: number;
+  hawCount: number;
+  intertracoCount: number;
+  weatherheadCount: number;
+  totalCatalogItems: number;
+}
+
+const EXPANSION_BRANDS = new Set(['HAW', 'INTERTRACO', 'EATON / WEATHERHEAD']);
+
+/**
+ * Idempotently merges HAW, Intertraco, and Eaton/Weatherhead SKUs into `fittings`,
+ * carefully matched against authoritative Hazmat Fittings codes WITHOUT ever overwriting
+ * or replacing existing Hazmat `supplierItemCode` values. Also upgrades generic Hazmat stub
+ * descriptions (e.g. "ADAPTORS", "FlangeFittings", "TWO WIRE COLLARS") with concise
+ * technical descriptions and cross-references.
+ */
+export async function syncHawIntertracoWeatherheadCatalog(
+  existingCatalogue: FittingRecord[],
+  existingHazmatStock: HazmatStockRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<HawIntertracoWeatherheadSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Loading Hazmat STOCK master list & HAW/Intertraco/Weatherhead catalogues...', 0, 1);
+  let masterStock = await loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]);
+  if (masterStock.length === 0 && existingHazmatStock.length > 0) {
+    masterStock = buildHazmatMasterList(existingHazmatStock);
+  }
+
+  const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
+  const brandItems = buildHawIntertracoWeatherheadCatalogueInputs(masterStock);
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const updates: Array<{ id: string; data: FittingInput }> = [];
+  const queuedUpdateIds = new Set<string>();
+  let enrichedHazmatCount = 0;
+
+  // Step 1: Enrich existing primary Hazmat records in-place WITHOUT touching supplierItemCode / jachrisCode
+  for (const rec of nonSample) {
+    const brandUp = (rec.brand || '').trim().toUpperCase();
+    if (EXPANSION_BRANDS.has(brandUp)) continue;
+
+    const primaryHazmatCode = (rec.supplierItemCode || rec.regularCode || '').trim();
+    if (!primaryHazmatCode) continue;
+
+    const enrichment = buildHazmatCrossRefEnrichment(primaryHazmatCode);
+    if (!enrichment) continue;
+
+    const needsDescUpgrade = isGenericHazmatStubDescription(rec.description);
+    const nextDesc = needsDescUpgrade ? enrichment.description : rec.description;
+
+    const existingNotes = (rec.technicalNotes || '').trim();
+    const hasCrossRefNote = existingNotes.toUpperCase().includes(enrichment.crossRefNote.toUpperCase());
+    const nextNotes = hasCrossRefNote
+      ? existingNotes
+      : existingNotes
+        ? `${existingNotes} · Cross-Ref: ${enrichment.crossRefNote}`.slice(0, LIMITS.technicalNotes)
+        : `Cross-Ref: ${enrichment.crossRefNote}`.slice(0, LIMITS.technicalNotes);
+
+    const attrs = extractHazmatAttributes({
+      stockCode: primaryHazmatCode,
+      customerStockCode: rec.jachrisCode,
+      hazmatCode: primaryHazmatCode,
+      itemDescription: nextDesc,
+      section: rec.category,
+    });
+    const nextCategory =
+      rec.category && rec.category !== 'Other'
+        ? rec.category
+        : inferFittingCategory({
+            category: rec.category,
+            description: nextDesc,
+            threadType: rec.threadType || attrs.threadType,
+            connectionType: rec.connectionType || attrs.connectionType,
+            code: primaryHazmatCode,
+          });
+    const nextThread = rec.threadType?.trim() ? rec.threadType : attrs.threadType;
+    const nextSize = rec.size?.trim() ? rec.size : attrs.size;
+    const nextAngle = rec.angle?.trim() ? rec.angle : attrs.angle;
+    const nextConn = rec.connectionType?.trim() ? rec.connectionType : attrs.connectionType;
+
+    const changed =
+      nextDesc !== rec.description ||
+      nextNotes !== existingNotes ||
+      nextCategory !== rec.category ||
+      nextThread !== rec.threadType ||
+      nextSize !== rec.size ||
+      nextAngle !== rec.angle ||
+      nextConn !== rec.connectionType;
+
+    if (changed) {
+      queuedUpdateIds.add(rec.id);
+      enrichedHazmatCount++;
+      updates.push({
+        id: rec.id,
+        data: sanitizeFittingInput({
+          ...rec,
+          category: nextCategory,
+          description: nextDesc,
+          size: nextSize,
+          angle: nextAngle,
+          threadType: nextThread,
+          connectionType: nextConn,
+          technicalNotes: nextNotes,
+          isSample: false,
+        }),
+      });
+    }
+  }
+
+  // Step 2: Match & insert HAW, Intertraco, and Eaton/Weatherhead SKUs deduplicated by brand + compact(regularCode)
+  const existingBrandByKey = new Map<string, FittingRecord>();
+  const existingPrimaryExactCodes = new Set<string>();
+  for (const rec of nonSample) {
+    const brandUp = (rec.brand || '').trim().toUpperCase();
+    const cmpReg = compactCode(rec.regularCode);
+    if (brandUp && cmpReg) {
+      existingBrandByKey.set(`${brandUp}|${cmpReg}`, rec);
+    }
+    for (const raw of [rec.regularCode, rec.supplierItemCode]) {
+      const cmp = compactCode(raw);
+      if (cmp && !EXPANSION_BRANDS.has(brandUp)) {
+        existingPrimaryExactCodes.add(cmp);
+      }
+    }
+  }
+
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of brandItems) {
+    const brandUp = (item.brand || '').trim().toUpperCase();
+    const cmpReg = compactCode(item.regularCode);
+    const existing = existingBrandByKey.get(`${brandUp}|${cmpReg}`);
+
+    if (existing) {
+      if (queuedUpdateIds.has(existing.id)) {
+        skippedDuplicates++;
+        continue;
+      }
+      const nextDesc =
+        !existing.description?.trim() || isGenericHazmatStubDescription(existing.description)
+          ? item.description
+          : existing.description;
+      const nextSupplier = existing.supplierItemCode?.trim()
+        ? existing.supplierItemCode
+        : item.supplierItemCode;
+      const nextNotes = existing.technicalNotes?.trim() ? existing.technicalNotes : item.technicalNotes;
+      const nextMainCat = existing.mainCategory || item.mainCategory;
+      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
+      const nextCategory =
+        existing.category && existing.category !== 'Other' ? existing.category : item.category;
+      const nextThread = existing.threadType?.trim() ? existing.threadType : item.threadType;
+      const nextSize = existing.size?.trim() ? existing.size : item.size;
+      const nextAngle = existing.angle?.trim() ? existing.angle : item.angle;
+      const nextConn = existing.connectionType?.trim() ? existing.connectionType : item.connectionType;
+
+      const changed =
+        nextDesc !== existing.description ||
+        nextSupplier !== existing.supplierItemCode ||
+        nextNotes !== existing.technicalNotes ||
+        nextMainCat !== existing.mainCategory ||
+        nextSubcat !== (existing.subcategory || '') ||
+        nextCategory !== existing.category ||
+        nextThread !== existing.threadType ||
+        nextSize !== existing.size ||
+        nextAngle !== existing.angle ||
+        nextConn !== existing.connectionType;
+
+      if (changed) {
+        queuedUpdateIds.add(existing.id);
+        updates.push({
+          id: existing.id,
+          data: sanitizeFittingInput({
+            ...existing,
+            category: nextCategory,
+            description: nextDesc,
+            size: nextSize,
+            angle: nextAngle,
+            supplierItemCode: nextSupplier,
+            threadType: nextThread,
+            connectionType: nextConn,
+            technicalNotes: nextNotes,
+            mainCategory: nextMainCat,
+            subcategory: nextSubcat,
+            isSample: false,
+          }),
+        });
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    // Never create a duplicate row if an existing primary record already owns this exact compact code
+    // without a distinct brand prefix (already handled in-place in Step 1).
+    if (cmpReg && existingPrimaryExactCodes.has(cmpReg) && !item.supplierItemCode) {
+      skippedDuplicates++;
+      continue;
+    }
+
+    // Guard against hazmatIndex unused variable warning while ensuring Hazmat link consistency
+    if (!item.supplierItemCode && hazmatIndex && cmpReg) {
+      const hit = hazmatIndex.byCode.get(cmpReg)?.[0];
+      if (hit && (hit.hazmatCode || hit.stockCode)) {
+        item.supplierItemCode = (hit.hazmatCode || hit.stockCode).trim();
+      }
+    }
+
+    toInsert.push(item);
+  }
+
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Enriching Hazmat & multi-brand cross-reference records',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      nonSample,
+      (processed, total) =>
+        onProgress?.('Merging HAW, Intertraco & Eaton/Weatherhead codes', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  const hawCount = brandItems.filter((i) => i.brand === 'HAW').length;
+  const intertracoCount = brandItems.filter((i) => i.brand === 'Intertraco').length;
+  const weatherheadCount = brandItems.filter((i) => i.brand === 'Eaton / Weatherhead').length;
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    enrichedHazmatCount,
+    skippedDuplicates,
+    hawCount,
+    intertracoCount,
+    weatherheadCount,
+    totalCatalogItems: brandItems.length,
+  };
+}
+
+export interface PostUploadSyncResult {
+  hazmatUpdated: number;
+  jicFixed: number;
+  crossRefsEnriched: number;
+  brandInserted: number;
+}
+
+/**
+ * Automatically runs after new fittings codes are uploaded while the app is running.
+ * Matches newly imported records against Hazmat Stock (without overwriting existing Hazmat codes),
+ * fixes JIC/adaptor categorization, and enriches/links HAW, Intertraco & Eaton/Weatherhead cross-references.
+ */
+export async function syncCatalogueOnUpload(
+  existingHazmatStock: HazmatStockRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<PostUploadSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Syncing newly uploaded codes with Hazmat STOCK & brand cross-references...', 0, 1);
+  let freshCatalogue = await fetchCatalogueSearchIndex();
+  const masterStock = await loadAuthoritativeHazmatMasterList().catch(() =>
+    existingHazmatStock.length > 0 ? buildHazmatMasterList(existingHazmatStock) : ([] as HazmatStockInput[])
+  );
+
+  let hazmatUpdated = 0;
+  if (masterStock.length > 0) {
+    const hazmatIndex = createHazmatIndex(masterStock);
+    const nonSample = freshCatalogue.filter((f) => !f.isSample);
+    const hazUpdates: Array<{ id: string; data: FittingInput }> = [];
+
+    for (const rec of nonSample) {
+      const match = matchFittingToHazmatEntry(rec, hazmatIndex);
+      if (!match) continue;
+      const { updated, changed } = applyHazmatMatchToFitting(
+        {
+          jachrisCode: rec.jachrisCode,
+          regularCode: rec.regularCode,
+          category: rec.category,
+          description: rec.description,
+          size: rec.size,
+          angle: rec.angle,
+          hoseType: rec.hoseType,
+          gatesCode: rec.gatesCode,
+          supplierItemCode: rec.supplierItemCode,
+          threadType: rec.threadType,
+          connectionType: rec.connectionType,
+          technicalNotes: rec.technicalNotes,
+          isSample: false,
+        },
+        match
+      );
+      if (changed) {
+        hazUpdates.push({ id: rec.id, data: sanitizeFittingInput(updated) });
+      }
+    }
+
+    const CHUNK_SIZE = 380;
+    for (let i = 0; i < hazUpdates.length; i += CHUNK_SIZE) {
+      const chunk = hazUpdates.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        batch.update(doc(db, 'fittings', op.id), {
+          ...op.data,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      try {
+        await batch.commit();
+        onProgress?.(
+          'Matching uploaded fittings to Hazmat codes',
+          Math.min(i + chunk.length, hazUpdates.length),
+          hazUpdates.length
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'fittings');
+      }
+    }
+    hazmatUpdated = hazUpdates.length;
+    if (hazmatUpdated > 0) {
+      freshCatalogue = await fetchCatalogueSearchIndex();
+    }
+  }
+
+  const jicRes = await syncJicCategoryCatalogue(
+    freshCatalogue,
+    existingHazmatStock,
+    (stage, processed, total) => onProgress?.(stage, processed, total)
+  );
+  const jicFixed = jicRes.updatedToJic + jicRes.updatedOtherCategories;
+  if (jicFixed > 0) {
+    freshCatalogue = await fetchCatalogueSearchIndex();
+  }
+
+  const brandRes = await syncHawIntertracoWeatherheadCatalog(
+    freshCatalogue,
+    existingHazmatStock,
+    (stage, processed, total) => onProgress?.(stage, processed, total)
+  );
+
+  return {
+    hazmatUpdated,
+    jicFixed,
+    crossRefsEnriched: brandRes.enrichedHazmatCount,
+    brandInserted: brandRes.inserted,
+  };
+}
+
 export interface HazmatAiAuditChange {
   code: string;
   description: string;
@@ -2202,13 +2583,13 @@ export function mergeThreadGuidesWithFirestore(
     if (!remote) return base;
     return {
       ...base,
-      standardName: remote.standardName || base.standardName,
-      shortCode: remote.shortCode || base.shortCode,
-      threadAngle: remote.threadAngle || base.threadAngle,
-      sealingMethod: remote.sealingMethod || base.sealingMethod,
-      identification: remote.identification || base.identification,
-      measurementGuidance: remote.measurementGuidance || base.measurementGuidance,
-      applicableFittings: remote.applicableFittings || base.applicableFittings,
+      standardName: base.standardName || remote.standardName || '',
+      shortCode: base.shortCode || remote.shortCode || '',
+      threadAngle: base.threadAngle || remote.threadAngle || '',
+      sealingMethod: base.sealingMethod || remote.sealingMethod || '',
+      identification: base.identification || remote.identification || '',
+      measurementGuidance: base.measurementGuidance || remote.measurementGuidance || '',
+      applicableFittings: base.applicableFittings || remote.applicableFittings || '',
     };
   });
 }
