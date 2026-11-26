@@ -5,19 +5,19 @@
   "outputDirectory": "dist",
   "functions": {
     "api/ocr.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "firebase-applet-config.json"
     },
     "api/decode-ai.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "firebase-applet-config.json"
     },
     "api/categorize-fittings.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "firebase-applet-config.json"
     },
     "api/system-overview.ts": {
       "includeFiles": "firebase-applet-config.json"
-    },
-    "api/system-file.ts": {
-      "includeFiles": "{firebase-applet-config.json,server.ts,api/_backend.ts,firestore.rules,firebase-blueprint.json,src/lib/permissions.ts}"
     }
   },
   "rewrites": [

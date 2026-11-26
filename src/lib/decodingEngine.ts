@@ -6,14 +6,7 @@ import {
   SingleDecodeResult,
   StockItemRecord,
 } from '../types/fitting';
-
-function norm(value: string): string {
-  return value.trim().toUpperCase().replace(/\s+/g, ' ');
-}
-
-function compact(value: string): string {
-  return value.trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
-}
+import { compactCode as compact, normCode as norm } from './codeNormalization';
 
 const WEATHERHEAD_BASE_PREFIX_RE =
   /^W?(C(?:3069|3109|3309|5015|5129|5205|5229|5305|5315|5325|3507|3708|3709|5355|5365|5405|5506|5705|5706|5707)|TF(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707))(.+)$/;

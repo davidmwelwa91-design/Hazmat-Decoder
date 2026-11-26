@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -30,6 +30,7 @@ import {
   auditAndSyncHazmatWithAi,
   BOOTSTRAPPED_ADMIN_EMAIL,
   createFitting,
+  CURRENT_CATALOGUE_SEED_VERSION,
   DashboardStats,
   deleteFitting,
   ensureUserProfile,
@@ -43,7 +44,9 @@ import {
   fetchStockItemsIndex,
   importAttachedSoftrDatabase,
   importDefaultMiningStockCsv,
+  markCatalogueSeedVersion,
   mergeThreadGuidesWithFirestore,
+  reconcileCachedWorkspaceWithCloud,
   subscribeUserSearchHistory,
   syncAeroquipCatalog,
   syncGatesAdaptersCatalog,
@@ -62,12 +65,8 @@ import {
   matchFittingToHazmatEntry,
 } from './lib/hazmatMatcher';
 import {
-  buildHazmatCrossRefEnrichment,
-  isGenericHazmatStubDescription,
-} from './data/hawIntertracoWeatherheadCatalogue';
-import {
   computeStatsFromCatalogue,
-  FIRESTORE_CACHE_TTL_MS,
+  computeWorkspaceWatermarks,
   loadCachedWorkspaceSnapshot,
   saveCachedWorkspaceSnapshot,
 } from './lib/localCache';
@@ -75,7 +74,7 @@ import { buildLocalWorkspaceFallback } from './lib/localCatalogueFallback';
 import { inferFittingCategory } from './lib/fittingClassifier';
 import { DEFAULT_FAST_MOVER_SETTINGS } from './lib/stockClassifier';
 import { isStockEligibleForFittingsCatalogue } from './lib/stockToCatalogue';
-import { ClientStockAnalysisResult } from './lib/clientStock';
+import type { ClientStockAnalysisResult } from './lib/clientStock';
 import { getUserCapabilities } from './lib/permissions';
 import {
   FastMoverSettings,
@@ -94,14 +93,38 @@ import {
 import { THREAD_GUIDES } from './data/threadGuides';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
-import { FittingsCatalogue } from './components/FittingsCatalogue';
-import { ThreadGuide } from './components/ThreadGuide';
-import { FastMoversDashboard } from './components/FastMoversDashboard';
-import { InventoryAnalytics } from './components/InventoryAnalytics';
-import { FittingFormModal } from './components/FittingFormModal';
-import { FittingDetailModal } from './components/FittingDetailModal';
-import { ImportExportModal } from './components/ImportExportModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
+
+const FittingsCatalogue = lazy(() =>
+  import('./components/FittingsCatalogue').then((m) => ({ default: m.FittingsCatalogue }))
+);
+const ThreadGuide = lazy(() =>
+  import('./components/ThreadGuide').then((m) => ({ default: m.ThreadGuide }))
+);
+const FastMoversDashboard = lazy(() =>
+  import('./components/FastMoversDashboard').then((m) => ({ default: m.FastMoversDashboard }))
+);
+const InventoryAnalytics = lazy(() =>
+  import('./components/InventoryAnalytics').then((m) => ({ default: m.InventoryAnalytics }))
+);
+const FittingFormModal = lazy(() =>
+  import('./components/FittingFormModal').then((m) => ({ default: m.FittingFormModal }))
+);
+const FittingDetailModal = lazy(() =>
+  import('./components/FittingDetailModal').then((m) => ({ default: m.FittingDetailModal }))
+);
+const ImportExportModal = lazy(() =>
+  import('./components/ImportExportModal').then((m) => ({ default: m.ImportExportModal }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+
+const LazyPanelFallback = (
+  <div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-400">
+    <Loader2 className="w-5 h-5 animate-spin text-blue-400 mr-2" />
+    <span>Loading view...</span>
+  </div>
+);
 
 type NavTab =
   | 'home'
@@ -117,7 +140,8 @@ function computeStartupSyncNeeds(
   records: FittingRecord[],
   stockList: StockItemRecord[],
   isMainAdminUser: boolean,
-  alreadyAttempted: boolean
+  alreadyAttempted: boolean,
+  catalogueSeedVersion?: number
 ) {
   if (!isMainAdminUser || alreadyAttempted) {
     return {
@@ -139,7 +163,12 @@ function computeStartupSyncNeeds(
   const needsInitialDatabaseImport =
     stats.totalCodes === 0 || (stats.sampleCount > 0 && stats.totalCodes <= 20);
 
-  const hasRecords = !needsInitialDatabaseImport && records.length > 0;
+  const hasSeededCloudVersion =
+    typeof catalogueSeedVersion === 'number' &&
+    catalogueSeedVersion >= CURRENT_CATALOGUE_SEED_VERSION &&
+    !needsInitialDatabaseImport;
+
+  const hasRecords = !needsInitialDatabaseImport && records.length > 0 && !hasSeededCloudVersion;
 
   const needsHazmatPdfSync =
     hasRecords &&
@@ -232,7 +261,9 @@ function computeStartupSyncNeeds(
   const needsDefaultStockSeed = stockList.length === 0;
   const needsStockToCatalogueSync =
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
-    (stockList.length > 0 && localStorage.getItem('hazmat_stock_file_v3') !== '1');
+    (!hasSeededCloudVersion &&
+      stockList.length > 0 &&
+      localStorage.getItem('hazmat_stock_file_v3') !== '1');
 
   const anyNeeded =
     needsInitialDatabaseImport ||
@@ -306,6 +337,9 @@ function AppShell() {
   const autoImportedRef = useRef(false);
   const autoStockSeededRef = useRef(false);
   const autoStockToCatalogueSyncedRef = useRef(false);
+  const workspaceSyncGenRef = useRef(0);
+  const threadGuidesSyncedRef = useRef(false);
+  const [reconcilingCloud, setReconcilingCloud] = useState(false);
   const [dataSourceMode, setDataSourceMode] = useState<'firestore' | 'cached' | 'local-fallback'>('firestore');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [quotaBanner, setQuotaBanner] = useState<{
@@ -396,77 +430,217 @@ function AppShell() {
 
   const loadWorkspaceData = useCallback(
     async (profile: UserProfile, forceCloud = false) => {
+      const syncGen = ++workspaceSyncGenRef.current;
+      const canReadAdminData =
+        (profile.role === 'main_admin' || profile.role === 'admin') &&
+        profile.status === 'active';
+      const isMainAdminUser = profile.role === 'main_admin' && profile.status === 'active';
+
       setStatsLoading(true);
       try {
-        const canReadAdminData =
-          (profile.role === 'main_admin' || profile.role === 'admin') &&
-          profile.status === 'active';
+        const cached = await loadCachedWorkspaceSnapshot();
+        if (workspaceSyncGenRef.current !== syncGen) return;
 
-        const isMainAdminUser = profile.role === 'main_admin' && profile.status === 'active';
+        let preloadedFromReconcile: Awaited<
+          ReturnType<typeof reconcileCachedWorkspaceWithCloud>
+        > | null = null;
 
-        // Check IndexedDB snapshot first so normal page reloads don't scan 10,000+ Firestore docs,
-        // unless Main Admin has unsynced startup bundles/stock that must auto-sync on startup.
-        if (!forceCloud) {
-          const cached = await loadCachedWorkspaceSnapshot();
-          if (cached && cached.catalogue.length > 0) {
-            const ageMs = Date.now() - cached.syncedAt;
-            const cacheValid =
-              (cached.source === 'firestore' && ageMs < FIRESTORE_CACHE_TTL_MS) ||
-              (cached.source === 'local-fallback' && ageMs < 15 * 60 * 1000);
-            const hasAdminPriceCache =
-              !canReadAdminData || Array.isArray(cached.hazmatPrices);
-            const cachedNeedsStartupSync =
-              cached.source === 'firestore' &&
-              computeStartupSyncNeeds(
-                cached.catalogue,
-                cached.stockItems || [],
-                isMainAdminUser,
-                autoImportedRef.current
-              ).anyNeeded;
-            if (cacheValid && hasAdminPriceCache && !cachedNeedsStartupSync) {
-              applyWorkspaceSnapshot(
+        if (cached && cached.catalogue.length > 0) {
+          const ageMs = Date.now() - cached.syncedAt;
+          if (!forceCloud && cached.source === 'local-fallback' && ageMs < 15 * 60 * 1000) {
+            applyWorkspaceSnapshot(cached, 'local-fallback', canReadAdminData);
+            setQuotaBanner((prev) => ({
+              active: true,
+              dismissed: prev.dismissed,
+              detail: prev.detail || 'Using local multi-brand fallback until cloud quota resets.',
+            }));
+            return;
+          }
+
+          if (cached.source === 'firestore') {
+            if (!forceCloud) {
+              // Apply local cache immediately for instant startup & decoding,
+              // then verify cloud freshness & apply only incremental deltas.
+              applyWorkspaceSnapshot(cached, 'cached', canReadAdminData);
+              setStatsLoading(false);
+            }
+
+            setReconcilingCloud(true);
+            try {
+              const reconciled = await reconcileCachedWorkspaceWithCloud(
                 cached,
-                cached.source === 'local-fallback' ? 'local-fallback' : 'cached',
                 canReadAdminData
               );
-              if (cached.source === 'local-fallback') {
-                setQuotaBanner((prev) => ({
-                  active: true,
-                  dismissed: prev.dismissed,
-                  detail: prev.detail || 'Using local multi-brand fallback until cloud quota resets.',
-                }));
+              if (workspaceSyncGenRef.current !== syncGen) return;
+
+              if (reconciled.importHistory) {
+                setImportHistory(reconciled.importHistory);
               }
-              return;
+
+              const needsMainAdminBundleSync =
+                isMainAdminUser &&
+                computeStartupSyncNeeds(
+                  reconciled.snapshot.catalogue,
+                  reconciled.snapshot.stockItems,
+                  true,
+                  autoImportedRef.current,
+                  reconciled.snapshot.catalogueSeedVersion
+                ).anyNeeded;
+
+              if (!needsMainAdminBundleSync) {
+                let nextSeedVersion = reconciled.snapshot.catalogueSeedVersion;
+                if (
+                  isMainAdminUser &&
+                  (nextSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION &&
+                  reconciled.snapshot.catalogue.length > 20
+                ) {
+                  nextSeedVersion = CURRENT_CATALOGUE_SEED_VERSION;
+                  void markCatalogueSeedVersion(CURRENT_CATALOGUE_SEED_VERSION).catch(() => {});
+                }
+
+                const finalReconciledSnapshot =
+                  nextSeedVersion !== reconciled.snapshot.catalogueSeedVersion
+                    ? {
+                        ...reconciled.snapshot,
+                        catalogueSeedVersion: nextSeedVersion,
+                        watermarks: reconciled.snapshot.watermarks
+                          ? {
+                              ...reconciled.snapshot.watermarks,
+                              catalogueSeedVersion: nextSeedVersion,
+                            }
+                          : undefined,
+                      }
+                    : reconciled.snapshot;
+
+                if (reconciled.changed) {
+                  applyWorkspaceSnapshot(finalReconciledSnapshot, 'firestore', canReadAdminData);
+                } else {
+                  setDataSourceMode('firestore');
+                  setLastSyncedAt(reconciled.checkedAt);
+                  setFastMoverSettings(finalReconciledSnapshot.fastMoverSettings);
+                  if (finalReconciledSnapshot.defaultPageSize) {
+                    setDefaultPageSize(finalReconciledSnapshot.defaultPageSize);
+                  }
+                }
+                setQuotaBanner({ active: false, dismissed: false, detail: '' });
+
+                const shouldPersistUpdatedCache =
+                  reconciled.changed ||
+                  nextSeedVersion !== reconciled.snapshot.catalogueSeedVersion ||
+                  !cached.watermarks ||
+                  (canReadAdminData && !Array.isArray(cached.hazmatPrices));
+                if (shouldPersistUpdatedCache) {
+                  void saveCachedWorkspaceSnapshot(finalReconciledSnapshot);
+                }
+
+                if (!threadGuidesSyncedRef.current) {
+                  threadGuidesSyncedRef.current = true;
+                  try {
+                    const guidesSnap = await getDocs(collection(db, 'threadGuides'));
+                    if (workspaceSyncGenRef.current === syncGen && !guidesSnap.empty) {
+                      setThreadGuides(
+                        mergeThreadGuidesWithFirestore(
+                          guidesSnap.docs.map((d) => d.data() as Partial<ThreadStandard>)
+                        )
+                      );
+                    }
+                  } catch {
+                    // Verified static THREAD_GUIDES remains active
+                  }
+                }
+                return;
+              }
+
+              preloadedFromReconcile = reconciled;
+            } catch (reconcileErr) {
+              if (!forceCloud) {
+                if (isFirestoreQuotaError(reconcileErr)) {
+                  const detail =
+                    reconcileErr instanceof Error
+                      ? reconcileErr.message
+                      : 'Firestore daily quota exceeded.';
+                  setQuotaBanner((prev) => ({
+                    active: true,
+                    dismissed: prev.active ? prev.dismissed : false,
+                    detail,
+                  }));
+                }
+                // Keep already-applied cached workspace active
+                return;
+              }
+              throw reconcileErr;
+            } finally {
+              setReconcilingCloud(false);
             }
           }
         }
 
-        const [
-          indexRecords,
-          stockRecords,
-          gatesRecords,
-          settings,
-          loadedStockItems,
-          loadedFmSettings,
-          loadedImportHistory,
-          loadedHazmatPrices,
-        ] = await Promise.all([
-          fetchCatalogueSearchIndex(),
-          fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
-          fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
-          fetchAppSettings().catch(() => null),
-          fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
-          fetchFastMoverSettings().catch(() => ({
-            ...DEFAULT_FAST_MOVER_SETTINGS,
-            updatedBy: '',
-          })),
-          canReadAdminData
-            ? fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[])
-            : Promise.resolve([] as StockImportHistoryEntry[]),
-          canReadAdminData
-            ? fetchHazmatPrices().catch(() => [] as HazmatPriceRecord[])
-            : Promise.resolve([] as HazmatPriceRecord[]),
-        ]);
+        let indexRecords: FittingRecord[];
+        let stockRecords: HazmatStockRecord[];
+        let gatesRecords: GatesReferenceRecord[];
+        let loadedStockItems: StockItemRecord[];
+        let loadedFmSettings: FastMoverSettings;
+        let loadedHazmatPrices: HazmatPriceRecord[];
+        let loadedImportHistory: StockImportHistoryEntry[];
+        let loadedDefaultPageSize: number | undefined;
+        let loadedAppSettingsUpdatedAt: unknown;
+        let loadedCatalogueSeedVersion: number | undefined;
+
+        if (preloadedFromReconcile) {
+          indexRecords = preloadedFromReconcile.snapshot.catalogue;
+          stockRecords = preloadedFromReconcile.snapshot.hazmatStock;
+          gatesRecords = preloadedFromReconcile.snapshot.gatesReferences;
+          loadedStockItems = preloadedFromReconcile.snapshot.stockItems;
+          loadedFmSettings = preloadedFromReconcile.snapshot.fastMoverSettings;
+          loadedHazmatPrices = preloadedFromReconcile.snapshot.hazmatPrices || [];
+          loadedDefaultPageSize = preloadedFromReconcile.snapshot.defaultPageSize;
+          loadedCatalogueSeedVersion = preloadedFromReconcile.snapshot.catalogueSeedVersion;
+          loadedAppSettingsUpdatedAt = preloadedFromReconcile.watermarks.appSettingsUpdatedAtMs;
+          loadedImportHistory =
+            preloadedFromReconcile.importHistory ??
+            (canReadAdminData
+              ? await fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[])
+              : []);
+        } else {
+          const [
+            fetchedCatalogue,
+            fetchedHazmatStock,
+            fetchedGates,
+            settings,
+            fetchedStockItems,
+            fetchedFmSettings,
+            fetchedImportHistory,
+            fetchedHazmatPrices,
+          ] = await Promise.all([
+            fetchCatalogueSearchIndex(),
+            fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
+            fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
+            fetchAppSettings().catch(() => null),
+            fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
+            fetchFastMoverSettings().catch(() => ({
+              ...DEFAULT_FAST_MOVER_SETTINGS,
+              updatedBy: '',
+            })),
+            canReadAdminData
+              ? fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[])
+              : Promise.resolve([] as StockImportHistoryEntry[]),
+            canReadAdminData
+              ? fetchHazmatPrices().catch(() => [] as HazmatPriceRecord[])
+              : Promise.resolve([] as HazmatPriceRecord[]),
+          ]);
+          indexRecords = fetchedCatalogue;
+          stockRecords = fetchedHazmatStock;
+          gatesRecords = fetchedGates;
+          loadedDefaultPageSize = settings?.defaultPageSize;
+          loadedCatalogueSeedVersion = settings?.catalogueSeedVersion;
+          loadedAppSettingsUpdatedAt = settings?.updatedAt;
+          loadedStockItems = fetchedStockItems;
+          loadedFmSettings = fetchedFmSettings;
+          loadedImportHistory = fetchedImportHistory;
+          loadedHazmatPrices = fetchedHazmatPrices;
+        }
+
+        if (workspaceSyncGenRef.current !== syncGen) return;
 
         const currentStats = computeStatsFromCatalogue(indexRecords);
         setFastMoverSettings(loadedFmSettings);
@@ -492,7 +666,8 @@ function AppShell() {
           indexRecords,
           loadedStockItems,
           isMainAdminUser,
-          autoImportedRef.current
+          autoImportedRef.current,
+          loadedCatalogueSeedVersion
         );
 
         if (needsInitialDatabaseImport) {
@@ -794,6 +969,18 @@ function AppShell() {
           }
         }
 
+        if (workspaceSyncGenRef.current !== syncGen) return;
+
+        let effectiveSeedVersion = loadedCatalogueSeedVersion;
+        if (
+          isMainAdminUser &&
+          finalCatalogue.length > 20 &&
+          (effectiveSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION
+        ) {
+          effectiveSeedVersion = CURRENT_CATALOGUE_SEED_VERSION;
+          void markCatalogueSeedVersion(CURRENT_CATALOGUE_SEED_VERSION).catch(() => {});
+        }
+
         const syncedAt = Date.now();
         applyWorkspaceSnapshot(
           {
@@ -803,7 +990,7 @@ function AppShell() {
             stockItems: activeStockItems,
             hazmatPrices: loadedHazmatPrices,
             fastMoverSettings: loadedFmSettings,
-            defaultPageSize: settings?.defaultPageSize,
+            defaultPageSize: loadedDefaultPageSize,
             stats: finalStats,
             syncedAt,
             source: 'firestore',
@@ -813,7 +1000,18 @@ function AppShell() {
         );
         setQuotaBanner({ active: false, dismissed: false, detail: '' });
 
-        // Persist full snapshot to IndexedDB so reloads use 0 read units
+        // Persist full snapshot + watermarks to IndexedDB for fast startup & delta checks
+        const watermarks = computeWorkspaceWatermarks({
+          catalogue: finalCatalogue,
+          stockItems: activeStockItems,
+          hazmatStock: finalHazmatStock,
+          gatesReferences: finalGatesRefs,
+          hazmatPrices: canReadAdminData ? loadedHazmatPrices : undefined,
+          appSettingsUpdatedAt: loadedAppSettingsUpdatedAt,
+          catalogueSeedVersion: effectiveSeedVersion,
+          fastMoverSettingsUpdatedAt: loadedFmSettings.updatedAt,
+          importHistoryCount: canReadAdminData ? loadedImportHistory.length : undefined,
+        });
         void saveCachedWorkspaceSnapshot({
           syncedAt,
           source: 'firestore',
@@ -823,13 +1021,16 @@ function AppShell() {
           stockItems: activeStockItems,
           hazmatPrices: canReadAdminData ? loadedHazmatPrices : undefined,
           fastMoverSettings: loadedFmSettings,
-          defaultPageSize: settings?.defaultPageSize,
+          defaultPageSize: loadedDefaultPageSize,
+          catalogueSeedVersion: effectiveSeedVersion,
           stats: finalStats,
+          watermarks,
         });
 
         try {
+          threadGuidesSyncedRef.current = true;
           const guidesSnap = await getDocs(collection(db, 'threadGuides'));
-          if (!guidesSnap.empty) {
+          if (workspaceSyncGenRef.current === syncGen && !guidesSnap.empty) {
             setThreadGuides(
               mergeThreadGuidesWithFirestore(guidesSnap.docs.map((d) => d.data() as Partial<ThreadStandard>))
             );
@@ -845,6 +1046,7 @@ function AppShell() {
         throw err;
       } finally {
         setStatsLoading(false);
+        setReconcilingCloud(false);
       }
     },
     [activateQuotaFallback, applyWorkspaceSnapshot]
@@ -855,6 +1057,9 @@ function AppShell() {
       setFirebaseUser(user);
       setAuthError(null);
       if (!user) {
+        workspaceSyncGenRef.current += 1;
+        threadGuidesSyncedRef.current = false;
+        setReconcilingCloud(false);
         setUserProfile(null);
         setCatalogue([]);
         setHazmatStock([]);
@@ -957,6 +1162,9 @@ function AppShell() {
     }
     const hazCode = (enrichedInput.supplierItemCode || enrichedInput.regularCode || '').trim();
     if (hazCode) {
+      const { buildHazmatCrossRefEnrichment, isGenericHazmatStubDescription } = await import(
+        './data/hawIntertracoWeatherheadCatalogue'
+      );
       const crossRef = buildHazmatCrossRefEnrichment(hazCode);
       if (crossRef) {
         if (isGenericHazmatStubDescription(enrichedInput.description)) {
@@ -1172,22 +1380,26 @@ function AppShell() {
             </div>
             <button
               type="button"
-              disabled={statsLoading}
+              disabled={statsLoading || reconcilingCloud}
               onClick={() => void refreshCatalogue(true)}
               className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] rounded-md transition-colors cursor-pointer disabled:opacity-50"
-              title="Pull latest updates from Cloud Firestore"
+              title="Check for latest updates from Cloud Firestore"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
                 <Cloud className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                 <span className="truncate">
-                  {dataSourceMode === 'local-fallback'
-                    ? 'Local Fallback'
-                    : dataSourceMode === 'cached' && lastSyncedAt
-                      ? `Cached ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                      : 'Cloud Synced'}
+                  {reconcilingCloud
+                    ? 'Checking updates...'
+                    : dataSourceMode === 'local-fallback'
+                      ? 'Local Fallback'
+                      : dataSourceMode === 'cached' && lastSyncedAt
+                        ? `Cached ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : 'Cloud Synced'}
                 </span>
               </span>
-              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${statsLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${statsLoading || reconcilingCloud ? 'animate-spin' : ''}`}
+              />
             </button>
             <button
               type="button"
@@ -1472,81 +1684,83 @@ function AppShell() {
                 />
               )}
 
-              {activeTab === 'fittings' && (
-                <FittingsCatalogue
-                  catalogue={catalogue}
-                  stockItems={stockItems}
-                  fastMoverSettings={fastMoverSettings}
-                  defaultPageSize={defaultPageSize}
-                  isAdmin={isAdmin}
-                  canViewFastMovers={capabilities.canViewFastMovers}
-                  onAddFitting={() => {
-                    setFormMode('create');
-                    setEditingRecord(null);
-                    setPrefillRecord(null);
-                    setFormModalOpen(true);
-                  }}
-                  onViewFitting={(rec) => setDetailRecord(rec)}
-                  onEditFitting={(rec) => {
-                    setFormMode('edit');
-                    setEditingRecord(rec);
-                    setPrefillRecord(null);
-                    setFormModalOpen(true);
-                  }}
-                  onDeleteFitting={handleDeleteRecord}
-                  onOpenImportExport={() => {
-                    setImportModalInitialTab('stock');
-                    setImportModalOpen(true);
-                  }}
-                  onStockUpdated={refreshCatalogue}
-                  selectedStockItemExternally={selectedStockItem}
-                  onClearExternalStockSelection={() => setSelectedStockItem(null)}
-                />
-              )}
+              <Suspense fallback={LazyPanelFallback}>
+                {activeTab === 'fittings' && (
+                  <FittingsCatalogue
+                    catalogue={catalogue}
+                    stockItems={stockItems}
+                    fastMoverSettings={fastMoverSettings}
+                    defaultPageSize={defaultPageSize}
+                    isAdmin={isAdmin}
+                    canViewFastMovers={capabilities.canViewFastMovers}
+                    onAddFitting={() => {
+                      setFormMode('create');
+                      setEditingRecord(null);
+                      setPrefillRecord(null);
+                      setFormModalOpen(true);
+                    }}
+                    onViewFitting={(rec) => setDetailRecord(rec)}
+                    onEditFitting={(rec) => {
+                      setFormMode('edit');
+                      setEditingRecord(rec);
+                      setPrefillRecord(null);
+                      setFormModalOpen(true);
+                    }}
+                    onDeleteFitting={handleDeleteRecord}
+                    onOpenImportExport={() => {
+                      setImportModalInitialTab('stock');
+                      setImportModalOpen(true);
+                    }}
+                    onStockUpdated={refreshCatalogue}
+                    selectedStockItemExternally={selectedStockItem}
+                    onClearExternalStockSelection={() => setSelectedStockItem(null)}
+                  />
+                )}
 
-              {activeTab === 'fast-movers' && capabilities.canViewFastMovers && (
-                <FastMoversDashboard
-                  stockItems={stockItems}
-                  catalogue={catalogue}
-                  fastMoverSettings={fastMoverSettings}
-                  isAdmin={isAdmin}
-                  canViewFastMovers={capabilities.canViewFastMovers}
-                  canConfigureThresholds={capabilities.canManageSettingsAndRules}
-                  clientAnalysis={clientStockAnalysis}
-                  onClientAnalysisChange={setClientStockAnalysis}
-                  onOpenStockItem={(item) => {
-                    const matchedStock = stockItems.find((s) => s.id === item.id);
-                    if (matchedStock) {
-                      setSelectedStockItem(matchedStock);
-                      setActiveTab('fittings');
-                      return;
-                    }
-                    if (item.fittingId) {
-                      const matchedFitting = catalogue.find((f) => f.id === item.fittingId);
-                      if (matchedFitting) {
-                        setDetailRecord(matchedFitting);
+                {activeTab === 'fast-movers' && capabilities.canViewFastMovers && (
+                  <FastMoversDashboard
+                    stockItems={stockItems}
+                    catalogue={catalogue}
+                    fastMoverSettings={fastMoverSettings}
+                    isAdmin={isAdmin}
+                    canViewFastMovers={capabilities.canViewFastMovers}
+                    canConfigureThresholds={capabilities.canManageSettingsAndRules}
+                    clientAnalysis={clientStockAnalysis}
+                    onClientAnalysisChange={setClientStockAnalysis}
+                    onOpenStockItem={(item) => {
+                      const matchedStock = stockItems.find((s) => s.id === item.id);
+                      if (matchedStock) {
+                        setSelectedStockItem(matchedStock);
+                        setActiveTab('fittings');
+                        return;
                       }
-                    }
-                  }}
-                  onOpenThresholdSettings={() => setAdminModalOpen(true)}
-                  onStockUpdated={refreshCatalogue}
-                />
-              )}
+                      if (item.fittingId) {
+                        const matchedFitting = catalogue.find((f) => f.id === item.fittingId);
+                        if (matchedFitting) {
+                          setDetailRecord(matchedFitting);
+                        }
+                      }
+                    }}
+                    onOpenThresholdSettings={() => setAdminModalOpen(true)}
+                    onStockUpdated={refreshCatalogue}
+                  />
+                )}
 
-              {activeTab === 'analytics' && capabilities.canViewInventoryAnalytics && (
-                <InventoryAnalytics
-                  stockItems={stockItems}
-                  canViewInventoryAnalytics={capabilities.canViewInventoryAnalytics}
-                  canViewFastMovers={capabilities.canViewFastMovers}
-                  canViewPrices={capabilities.canViewPrices}
-                  onOpenStockItem={(item) => {
-                    setSelectedStockItem(item);
-                    setActiveTab('fittings');
-                  }}
-                />
-              )}
+                {activeTab === 'analytics' && capabilities.canViewInventoryAnalytics && (
+                  <InventoryAnalytics
+                    stockItems={stockItems}
+                    canViewInventoryAnalytics={capabilities.canViewInventoryAnalytics}
+                    canViewFastMovers={capabilities.canViewFastMovers}
+                    canViewPrices={capabilities.canViewPrices}
+                    onOpenStockItem={(item) => {
+                      setSelectedStockItem(item);
+                      setActiveTab('fittings');
+                    }}
+                  />
+                )}
 
-              {activeTab === 'thread-guide' && <ThreadGuide guides={threadGuides} />}
+                {activeTab === 'thread-guide' && <ThreadGuide guides={threadGuides} />}
+              </Suspense>
             </>
           )}
         </div>
@@ -1558,65 +1772,73 @@ function AppShell() {
       </main>
 
       {/* Modals */}
-      <FittingFormModal
-        isOpen={formModalOpen}
-        mode={formMode}
-        initialRecord={editingRecord}
-        prefill={prefillRecord}
-        canViewPrices={capabilities.canViewPrices}
-        initialHazmatPrice={findHazmatPriceForFitting(editingRecord)}
-        onClose={() => setFormModalOpen(false)}
-        onSubmit={handleFormSubmit}
-        onSaveHazmatPrice={capabilities.canViewPrices ? handleSaveSingleHazmatPrice : undefined}
-      />
+      <Suspense fallback={null}>
+        {formModalOpen && (
+          <FittingFormModal
+            isOpen={formModalOpen}
+            mode={formMode}
+            initialRecord={editingRecord}
+            prefill={prefillRecord}
+            canViewPrices={capabilities.canViewPrices}
+            initialHazmatPrice={findHazmatPriceForFitting(editingRecord)}
+            onClose={() => setFormModalOpen(false)}
+            onSubmit={handleFormSubmit}
+            onSaveHazmatPrice={capabilities.canViewPrices ? handleSaveSingleHazmatPrice : undefined}
+          />
+        )}
 
-      <FittingDetailModal
-        record={detailRecord}
-        linkedStock={linkedDetailStock}
-        hazmatPrice={findHazmatPriceForFitting(detailRecord)}
-        isAdmin={isAdmin}
-        canViewFastMovers={capabilities.canViewFastMovers}
-        canViewPrices={capabilities.canViewPrices}
-        onClose={() => setDetailRecord(null)}
-        onEdit={(rec) => {
-          setFormMode('edit');
-          setEditingRecord(rec);
-          setPrefillRecord(null);
-          setFormModalOpen(true);
-        }}
-        onDelete={handleDeleteRecord}
-      />
+        {detailRecord && (
+          <FittingDetailModal
+            record={detailRecord}
+            linkedStock={linkedDetailStock}
+            hazmatPrice={findHazmatPriceForFitting(detailRecord)}
+            isAdmin={isAdmin}
+            canViewFastMovers={capabilities.canViewFastMovers}
+            canViewPrices={capabilities.canViewPrices}
+            onClose={() => setDetailRecord(null)}
+            onEdit={(rec) => {
+              setFormMode('edit');
+              setEditingRecord(rec);
+              setPrefillRecord(null);
+              setFormModalOpen(true);
+            }}
+            onDelete={handleDeleteRecord}
+          />
+        )}
 
-      <ImportExportModal
-        isOpen={importModalOpen}
-        initialTab={importModalInitialTab}
-        canUploadCatalogue={capabilities.canUploadCatalogue}
-        canRunSystemSyncs={capabilities.canRunSystemSyncs}
-        canViewFastMovers={capabilities.canViewFastMovers}
-        canViewPrices={capabilities.canViewPrices}
-        catalogue={catalogue}
-        hazmatStock={hazmatStock}
-        stockItems={stockItems}
-        hazmatPrices={hazmatPrices}
-        fastMoverSettings={fastMoverSettings}
-        importHistory={importHistory}
-        userEmail={userProfile?.email || ''}
-        sampleCount={stats.sampleCount}
-        onClose={() => setImportModalOpen(false)}
-        onCompleted={refreshCatalogue}
-      />
+        {importModalOpen && (
+          <ImportExportModal
+            isOpen={importModalOpen}
+            initialTab={importModalInitialTab}
+            canUploadCatalogue={capabilities.canUploadCatalogue}
+            canRunSystemSyncs={capabilities.canRunSystemSyncs}
+            canViewFastMovers={capabilities.canViewFastMovers}
+            canViewPrices={capabilities.canViewPrices}
+            catalogue={catalogue}
+            hazmatStock={hazmatStock}
+            stockItems={stockItems}
+            hazmatPrices={hazmatPrices}
+            fastMoverSettings={fastMoverSettings}
+            importHistory={importHistory}
+            userEmail={userProfile?.email || ''}
+            sampleCount={stats.sampleCount}
+            onClose={() => setImportModalOpen(false)}
+            onCompleted={refreshCatalogue}
+          />
+        )}
 
-      {userProfile && (
-        <AdminPanelModal
-          isOpen={adminModalOpen}
-          isMainAdmin={capabilities.isMainAdmin}
-          currentUid={userProfile.uid}
-          stockItems={stockItems}
-          fastMoverSettings={fastMoverSettings}
-          onClose={() => setAdminModalOpen(false)}
-          onSettingsUpdated={refreshCatalogue}
-        />
-      )}
+        {userProfile && adminModalOpen && (
+          <AdminPanelModal
+            isOpen={adminModalOpen}
+            isMainAdmin={capabilities.isMainAdmin}
+            currentUid={userProfile.uid}
+            stockItems={stockItems}
+            fastMoverSettings={fastMoverSettings}
+            onClose={() => setAdminModalOpen(false)}
+            onSettingsUpdated={refreshCatalogue}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

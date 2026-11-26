@@ -1,9 +1,3 @@
-import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
-import {
-  buildHawIntertracoWeatherheadCatalogueInputs,
-  buildHazmatCrossRefEnrichment,
-  isGenericHazmatStubDescription,
-} from '../data/hawIntertracoWeatherheadCatalogue';
 import {
   FastMoverSettings,
   FittingInput,
@@ -25,14 +19,6 @@ import {
   computeStatsFromCatalogue,
   saveCachedWorkspaceSnapshot,
 } from './localCache';
-import { loadAndBuildManuliCatalogueInputs } from './manuliCatalogue';
-import {
-  buildStockImportPreview,
-  parseFittingsCsvText,
-  parseGatesCsvText,
-  parseHazmatStockCsvText,
-  parseStockCsvText,
-} from './spreadsheet';
 import { DEFAULT_FAST_MOVER_SETTINGS } from './stockClassifier';
 import { isStockEligibleForFittingsCatalogue, stockItemToFittingInput } from './stockToCatalogue';
 
@@ -71,6 +57,32 @@ function fittingDedupKey(f: Pick<FittingInput, 'jachrisCode' | 'gatesCode' | 're
  * Used automatically whenever Cloud Firestore daily quota is exhausted and no prior IndexedDB snapshot exists.
  */
 export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspaceSnapshot, 'version'>> {
+  const [
+    aeroquipMod,
+    hawMod,
+    manuliMod,
+    spreadsheetMod,
+  ] = await Promise.all([
+    import('../data/aeroquipCatalogue'),
+    import('../data/hawIntertracoWeatherheadCatalogue'),
+    import('./manuliCatalogue'),
+    import('./spreadsheet'),
+  ]);
+  const { buildAeroquipCatalogueInputs } = aeroquipMod;
+  const {
+    buildHawIntertracoWeatherheadCatalogueInputs,
+    buildHazmatCrossRefEnrichment,
+    isGenericHazmatStubDescription,
+  } = hawMod;
+  const { loadAndBuildManuliCatalogueInputs } = manuliMod;
+  const {
+    buildStockImportPreview,
+    parseFittingsCsvText,
+    parseGatesCsvText,
+    parseHazmatStockCsvText,
+    parseStockCsvText,
+  } = spreadsheetMod;
+
   const [fittingsRes, stockRes, gatesRes, miningRes, manuliResult] = await Promise.all([
     fetch('/assets/aistudio/Fittings_c3c05d12.csv').catch(() => null),
     fetch('/assets/aistudio/STOCK_d02281dd').catch(() => null),

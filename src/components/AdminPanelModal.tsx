@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Code2,
-  Copy,
   Flame,
   Lock,
   RefreshCw,
@@ -52,14 +50,6 @@ interface SystemOverviewResponse {
   };
   geminiConfigured: boolean;
   registeredEndpoints: Array<{ method: string; path: string; access: string }>;
-  coreFiles: string[];
-}
-
-interface SystemFileResponse {
-  fileName: string;
-  content: string;
-  lineCount: number;
-  byteSize: number;
 }
 
 const ROLE_OPTIONS: UserRole[] = ['main_admin', 'admin', 'user'];
@@ -114,10 +104,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Backend & System Diagnostics state (Main Admin only)
   const [systemOverview, setSystemOverview] = useState<SystemOverviewResponse | null>(null);
   const [loadingSystem, setLoadingSystem] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<string>('server.ts');
-  const [fileData, setFileData] = useState<SystemFileResponse | null>(null);
-  const [loadingFile, setLoadingFile] = useState(false);
-  const [copiedFile, setCopiedFile] = useState(false);
 
   useEffect(() => {
     setHoseThreshold(fastMoverSettings.hoseThreshold);
@@ -126,25 +112,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setConsumablesEnabled(fastMoverSettings.consumablesEnabled);
     setUnclassifiedEnabled(fastMoverSettings.unclassifiedEnabled);
   }, [fastMoverSettings]);
-
-  const loadBackendFile = useCallback(async (fileName: string) => {
-    setSelectedFile(fileName);
-    setLoadingFile(true);
-    setError(null);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) throw new Error('Authentication token unavailable.');
-      const res = await fetch(`/api/system-file?name=${encodeURIComponent(fileName)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const parsed = await parseApiJsonResponse<SystemFileResponse>(res, '/api/system-file');
-      setFileData(parsed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to read backend file.');
-    } finally {
-      setLoadingFile(false);
-    }
-  }, []);
 
   const loadSystemOverview = useCallback(async () => {
     if (!isMainAdmin) return;
@@ -158,14 +125,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       });
       const parsed = await parseApiJsonResponse<SystemOverviewResponse>(res, '/api/system-overview');
       setSystemOverview(parsed);
-      const initialFile = parsed.coreFiles[0] || 'server.ts';
-      await loadBackendFile(initialFile);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load backend diagnostics.');
     } finally {
       setLoadingSystem(false);
     }
-  }, [isMainAdmin, loadBackendFile]);
+  }, [isMainAdmin]);
 
   useEffect(() => {
     if (!isOpen || !isMainAdmin) return;
@@ -325,13 +290,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     } finally {
       setSyncingCategories(false);
     }
-  };
-
-  const handleCopySource = () => {
-    if (!fileData?.content) return;
-    navigator.clipboard.writeText(fileData.content);
-    setCopiedFile(true);
-    setTimeout(() => setCopiedFile(false), 1500);
   };
 
   return (
@@ -781,7 +739,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       {/* Registered Express API Endpoints */}
                       <div className="border border-[#222834] rounded-md overflow-hidden">
                         <div className="px-3.5 py-2 bg-[#0B0E14] border-b border-[#222834] text-xs font-medium text-slate-300">
-                          Registered Express Backend Routes
+                          Registered API Routes &amp; Access Controls
                         </div>
                         <div className="divide-y divide-[#1D2330] text-xs">
                           {systemOverview.registeredEndpoints.map((ep) => (
@@ -796,66 +754,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               <span className="text-slate-400">{ep.access}</span>
                             </div>
                           ))}
-                        </div>
-                      </div>
-
-                      {/* Core Source Inspector */}
-                      <div className="border border-[#222834] rounded-md overflow-hidden bg-[#090B0F]">
-                        <div className="px-3.5 py-2.5 bg-[#0B0E14] border-b border-[#222834] flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {systemOverview.coreFiles.map((file) => (
-                              <button
-                                key={file}
-                                type="button"
-                                onClick={() => void loadBackendFile(file)}
-                                className={`px-2.5 py-1 text-xs font-mono rounded transition-colors cursor-pointer ${
-                                  selectedFile === file
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-[#12161F] text-slate-300 hover:text-white border border-[#252D3D]'
-                                }`}
-                              >
-                                {file}
-                              </button>
-                            ))}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-slate-400">
-                            {fileData && (
-                              <span className="font-mono tabular-nums">
-                                {fileData.lineCount} lines · {(fileData.byteSize / 1024).toFixed(1)} KB
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              disabled={!fileData?.content}
-                              onClick={handleCopySource}
-                              className="inline-flex items-center gap-1 px-2 py-1 bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded cursor-pointer disabled:opacity-40"
-                            >
-                              {copiedFile ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                  Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  Copy
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="max-h-80 overflow-auto p-3.5 font-mono text-xs text-slate-200 leading-relaxed">
-                          {loadingFile ? (
-                            <div className="text-slate-400 py-8 text-center">Loading source file...</div>
-                          ) : fileData ? (
-                            <pre className="whitespace-pre">{fileData.content}</pre>
-                          ) : (
-                            <div className="text-slate-400 py-8 text-center">
-                              Select a backend file to inspect.
-                            </div>
-                          )}
                         </div>
                       </div>
                     </>

@@ -374,11 +374,12 @@ service cloud.firestore {
 
     function isValidAppSetting(data) {
       return data.keys().hasAll(['id', 'catalogueName', 'defaultPageSize', 'enableAiPatternFallback', 'updatedBy', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'catalogueName', 'defaultPageSize', 'enableAiPatternFallback', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'catalogueName', 'defaultPageSize', 'enableAiPatternFallback', 'catalogueSeedVersion', 'updatedBy', 'updatedAt']) &&
         isValidId(data.id) &&
         isReqString(data, 'catalogueName', 1, 120) &&
         data.defaultPageSize is int && data.defaultPageSize >= 10 && data.defaultPageSize <= 100 &&
         data.enableAiPatternFallback is bool &&
+        (!('catalogueSeedVersion' in data) || (data.catalogueSeedVersion is int && data.catalogueSeedVersion >= 0 && data.catalogueSeedVersion <= 1000)) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -682,7 +683,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'catalogueName', 'defaultPageSize', 'enableAiPatternFallback',
-          'updatedBy', 'updatedAt'
+          'catalogueSeedVersion', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isMainAdmin();
     }

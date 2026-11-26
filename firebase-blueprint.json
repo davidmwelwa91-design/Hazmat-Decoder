@@ -461,6 +461,10 @@
         "enableAiPatternFallback": {
           "type": "boolean"
         },
+        "catalogueSeedVersion": {
+          "type": "integer",
+          "description": "Completed startup catalogue bundle seed/migration version."
+        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,

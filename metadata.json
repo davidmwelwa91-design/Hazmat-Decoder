@@ -1,6 +1,6 @@
 {
   "name": "Hazmat Fittings Decoder – Fitting Translator",
-  "description": "Engineering reliability.",
+  "description": "Engineering reliability. Keeping industry moving — Hydraulic fittings translation and decoding platform mapping Jachris, regular, Gates, and supplier codes with AI order decoding, OCR, and verified thread guides.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

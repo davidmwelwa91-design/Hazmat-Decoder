@@ -19,23 +19,6 @@ interface FirebaseAppletConfig {
 }
 
 const BOOTSTRAPPED_MAIN_ADMIN_EMAIL = 'davidmwelwa91@gmail.com';
-const ALLOWED_SYSTEM_FILES = [
-  'server.ts',
-  'api/_backend.ts',
-  'shared/edgeBackend.ts',
-  'firestore.rules',
-  'firebase-blueprint.json',
-  'src/lib/permissions.ts',
-] as const;
-
-const SYSTEM_FILE_SUMMARIES: Record<(typeof ALLOWED_SYSTEM_FILES)[number], string> = {
-  'server.ts': 'Local & Node Express server entrypoint serving Vite/dist and mounting /api/* routes.',
-  'api/_backend.ts': 'Node.js & Vercel serverless API handlers for Gemini OCR, AI decode, categorization, and Main Admin diagnostics.',
-  'shared/edgeBackend.ts': 'Web-standard Cloudflare Pages Functions & Workers backend handlers using Gemini REST API and Firebase REST verification.',
-  'firestore.rules': 'Firestore Security Rules enforcing 3-tier RBAC (main_admin, admin, user), active status, and collection permissions.',
-  'firebase-blueprint.json': 'Firestore entity schemas and collection blueprint definitions.',
-  'src/lib/permissions.ts': 'Shared client/server 3-tier role normalization and capability helpers.',
-};
 
 class HttpError extends Error {
   status: number;
@@ -110,15 +93,18 @@ function loadFirebaseConfig(env: EdgeEnv): FirebaseAppletConfig {
   return { projectId, apiKey, firestoreDatabaseId };
 }
 
-async function verifyMainAdminRequest(
+type EdgeUserRole = 'main_admin' | 'admin' | 'user';
+
+async function verifyFirebaseUserRequest(
   request: Request,
-  env: EdgeEnv
-): Promise<{ uid: string; email: string; config: FirebaseAppletConfig }> {
+  env: EdgeEnv,
+  options: { allowedRoles?: EdgeUserRole[]; allowQuotaFallbackForStandardUser?: boolean } = {}
+): Promise<{ uid: string; email: string; role: EdgeUserRole; config: FirebaseAppletConfig }> {
   const authHeader = request.headers.get('authorization') || '';
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   const idToken = match?.[1]?.trim();
   if (!idToken) {
-    throw new HttpError(401, 'Missing Authorization Bearer token.');
+    throw new HttpError(401, 'Missing Authorization Bearer token. Please sign in again.');
   }
 
   const config = loadFirebaseConfig(env);
@@ -144,11 +130,11 @@ async function verifyMainAdminRequest(
   const emailVerified = account?.emailVerified === true;
 
   if (!uid || !email || !emailVerified) {
-    throw new HttpError(401, 'Verified Google account required for Main Admin endpoints.');
+    throw new HttpError(401, 'Verified Google account required.');
   }
 
   if (email.toLowerCase() === BOOTSTRAPPED_MAIN_ADMIN_EMAIL) {
-    return { uid, email, config };
+    return { uid, email, role: 'main_admin', config };
   }
 
   const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -160,7 +146,14 @@ async function verifyMainAdminRequest(
   });
 
   if (!docRes.ok) {
-    throw new HttpError(403, 'Main Admin role could not be verified.');
+    if (
+      docRes.status === 429 &&
+      options.allowQuotaFallbackForStandardUser &&
+      !options.allowedRoles
+    ) {
+      return { uid, email, role: 'user', config };
+    }
+    throw new HttpError(403, 'User profile and active access status could not be verified.');
   }
 
   const docJson = (await docRes.json()) as {
@@ -169,14 +162,35 @@ async function verifyMainAdminRequest(
       status?: { stringValue?: string };
     };
   };
-  const role = docJson.fields?.role?.stringValue || '';
+  const rawRole = docJson.fields?.role?.stringValue || 'user';
+  const role: EdgeUserRole =
+    rawRole === 'main_admin' || rawRole === 'admin' ? rawRole : 'user';
   const status = docJson.fields?.status?.stringValue || '';
 
-  if (role !== 'main_admin' || status !== 'active') {
-    throw new HttpError(403, 'Forbidden: Main Admin access required.');
+  if (status !== 'active') {
+    throw new HttpError(403, 'Forbidden: Active user account required.');
   }
 
-  return { uid, email, config };
+  if (options.allowedRoles && !options.allowedRoles.includes(role)) {
+    throw new HttpError(403, 'Forbidden: Insufficient permissions for this endpoint.');
+  }
+
+  return { uid, email, role, config };
+}
+
+async function verifyActiveUserRequest(request: Request, env: EdgeEnv) {
+  return verifyFirebaseUserRequest(request, env, { allowQuotaFallbackForStandardUser: true });
+}
+
+async function verifyAdminRequest(request: Request, env: EdgeEnv) {
+  return verifyFirebaseUserRequest(request, env, { allowedRoles: ['main_admin', 'admin'] });
+}
+
+async function verifyMainAdminRequest(
+  request: Request,
+  env: EdgeEnv
+): Promise<{ uid: string; email: string; config: FirebaseAppletConfig }> {
+  return verifyFirebaseUserRequest(request, env, { allowedRoles: ['main_admin'] });
 }
 
 function sleep(ms: number): Promise<void> {
@@ -431,13 +445,11 @@ export async function handleEdgeSystemOverview(
         geminiConfigured: Boolean(getSecret(env, 'GEMINI_API_KEY')),
         registeredEndpoints: [
           { method: 'GET', path: '/api/health', access: 'Public' },
-          { method: 'POST', path: '/api/ocr', access: 'App Server' },
-          { method: 'POST', path: '/api/decode-ai', access: 'App Server' },
-          { method: 'POST', path: '/api/categorize-fittings', access: 'App Server' },
+          { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
+          { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
+          { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
           { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
-          { method: 'GET', path: '/api/system-file', access: 'Main Admin (Bearer)' },
         ],
-        coreFiles: [...ALLOWED_SYSTEM_FILES],
       },
       200
     );
@@ -449,57 +461,12 @@ export async function handleEdgeSystemOverview(
   }
 }
 
-export async function handleEdgeSystemFile(
-  request: Request,
-  env: EdgeEnv
-): Promise<Response> {
-  const methodErr = assertMethod(request, 'GET');
-  if (methodErr) return methodErr;
-
-  try {
-    await verifyMainAdminRequest(request, env);
-    const url = new URL(request.url);
-    const requested = (url.searchParams.get('name') || '').trim();
-    const allowedFile = ALLOWED_SYSTEM_FILES.find((f) => f === requested);
-    if (!allowedFile) {
-      return jsonResponse(
-        { error: `File must be one of: ${ALLOWED_SYSTEM_FILES.join(', ')}` },
-        400
-      );
-    }
-
-    const content = [
-      `// ${allowedFile}`,
-      `// Summary: ${SYSTEM_FILE_SUMMARIES[allowedFile]}`,
-      '//',
-      '// Runtime Note:',
-      '// This deployment is running inside a Cloudflare edge isolate without a local repository filesystem.',
-      '// Live API routing (/api/health, /api/ocr, /api/decode-ai, /api/categorize-fittings, /api/system-overview, /api/system-file)',
-      '// is active via shared/edgeBackend.ts. Inspect full repository source files in GitHub or a Node/Vercel runtime.',
-    ].join('\n');
-
-    return jsonResponse(
-      {
-        fileName: allowedFile,
-        content,
-        lineCount: content.split('\n').length,
-        byteSize: new TextEncoder().encode(content).byteLength,
-      },
-      200
-    );
-  } catch (error) {
-    if (error instanceof HttpError) {
-      return jsonResponse({ error: error.message }, error.status);
-    }
-    return jsonResponse({ error: 'Unable to read requested system file.' }, 500);
-  }
-}
-
 export async function handleEdgeOcr(request: Request, env: EdgeEnv): Promise<Response> {
   const methodErr = assertMethod(request, 'POST');
   if (methodErr) return methodErr;
 
   try {
+    await verifyActiveUserRequest(request, env);
     const { mimeType, base64Data, fileName } = await parseJsonBody<{
       mimeType?: string;
       base64Data?: string;
@@ -605,6 +572,7 @@ export async function handleEdgeDecodeAi(request: Request, env: EdgeEnv): Promis
   if (methodErr) return methodErr;
 
   try {
+    await verifyActiveUserRequest(request, env);
     const { lines, catalogueReferences, hazmatStockReferences, gatesReferences } =
       await parseJsonBody<{
         lines?: string[];
@@ -758,6 +726,7 @@ export async function handleEdgeCategorizeFittings(
   if (methodErr) return methodErr;
 
   try {
+    await verifyAdminRequest(request, env);
     const { items } = await parseJsonBody<{
       items?: Array<{
         key: string;
@@ -875,8 +844,6 @@ export async function handleEdgeApiRouter(
       return handleEdgeCategorizeFittings(request, env);
     case '/api/system-overview':
       return handleEdgeSystemOverview(request, env, runtimeEnvironment);
-    case '/api/system-file':
-      return handleEdgeSystemFile(request, env);
     default:
       return jsonResponse({ error: `API route not found: ${pathname}` }, 404);
   }

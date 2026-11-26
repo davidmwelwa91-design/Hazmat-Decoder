@@ -429,6 +429,7 @@ export interface AppSettings {
   catalogueName: string;
   defaultPageSize: number;
   enableAiPatternFallback: boolean;
+  catalogueSeedVersion?: number;
   updatedBy: string;
   updatedAt?: unknown;
 }

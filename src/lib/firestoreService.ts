@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  DocumentData,
   DocumentSnapshot,
   getCountFromServer,
   getDoc,
@@ -10,11 +9,8 @@ import {
   limit,
   onSnapshot,
   orderBy,
-  Query,
   query,
   QueryConstraint,
-  QueryDocumentSnapshot,
-  QuerySnapshot,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -24,23 +20,24 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, isFirestoreQuotaError, OperationType } from './firebase';
-import { clearCachedWorkspaceSnapshot } from './localCache';
-import { parseApiJsonResponse } from './apiResponse';
+import {
+  clearCachedWorkspaceSnapshot,
+  patchCachedFitting,
+  patchCachedHazmatPrice,
+  removeCachedFitting,
+  removeCachedHazmatPrice,
+} from './localCache';
+import { compactCode } from './codeNormalization';
 import {
   AiDecodingHistoryEntry,
-  AppSettings,
   FastMoverSettings,
   FittingInput,
   FittingRecord,
-  GatesReferenceInput,
-  GatesReferenceRecord,
   HazmatPriceInput,
   HazmatPriceRecord,
   HazmatStockInput,
-  HazmatStockRecord,
   ProductCategoryRecord,
   SearchHistoryEntry,
-  StockImportHistoryEntry,
   StockImportPreviewResult,
   StockItemInput,
   StockItemRecord,
@@ -52,144 +49,39 @@ import {
 import { SAMPLE_FITTINGS } from '../data/sampleFittings';
 import { THREAD_GUIDES } from '../data/threadGuides';
 import {
-  buildStockImportPreview,
-  parseFittingsCsvText,
-  parseGatesCsvText,
-  parseHazmatStockCsvText,
-  parseStockCsvText,
-} from './spreadsheet';
-import {
-  CANONICAL_CATEGORIES,
-  inferBestCategoryFromDescription,
-  inferFittingCategory,
-} from './fittingClassifier';
-import {
   computeFastMoverStatus,
   DEFAULT_FAST_MOVER_SETTINGS,
   DEFAULT_PRODUCT_CATEGORIES,
 } from './stockClassifier';
 import {
   applyHazmatMatchToFitting,
-  buildHazmatMasterList,
-  compactCode,
   createHazmatIndex,
-  extractHazmatAttributes,
   HazmatIndex,
-  hazmatStockItemToFittingInput,
   isGenericHazmatLabel,
-  isHazmatItemRepresentedInCatalogue,
   matchFittingToHazmatEntry,
 } from './hazmatMatcher';
 import {
   isStockEligibleForFittingsCatalogue,
   stockItemToFittingInput,
 } from './stockToCatalogue';
-import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
 import {
-  buildHawIntertracoWeatherheadCatalogueInputs,
-  buildHazmatCrossRefEnrichment,
-  isGenericHazmatStubDescription,
-} from '../data/hawIntertracoWeatherheadCatalogue';
-import { loadAndBuildManuliCatalogueInputs } from './manuliCatalogue';
+  cleanStr,
+  fetchCatalogueSearchIndex,
+  loadAuthoritativeHazmatMasterList,
+  makeCompactHazmatPriceCode,
+  makeDeterministicFittingId,
+  makeDeterministicHazmatPriceId,
+  makeSafeDocId,
+  sanitizeFittingInput,
+  sanitizeNum,
+} from './services/catalogueCore';
+
+export * from './services/catalogueCore';
+export * from './services/catalogueMigrations';
+export * from './services/workspaceReconcile';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
-
-// Blueprint maxLength constants (Validation Synchronicity)
-const LIMITS = {
-  id: 128,
-  jachrisCode: 120,
-  regularCode: 120,
-  category: 80,
-  description: 500,
-  size: 60,
-  angle: 40,
-  hoseType: 80,
-  gatesCode: 80,
-  supplierItemCode: 80,
-  threadType: 80,
-  connectionType: 80,
-  technicalNotes: 1500,
-};
-
-function cleanStr(val: unknown, maxLen: number): string {
-  if (typeof val !== 'string') return '';
-  return val.trim().slice(0, maxLen);
-}
-
-function shortHash(input: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
-}
-
-export function makeSafeDocId(raw: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
-  const base = cleaned.slice(0, 90) || 'fit';
-  const suffix = Math.random().toString(36).slice(2, 8);
-  return `${base}_${suffix}`.slice(0, LIMITS.id);
-}
-
-export function makeDeterministicFittingId(input: {
-  jachrisCode: string;
-  regularCode: string;
-  gatesCode: string;
-  supplierItemCode: string;
-  stockItemCode?: string;
-}): string {
-  const stockCode = (input.stockItemCode || '').trim();
-  const primary =
-    input.jachrisCode.trim() ||
-    input.gatesCode.trim() ||
-    input.regularCode.trim() ||
-    input.supplierItemCode.trim() ||
-    stockCode ||
-    'item';
-  const slug = primary
-    .toUpperCase()
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 72);
-  const composite = `${input.jachrisCode}|${input.gatesCode}|${input.regularCode}|${input.supplierItemCode}|${stockCode}`.toUpperCase();
-  const h = shortHash(composite);
-  return `fit_${slug || 'rec'}_${h}`.slice(0, LIMITS.id);
-}
-
-export function sanitizeFittingInput(input: Partial<FittingInput>): FittingInput {
-  const base: FittingInput = {
-    jachrisCode: cleanStr(input.jachrisCode, LIMITS.jachrisCode),
-    regularCode: cleanStr(input.regularCode, LIMITS.regularCode),
-    category: cleanStr(input.category, LIMITS.category),
-    description: cleanStr(input.description, LIMITS.description),
-    size: cleanStr(input.size, LIMITS.size),
-    angle: cleanStr(input.angle, LIMITS.angle),
-    hoseType: cleanStr(input.hoseType, LIMITS.hoseType),
-    gatesCode: cleanStr(input.gatesCode, LIMITS.gatesCode),
-    supplierItemCode: cleanStr(input.supplierItemCode, LIMITS.supplierItemCode),
-    threadType: cleanStr(input.threadType, LIMITS.threadType),
-    connectionType: cleanStr(input.connectionType, LIMITS.connectionType),
-    technicalNotes: cleanStr(input.technicalNotes, LIMITS.technicalNotes),
-    isSample: Boolean(input.isSample),
-  };
-  if (input.stockItemCode !== undefined) base.stockItemCode = cleanStr(input.stockItemCode, 120);
-  if (input.mainCategory !== undefined) base.mainCategory = input.mainCategory;
-  if (input.subcategory !== undefined) base.subcategory = cleanStr(input.subcategory, 100);
-  if (input.brand !== undefined) base.brand = cleanStr(input.brand, 100);
-  if (input.uom !== undefined) base.uom = cleanStr(input.uom, 40);
-  if (typeof input.avgMonthlyDemand === 'number') base.avgMonthlyDemand = input.avgMonthlyDemand;
-  if (typeof input.averageCost === 'number') base.averageCost = input.averageCost;
-  if (typeof input.qtyOnHand === 'number') base.qtyOnHand = input.qtyOnHand;
-  if (typeof input.minStock === 'number') base.minStock = input.minStock;
-  if (typeof input.maxStock === 'number') base.maxStock = input.maxStock;
-  if (input.binLocation !== undefined) base.binLocation = cleanStr(input.binLocation, 60);
-  if (input.bulkLocation !== undefined) base.bulkLocation = cleanStr(input.bulkLocation, 60);
-  if (input.fastMoverStatus !== undefined) base.fastMoverStatus = input.fastMoverStatus;
-  if (input.stockAlertStatus !== undefined) base.stockAlertStatus = input.stockAlertStatus;
-  return base;
-}
+export const CURRENT_CATALOGUE_SEED_VERSION = 1;
 
 // --- User Profiles & RBAC ---
 
@@ -294,7 +186,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
   }
 }
 
-// --- Server-Side Paginated Fittings & Full Index ---
+// --- Server-Side Paginated Fittings & Single CRUD ---
 
 export interface FittingsPageParams {
   pageSize: number;
@@ -341,58 +233,6 @@ export async function fetchFittingsPage(params: FittingsPageParams): Promise<Fit
       lastDoc: docs.length > 0 ? docs[docs.length - 1] : null,
       hasMore,
     };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-/**
- * Fetches catalogue records for cross-field partial search, filter dropdown discovery,
- * and grounding AI decoding requests.
- */
-export async function fetchCatalogueSearchIndex(maxDocs = 25000): Promise<FittingRecord[]> {
-  const path = 'fittings';
-  const PAGE_LIMIT = 5000;
-  try {
-    const results: FittingRecord[] = [];
-    let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
-
-    while (results.length < maxDocs) {
-      const batchLimit = Math.min(PAGE_LIMIT, maxDocs - results.length);
-      const batchQuery: Query<DocumentData> = cursor
-        ? query(collection(db, path), startAfter(cursor), limit(batchLimit))
-        : query(collection(db, path), limit(batchLimit));
-      const snap: QuerySnapshot<DocumentData> = await getDocs(batchQuery);
-      for (const d of snap.docs) {
-        results.push(d.data() as FittingRecord);
-      }
-      if (snap.docs.length < batchLimit) {
-        break;
-      }
-      cursor = snap.docs[snap.docs.length - 1];
-    }
-
-    return results;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchHazmatStockIndex(maxDocs = 5000): Promise<HazmatStockRecord[]> {
-  const path = 'hazmatStock';
-  try {
-    const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
-    return snap.docs.map((d) => d.data() as HazmatStockRecord);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchGatesReferencesIndex(maxDocs = 1000): Promise<GatesReferenceRecord[]> {
-  const path = 'gatesReferences';
-  try {
-    const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
-    return snap.docs.map((d) => d.data() as GatesReferenceRecord);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -448,9 +288,10 @@ export async function createFitting(input: FittingInput): Promise<FittingRecord>
       updatedAt: serverTimestamp(),
     };
     await setDoc(doc(db, 'fittings', id), payload);
-    void clearCachedWorkspaceSnapshot();
     const saved = await getDoc(doc(db, 'fittings', id));
-    return saved.data() as FittingRecord;
+    const record = saved.data() as FittingRecord;
+    void patchCachedFitting(record);
+    return record;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -475,9 +316,10 @@ export async function updateFitting(id: string, input: FittingInput): Promise<Fi
       ...clean,
       updatedAt: serverTimestamp(),
     });
-    void clearCachedWorkspaceSnapshot();
     const saved = await getDoc(doc(db, 'fittings', id));
-    return saved.data() as FittingRecord;
+    const record = saved.data() as FittingRecord;
+    void patchCachedFitting(record);
+    return record;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -487,7 +329,7 @@ export async function deleteFitting(id: string): Promise<void> {
   const path = `fittings/${id}`;
   try {
     await deleteDoc(doc(db, 'fittings', id));
-    void clearCachedWorkspaceSnapshot();
+    void removeCachedFitting(id);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -521,1865 +363,6 @@ export async function seedSampleFittings(): Promise<number> {
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'fittings');
   }
-}
-
-export async function clearSampleFittings(): Promise<number> {
-  const path = 'fittings';
-  try {
-    const snap = await getDocs(query(collection(db, path), where('isSample', '==', true)));
-    if (snap.empty) return 0;
-
-    let deleted = 0;
-    const docs = snap.docs;
-    for (let i = 0; i < docs.length; i += 400) {
-      const chunk = docs.slice(i, i + 400);
-      const batch = writeBatch(db);
-      for (const d of chunk) {
-        batch.delete(d.ref);
-        deleted++;
-      }
-      await batch.commit();
-    }
-    return deleted;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-export interface BulkImportSummary {
-  inserted: number;
-  updated: number;
-  skipped: number;
-  errors: number;
-}
-
-function makeFittingDedupKey(input: {
-  jachrisCode: string;
-  gatesCode: string;
-  regularCode: string;
-  supplierItemCode: string;
-  stockItemCode?: string;
-}): string {
-  const j = input.jachrisCode.trim().toUpperCase();
-  const r = input.regularCode.trim().toUpperCase();
-  const g = input.gatesCode.trim().toUpperCase();
-  const s = input.supplierItemCode.trim().toUpperCase();
-  const st = (input.stockItemCode || '').trim().toUpperCase();
-  if (j && !r && !g && !s && !st) return `J:${j}`;
-  return `C:${j}|${g}|${r}|${s}|${st}`;
-}
-
-export async function bulkImportFittings(
-  rows: FittingInput[],
-  mode: 'skip-duplicates' | 'update-duplicates',
-  existingCatalogue: FittingRecord[],
-  onProgress?: (processed: number, total: number) => void
-): Promise<BulkImportSummary> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  const existingByKey = new Map<string, FittingRecord>();
-  const existingByJachris = new Map<string, FittingRecord[]>();
-  for (const rec of existingCatalogue) {
-    existingByKey.set(makeFittingDedupKey(rec), rec);
-    const j = rec.jachrisCode.trim().toUpperCase();
-    if (j) {
-      const list = existingByJachris.get(j) || [];
-      list.push(rec);
-      existingByJachris.set(j, list);
-    }
-  }
-
-  const seenInBatch = new Set<string>();
-  const summary: BulkImportSummary = { inserted: 0, updated: 0, skipped: 0, errors: 0 };
-
-  const operations: Array<{
-    type: 'set' | 'update';
-    id: string;
-    data: FittingInput;
-  }> = [];
-
-  for (const rawRow of rows) {
-    const clean = sanitizeFittingInput({ ...rawRow, isSample: false });
-    if (
-      !clean.jachrisCode &&
-      !clean.regularCode &&
-      !clean.gatesCode &&
-      !clean.supplierItemCode &&
-      !clean.stockItemCode
-    ) {
-      summary.errors++;
-      continue;
-    }
-    const key = makeFittingDedupKey(clean);
-    if (seenInBatch.has(key)) {
-      summary.skipped++;
-      continue;
-    }
-    seenInBatch.add(key);
-
-    let existing = existingByKey.get(key);
-    if (!existing && clean.jachrisCode) {
-      const jHits = existingByJachris.get(clean.jachrisCode.toUpperCase()) || [];
-      if (jHits.length === 1) {
-        const candidate = jHits[0];
-        const hasMatchingReg =
-          Boolean(clean.regularCode && candidate.regularCode) &&
-          compactCode(clean.regularCode) === compactCode(candidate.regularCode);
-        const hasMatchingSup =
-          Boolean(clean.supplierItemCode && candidate.supplierItemCode) &&
-          compactCode(clean.supplierItemCode) === compactCode(candidate.supplierItemCode);
-        const conflictReg =
-          Boolean(clean.regularCode && candidate.regularCode) &&
-          compactCode(clean.regularCode) !== compactCode(candidate.regularCode);
-        const conflictSup =
-          Boolean(clean.supplierItemCode && candidate.supplierItemCode) &&
-          compactCode(clean.supplierItemCode) !== compactCode(candidate.supplierItemCode);
-        if ((hasMatchingReg || hasMatchingSup) && !conflictReg && !conflictSup) {
-          existing = candidate;
-        }
-      }
-    }
-
-    if (existing) {
-      if (mode === 'skip-duplicates') {
-        summary.skipped++;
-        continue;
-      }
-      operations.push({ type: 'update', id: existing.id, data: clean });
-      summary.updated++;
-    } else {
-      const id = makeDeterministicFittingId(clean);
-      operations.push({ type: 'set', id, data: clean });
-      summary.inserted++;
-    }
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
-    const chunk = operations.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      const ref = doc(db, 'fittings', op.id);
-      if (op.type === 'set') {
-        batch.set(ref, {
-          id: op.id,
-          ...op.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(ref, {
-          ...op.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      onProgress?.(Math.min(i + chunk.length, operations.length), operations.length);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  if (operations.length > 0) {
-    void clearCachedWorkspaceSnapshot();
-  }
-  return summary;
-}
-
-export async function bulkImportHazmatStock(
-  items: HazmatStockInput[],
-  existingStock: HazmatStockRecord[],
-  onProgress?: (processed: number, total: number) => void,
-  removeStale = false
-): Promise<number> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  const existingIds = new Set(existingStock.map((s) => s.id));
-  const seenKeys = new Set<string>();
-  const targetIds = new Set<string>();
-  const toWrite: Array<{ id: string; data: HazmatStockInput; exists: boolean }> = [];
-
-  for (let idx = 0; idx < items.length; idx++) {
-    const item = items[idx];
-    const stockCode = cleanStr(item.stockCode, 80);
-    const customerStockCode = cleanStr(item.customerStockCode, 80);
-    const hazmatCode = cleanStr(item.hazmatCode, 80);
-    const itemDescription = cleanStr(item.itemDescription, 300);
-    const section = cleanStr(item.section, 80);
-
-    if (!stockCode && !customerStockCode && !hazmatCode) continue;
-
-    const dedup = `${stockCode}|${customerStockCode}|${hazmatCode}`.toUpperCase();
-    const uniqueDedup = seenKeys.has(dedup) ? `${dedup}|${idx}` : dedup;
-    seenKeys.add(dedup);
-
-    const slug = (customerStockCode || stockCode || hazmatCode || 'hs')
-      .toUpperCase()
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .replace(/_+/g, '_')
-      .slice(0, 60);
-    const id = `hs_${slug}_${shortHash(uniqueDedup)}`.slice(0, LIMITS.id);
-
-    targetIds.add(id);
-    toWrite.push({
-      id,
-      exists: existingIds.has(id),
-      data: { stockCode, customerStockCode, hazmatCode, itemDescription, section },
-    });
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < toWrite.length; i += CHUNK_SIZE) {
-    const chunk = toWrite.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      const ref = doc(db, 'hazmatStock', op.id);
-      if (op.exists) {
-        batch.update(ref, {
-          ...op.data,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(ref, {
-          id: op.id,
-          ...op.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      onProgress?.(Math.min(i + chunk.length, toWrite.length), toWrite.length);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'hazmatStock');
-    }
-  }
-
-  if (removeStale && toWrite.length > 0) {
-    const staleIds = existingStock.filter((s) => !targetIds.has(s.id)).map((s) => s.id);
-    for (let i = 0; i < staleIds.length; i += CHUNK_SIZE) {
-      const chunk = staleIds.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      for (const staleId of chunk) {
-        batch.delete(doc(db, 'hazmatStock', staleId));
-      }
-      try {
-        await batch.commit();
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, 'hazmatStock');
-      }
-    }
-  }
-
-  return toWrite.length;
-}
-
-export async function bulkImportGatesReferences(
-  refs: GatesReferenceInput[],
-  onProgress?: (processed: number, total: number) => void
-): Promise<number> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  const CHUNK_SIZE = 380;
-  let written = 0;
-  for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
-    const chunk = refs.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const item of chunk) {
-      const abbreviation = cleanStr(item.abbreviation, 40);
-      if (!abbreviation) continue;
-      const number = cleanStr(item.number, 20);
-      const description = cleanStr(item.description, 240);
-      const slug = abbreviation.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
-      const id = `gates_${slug}_${shortHash(abbreviation + '|' + number)}`.slice(0, LIMITS.id);
-      batch.set(doc(db, 'gatesReferences', id), {
-        id,
-        abbreviation,
-        number,
-        description,
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-      written++;
-    }
-    try {
-      await batch.commit();
-      onProgress?.(Math.min(i + chunk.length, refs.length), refs.length);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'gatesReferences');
-    }
-  }
-  return written;
-}
-
-export interface AttachedDatabaseImportResult {
-  fittingsSummary: BulkImportSummary;
-  hazmatStockImported: number;
-  gatesRefsImported: number;
-  samplesCleared: number;
-}
-
-export const HAZMAT_STOCK_FILE_PATH = '/assets/aistudio/STOCK_d02281dd';
-
-async function loadAuthoritativeHazmatMasterList(): Promise<HazmatStockInput[]> {
-  const res = await fetch(HAZMAT_STOCK_FILE_PATH);
-  if (!res.ok) {
-    throw new Error(`Could not load Hazmat Stock file (${HAZMAT_STOCK_FILE_PATH}).`);
-  }
-  const csvText = await res.text();
-  const parsed = parseHazmatStockCsvText(csvText);
-  return buildHazmatMasterList(parsed);
-}
-
-/**
- * Fetches and imports the user's attached CSV datasets from /assets/aistudio/:
- * - Fittings_c3c05d12.csv (2,286 fittings)
- * - STOCK_d02281dd (authoritative Hazmat Stock cross-references & Hazmat Fittings codes)
- * - Gates_1_8d7fdf13.csv (209 Gates end abbreviations)
- */
-export async function importAttachedSoftrDatabase(
-  existingCatalogue: FittingRecord[],
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<AttachedDatabaseImportResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Fetching attached CSV & Hazmat STOCK files...', 0, 1);
-  const [fittingsRes, stockRes, gatesRes] = await Promise.all([
-    fetch('/assets/aistudio/Fittings_c3c05d12.csv'),
-    fetch(HAZMAT_STOCK_FILE_PATH),
-    fetch('/assets/aistudio/Gates_1_8d7fdf13.csv'),
-  ]);
-
-  if (!fittingsRes.ok) {
-    throw new Error('Could not load attached Fittings CSV file.');
-  }
-
-  const [fittingsCsv, stockCsv, gatesCsv] = await Promise.all([
-    fittingsRes.text(),
-    stockRes.ok ? stockRes.text() : Promise.resolve(''),
-    gatesRes.ok ? gatesRes.text() : Promise.resolve(''),
-  ]);
-
-  const parsedFittings = parseFittingsCsvText(fittingsCsv).records;
-  const parsedCsvStock = stockCsv ? parseHazmatStockCsvText(stockCsv) : [];
-  const masterStock = buildHazmatMasterList(parsedCsvStock);
-  const parsedGates = gatesCsv ? parseGatesCsvText(gatesCsv) : [];
-
-  // Match existing Fittings records against Hazmat Stock PDF/CSV and apply Hazmat code names (e.g. R2AT16, BSPF1212)
-  const combinedFittings: FittingInput[] = [];
-  if (masterStock.length > 0) {
-    const hazmatIndex = createHazmatIndex(masterStock);
-    for (const fit of parsedFittings) {
-      const match = matchFittingToHazmatEntry(fit, hazmatIndex);
-      if (match) {
-        combinedFittings.push(applyHazmatMatchToFitting(fit, match).updated);
-      } else {
-        combinedFittings.push(fit);
-      }
-    }
-
-    // Add all unrepresented Hazmat Stock PDF/CSV items (including all Hazmat hoses like R2AT04..32)
-    for (const st of masterStock) {
-      const input = hazmatStockItemToFittingInput(st);
-      if (!isHazmatItemRepresentedInCatalogue(st, combinedFittings)) {
-        combinedFittings.push(input);
-      }
-    }
-  } else {
-    combinedFittings.push(...parsedFittings);
-  }
-
-  onProgress?.('Clearing starter sample records...', 0, 1);
-  const samplesCleared = await clearSampleFittings();
-  const nonSampleExisting = existingCatalogue.filter((f) => !f.isSample);
-
-  const fittingsSummary = await bulkImportFittings(
-    combinedFittings,
-    'update-duplicates',
-    nonSampleExisting,
-    (processed, total) => onProgress?.('Importing Fittings & Hazmat catalogue', processed, total)
-  );
-
-  let hazmatStockImported = 0;
-  if (masterStock.length > 0) {
-    hazmatStockImported = await bulkImportHazmatStock(
-      masterStock,
-      existingHazmatStock,
-      (processed, total) => onProgress?.('Importing Hazmat stock cross-references', processed, total),
-      true
-    );
-  }
-
-  let gatesRefsImported = 0;
-  if (parsedGates.length > 0) {
-    gatesRefsImported = await bulkImportGatesReferences(
-      parsedGates,
-      (processed, total) => onProgress?.('Importing Gates abbreviations', processed, total)
-    );
-  }
-
-  return {
-    fittingsSummary,
-    hazmatStockImported,
-    gatesRefsImported,
-    samplesCleared,
-  };
-}
-
-export interface HazmatPdfSyncResult {
-  updatedExisting: number;
-  insertedFromPdf: number;
-  hazmatStockCount: number;
-}
-
-/**
- * Idempotently syncs existing Firestore fittings against the authoritative Hazmat Stock
- * PDF/CSV list (setting Hazmat code names under supplierItemCode such as R2AT04..R2AT32,
- * BSPF1212, D560000-20NS) and inserts any missing hoses/fittings from Hazmat Stock.
- */
-export async function syncHazmatPdfCatalog(
-  existingCatalogue: FittingRecord[],
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<HazmatPdfSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Loading Hazmat Fittings codes from STOCK file...', 0, 1);
-  const masterStock = await loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]);
-
-  if (masterStock.length === 0) {
-    return { updatedExisting: 0, insertedFromPdf: 0, hazmatStockCount: 0 };
-  }
-
-  // 1. Update hazmatStock collection with authoritative STOCK file rows
-  const hazmatStockCount = await bulkImportHazmatStock(
-    masterStock,
-    existingHazmatStock,
-    (processed, total) => onProgress?.('Syncing Hazmat Stock reference sheet', processed, total),
-    true
-  );
-
-  // 2. Match & update existing fittings records with their Hazmat code names
-  const hazmatIndex = createHazmatIndex(masterStock);
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const simulatedCatalogue: Array<
-    Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode' | 'category' | 'description'>
-  > = [];
-
-  for (const rec of nonSample) {
-    const match = matchFittingToHazmatEntry(rec, hazmatIndex);
-    if (match) {
-      const { updated, changed } = applyHazmatMatchToFitting(
-        {
-          jachrisCode: rec.jachrisCode,
-          regularCode: rec.regularCode,
-          category: rec.category,
-          description: rec.description,
-          size: rec.size,
-          angle: rec.angle,
-          hoseType: rec.hoseType,
-          gatesCode: rec.gatesCode,
-          supplierItemCode: rec.supplierItemCode,
-          threadType: rec.threadType,
-          connectionType: rec.connectionType,
-          technicalNotes: rec.technicalNotes,
-          isSample: false,
-        },
-        match
-      );
-      simulatedCatalogue.push(updated);
-      if (changed) {
-        updates.push({ id: rec.id, data: sanitizeFittingInput(updated) });
-      }
-    } else {
-      simulatedCatalogue.push(rec);
-    }
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Applying Hazmat codes to existing fittings',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  // 3. Insert unrepresented hoses & fittings from Hazmat Stock PDF/CSV
-  const toInsert: FittingInput[] = [];
-  for (const st of masterStock) {
-    if (!isHazmatItemRepresentedInCatalogue(st, simulatedCatalogue)) {
-      const itemInput = hazmatStockItemToFittingInput(st);
-      toInsert.push(itemInput);
-      simulatedCatalogue.push(itemInput);
-    }
-  }
-
-  let insertedFromPdf = 0;
-  if (toInsert.length > 0) {
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      nonSample,
-      (processed, total) => onProgress?.('Adding Hazmat hoses & fittings to catalogue', processed, total)
-    );
-    insertedFromPdf = summary.inserted;
-  }
-
-  return {
-    updatedExisting: updates.length,
-    insertedFromPdf,
-    hazmatStockCount,
-  };
-}
-
-export interface GatesAdaptersSyncResult {
-  updatedExisting: number;
-  insertedMissing: number;
-}
-
-/**
- * Idempotently syncs existing Firestore Gates Adapter records (G6xxxx/G73xxx) against
- * the verified Gates Adapters catalog CSV: inserts any missing codes (e.g. G60301-0404X)
- * and updates reclassified categories (C61/C62 flanges, plugs/caps/sleeves) & threadTypes.
- */
-export async function syncGatesAdaptersCatalog(
-  existingCatalogue: FittingRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<GatesAdaptersSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Loading verified Gates Adapters catalogue...', 0, 1);
-  const res = await fetch('/assets/aistudio/Fittings_c3c05d12.csv');
-  if (!res.ok) {
-    throw new Error('Could not load attached Fittings CSV file.');
-  }
-  const csvText = await res.text();
-  const parsed = parseFittingsCsvText(csvText).records;
-  const gatesRows = parsed.filter((r) =>
-    /^G(?:6\d{4}|73\d{3})-/.test((r.supplierItemCode || '').trim().toUpperCase())
-  );
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const existingBySupplier = new Map<string, FittingRecord>();
-  for (const rec of nonSample) {
-    for (const raw of [rec.supplierItemCode, rec.gatesCode]) {
-      const code = (raw || '').trim().toUpperCase();
-      if (code && !existingBySupplier.has(code)) {
-        existingBySupplier.set(code, rec);
-      }
-    }
-  }
-
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const toInsert: FittingInput[] = [];
-
-  for (const row of gatesRows) {
-    const sup = (row.supplierItemCode || '').trim().toUpperCase();
-    const existing = existingBySupplier.get(sup);
-    if (!existing) {
-      toInsert.push(row);
-      continue;
-    }
-
-    const nextCategory = row.category || existing.category;
-    const nextThread = existing.threadType || row.threadType;
-    const nextSize = existing.size || row.size;
-    const nextAngle = existing.angle || row.angle;
-    const nextDesc = existing.description || row.description;
-
-    if (
-      nextCategory !== existing.category ||
-      nextThread !== existing.threadType ||
-      nextSize !== existing.size ||
-      nextAngle !== existing.angle ||
-      nextDesc !== existing.description
-    ) {
-      updates.push({
-        id: existing.id,
-        data: sanitizeFittingInput({
-          jachrisCode: existing.jachrisCode,
-          regularCode: existing.regularCode,
-          category: nextCategory,
-          description: nextDesc,
-          size: nextSize,
-          angle: nextAngle,
-          hoseType: existing.hoseType,
-          gatesCode: existing.gatesCode || row.gatesCode,
-          supplierItemCode: existing.supplierItemCode || row.supplierItemCode,
-          threadType: nextThread,
-          connectionType: existing.connectionType || row.connectionType,
-          technicalNotes: existing.technicalNotes || row.technicalNotes,
-          isSample: false,
-        }),
-      });
-    }
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Updating Gates Adapter categories & thread types',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  let insertedMissing = 0;
-  if (toInsert.length > 0) {
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      nonSample,
-      (processed, total) => onProgress?.('Adding missing Gates Adapter codes', processed, total)
-    );
-    insertedMissing = summary.inserted;
-  }
-
-  return {
-    updatedExisting: updates.length,
-    insertedMissing,
-  };
-}
-
-export interface JicCategorySyncResult {
-  updatedToJic: number;
-  updatedOtherCategories: number;
-}
-
-/**
- * Scans the entire Firestore `fittings` catalogue (including Hazmat Stock additions
- * and Gates pure-JIC series) and moves all JIC fittings into the `JIC` category,
- * enriching missing JIC 37° threadType, size, angle, and connectionType fields.
- */
-export async function syncJicCategoryCatalogue(
-  existingCatalogue: FittingRecord[],
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<JicCategorySyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Scanning catalogue for JIC fittings...', 0, 1);
-
-  const stockByCode = new Map<string, HazmatStockRecord>();
-  for (const s of existingHazmatStock) {
-    for (const raw of [s.hazmatCode, s.stockCode]) {
-      const k = compactCode(raw);
-      if (k && !stockByCode.has(k)) stockByCode.set(k, s);
-    }
-  }
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const updates: Array<{ id: string; data: FittingInput; toJic: boolean }> = [];
-
-  for (const rec of nonSample) {
-    const codeStr = [rec.jachrisCode, rec.regularCode, rec.gatesCode, rec.supplierItemCode]
-      .filter(Boolean)
-      .join(' ');
-    const stockRef =
-      stockByCode.get(compactCode(rec.supplierItemCode)) ||
-      stockByCode.get(compactCode(rec.regularCode));
-
-    const inferredCategory = inferFittingCategory({
-      category: rec.category,
-      description: rec.description,
-      threadType: rec.threadType,
-      connectionType: rec.connectionType,
-      section: stockRef?.section,
-      code: codeStr,
-    });
-
-    const isMisclassifiedAdaptor =
-      rec.category === 'Hose ferrule' &&
-      inferredCategory === 'Adapter / plug' &&
-      /^(WC|WTF|D1BJ|D1B0)/i.test((rec.supplierItemCode || rec.regularCode || '').trim());
-
-    const shouldMoveToJic = inferredCategory === 'JIC' && rec.category !== 'JIC';
-    if (!shouldMoveToJic && !isMisclassifiedAdaptor) {
-      continue;
-    }
-
-    const attrs = stockRef
-      ? extractHazmatAttributes({
-          stockCode: stockRef.stockCode,
-          customerStockCode: stockRef.customerStockCode,
-          hazmatCode: stockRef.hazmatCode,
-          itemDescription: stockRef.itemDescription,
-          section: stockRef.section,
-        })
-      : { hoseType: '', size: '', angle: '', threadType: '', connectionType: '' };
-
-    const nextThread =
-      rec.threadType || attrs.threadType || (inferredCategory === 'JIC' ? 'JIC 37°' : '');
-    const nextSize = rec.size || attrs.size;
-    const nextAngle = rec.angle || attrs.angle;
-    const nextConn = rec.connectionType || attrs.connectionType;
-
-    updates.push({
-      id: rec.id,
-      toJic: shouldMoveToJic,
-      data: sanitizeFittingInput({
-        jachrisCode: rec.jachrisCode,
-        regularCode: rec.regularCode,
-        category: inferredCategory,
-        description: rec.description,
-        size: nextSize,
-        angle: nextAngle,
-        hoseType: rec.hoseType,
-        gatesCode: rec.gatesCode,
-        supplierItemCode: rec.supplierItemCode,
-        threadType: nextThread,
-        connectionType: nextConn,
-        technicalNotes: rec.technicalNotes,
-        isSample: false,
-      }),
-    });
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Moving JIC fittings to JIC category',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  return {
-    updatedToJic: updates.filter((u) => u.toJic).length,
-    updatedOtherCategories: updates.filter((u) => !u.toJic).length,
-  };
-}
-
-export interface AeroquipSyncResult {
-  inserted: number;
-  updatedExisting: number;
-  skippedDuplicates: number;
-  totalCatalogItems: number;
-}
-
-/**
- * Idempotently imports all Aeroquip Performance Products (by Danfoss) fittings,
- * adapters, couplings, service parts, and preassembled hose assemblies into `fittings`
- * with zero duplicates against existing catalogue records.
- */
-export async function syncAeroquipCatalog(
-  existingCatalogue: FittingRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<AeroquipSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Preparing Aeroquip Fittings & Hoses catalogue...', 0, 1);
-  const aeroquipItems = buildAeroquipCatalogueInputs();
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const byExactCode = new Map<string, FittingRecord>();
-  const byCompactCode = new Map<string, FittingRecord>();
-
-  for (const rec of nonSample) {
-    for (const raw of [
-      rec.supplierItemCode,
-      rec.regularCode,
-      rec.jachrisCode,
-      rec.gatesCode,
-      rec.stockItemCode || '',
-    ]) {
-      const up = raw.trim().toUpperCase();
-      if (up && !byExactCode.has(up)) {
-        byExactCode.set(up, rec);
-      }
-      const cmp = compactCode(raw);
-      if (cmp && !byCompactCode.has(cmp)) {
-        byCompactCode.set(cmp, rec);
-      }
-    }
-  }
-
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const toInsert: FittingInput[] = [];
-  let skippedDuplicates = 0;
-
-  for (const item of aeroquipItems) {
-    const code = item.supplierItemCode.trim().toUpperCase();
-    const cmp = compactCode(code);
-    const existing = byExactCode.get(code) || (cmp ? byCompactCode.get(cmp) : undefined);
-
-    if (existing) {
-      const nextBrand = existing.brand?.trim() ? existing.brand : item.brand;
-      const nextDesc = existing.description?.trim() ? existing.description : item.description;
-      const nextNotes = existing.technicalNotes?.trim()
-        ? existing.technicalNotes
-        : item.technicalNotes;
-      const nextMainCat = existing.mainCategory || item.mainCategory;
-      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
-      const nextCategory =
-        existing.category && existing.category !== 'Other' ? existing.category : item.category;
-
-      const changed =
-        nextBrand !== (existing.brand || '') ||
-        nextDesc !== existing.description ||
-        nextNotes !== existing.technicalNotes ||
-        nextMainCat !== existing.mainCategory ||
-        nextSubcat !== (existing.subcategory || '') ||
-        nextCategory !== existing.category;
-
-      if (changed) {
-        updates.push({
-          id: existing.id,
-          data: sanitizeFittingInput({
-            ...existing,
-            category: nextCategory,
-            description: nextDesc,
-            technicalNotes: nextNotes,
-            brand: nextBrand,
-            mainCategory: nextMainCat,
-            subcategory: nextSubcat,
-            isSample: false,
-          }),
-        });
-      } else {
-        skippedDuplicates++;
-      }
-      continue;
-    }
-
-    toInsert.push(item);
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Enriching matching Aeroquip records in catalogue',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  let inserted = 0;
-  if (toInsert.length > 0) {
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      nonSample,
-      (processed, total) => onProgress?.('Adding Aeroquip fittings & hoses to catalogue', processed, total)
-    );
-    inserted = summary.inserted;
-    skippedDuplicates += summary.skipped;
-  }
-
-  return {
-    inserted,
-    updatedExisting: updates.length,
-    skippedDuplicates,
-    totalCatalogItems: aeroquipItems.length,
-  };
-}
-
-export interface ManuliSyncResult {
-  inserted: number;
-  updatedExisting: number;
-  skippedDuplicates: number;
-  hosesCount: number;
-  fittingsCount: number;
-  totalCatalogItems: number;
-}
-
-/**
- * Idempotently imports all Manuli Hydraulics hoses, fittings, couplings,
- * ferrules, swivel joints, and accessories into `fittings` under brand "Manuli"
- * with zero duplicates against existing catalogue records.
- */
-export async function syncManuliCatalog(
-  existingCatalogue: FittingRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<ManuliSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Loading & classifying Manuli Hydraulics CSV catalogues...', 0, 1);
-  const { hoses, fittings, items: manuliItems } = await loadAndBuildManuliCatalogueInputs();
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const byExactCode = new Map<string, FittingRecord>();
-  const byCompactCode = new Map<string, FittingRecord>();
-
-  for (const rec of nonSample) {
-    for (const raw of [
-      rec.supplierItemCode,
-      rec.regularCode,
-      rec.jachrisCode,
-      rec.gatesCode,
-      rec.stockItemCode || '',
-    ]) {
-      const up = raw.trim().toUpperCase();
-      if (up && !byExactCode.has(up)) {
-        byExactCode.set(up, rec);
-      }
-      const cmp = compactCode(raw);
-      if (cmp && !byCompactCode.has(cmp)) {
-        byCompactCode.set(cmp, rec);
-      }
-    }
-  }
-
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const toInsert: FittingInput[] = [];
-  let skippedDuplicates = 0;
-
-  for (const item of manuliItems) {
-    const code = item.supplierItemCode.trim().toUpperCase();
-    const cmp = compactCode(code);
-    const existing = byExactCode.get(code) || (cmp ? byCompactCode.get(cmp) : undefined);
-
-    if (existing) {
-      const nextBrand = existing.brand?.trim() ? existing.brand : item.brand;
-      const nextDesc = existing.description?.trim() ? existing.description : item.description;
-      const nextNotes = existing.technicalNotes?.trim()
-        ? existing.technicalNotes
-        : item.technicalNotes;
-      const nextMainCat = existing.mainCategory || item.mainCategory;
-      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
-      const nextCategory =
-        existing.category && existing.category !== 'Other' ? existing.category : item.category;
-
-      const changed =
-        nextBrand !== (existing.brand || '') ||
-        nextDesc !== existing.description ||
-        nextNotes !== existing.technicalNotes ||
-        nextMainCat !== existing.mainCategory ||
-        nextSubcat !== (existing.subcategory || '') ||
-        nextCategory !== existing.category;
-
-      if (changed) {
-        updates.push({
-          id: existing.id,
-          data: sanitizeFittingInput({
-            ...existing,
-            category: nextCategory,
-            description: nextDesc,
-            technicalNotes: nextNotes,
-            brand: nextBrand,
-            mainCategory: nextMainCat,
-            subcategory: nextSubcat,
-            isSample: false,
-          }),
-        });
-      } else {
-        skippedDuplicates++;
-      }
-      continue;
-    }
-
-    toInsert.push(item);
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Enriching matching Manuli records in catalogue',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  let inserted = 0;
-  if (toInsert.length > 0) {
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      nonSample,
-      (processed, total) => onProgress?.('Adding Manuli hoses & fittings to catalogue', processed, total)
-    );
-    inserted = summary.inserted;
-    skippedDuplicates += summary.skipped;
-  }
-
-  return {
-    inserted,
-    updatedExisting: updates.length,
-    skippedDuplicates,
-    hosesCount: hoses.length,
-    fittingsCount: fittings.length,
-    totalCatalogItems: manuliItems.length,
-  };
-}
-
-export interface HawIntertracoWeatherheadSyncResult {
-  inserted: number;
-  updatedExisting: number;
-  enrichedHazmatCount: number;
-  skippedDuplicates: number;
-  hawCount: number;
-  intertracoCount: number;
-  weatherheadCount: number;
-  totalCatalogItems: number;
-}
-
-const EXPANSION_BRANDS = new Set(['HAW', 'INTERTRACO', 'EATON / WEATHERHEAD']);
-
-/**
- * Idempotently merges HAW, Intertraco, and Eaton/Weatherhead SKUs into `fittings`,
- * carefully matched against authoritative Hazmat Fittings codes WITHOUT ever overwriting
- * or replacing existing Hazmat `supplierItemCode` values. Also upgrades generic Hazmat stub
- * descriptions (e.g. "ADAPTORS", "FlangeFittings", "TWO WIRE COLLARS") with concise
- * technical descriptions and cross-references.
- */
-export async function syncHawIntertracoWeatherheadCatalog(
-  existingCatalogue: FittingRecord[],
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<HawIntertracoWeatherheadSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Loading Hazmat STOCK master list & HAW/Intertraco/Weatherhead catalogues...', 0, 1);
-  let masterStock = await loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]);
-  if (masterStock.length === 0 && existingHazmatStock.length > 0) {
-    masterStock = buildHazmatMasterList(existingHazmatStock);
-  }
-
-  const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
-  const brandItems = buildHawIntertracoWeatherheadCatalogueInputs(masterStock);
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const queuedUpdateIds = new Set<string>();
-  let enrichedHazmatCount = 0;
-
-  // Step 1: Enrich existing primary Hazmat records in-place WITHOUT touching supplierItemCode / jachrisCode
-  for (const rec of nonSample) {
-    const brandUp = (rec.brand || '').trim().toUpperCase();
-    if (EXPANSION_BRANDS.has(brandUp)) continue;
-
-    const primaryHazmatCode = (rec.supplierItemCode || rec.regularCode || '').trim();
-    if (!primaryHazmatCode) continue;
-
-    const enrichment = buildHazmatCrossRefEnrichment(primaryHazmatCode);
-    if (!enrichment) continue;
-
-    const needsDescUpgrade = isGenericHazmatStubDescription(rec.description);
-    const nextDesc = needsDescUpgrade ? enrichment.description : rec.description;
-
-    const existingNotes = (rec.technicalNotes || '').trim();
-    const hasCrossRefNote = existingNotes.toUpperCase().includes(enrichment.crossRefNote.toUpperCase());
-    const nextNotes = hasCrossRefNote
-      ? existingNotes
-      : existingNotes
-        ? `${existingNotes} · Cross-Ref: ${enrichment.crossRefNote}`.slice(0, LIMITS.technicalNotes)
-        : `Cross-Ref: ${enrichment.crossRefNote}`.slice(0, LIMITS.technicalNotes);
-
-    const attrs = extractHazmatAttributes({
-      stockCode: primaryHazmatCode,
-      customerStockCode: rec.jachrisCode,
-      hazmatCode: primaryHazmatCode,
-      itemDescription: nextDesc,
-      section: rec.category,
-    });
-    const nextCategory =
-      rec.category && rec.category !== 'Other'
-        ? rec.category
-        : inferFittingCategory({
-            category: rec.category,
-            description: nextDesc,
-            threadType: rec.threadType || attrs.threadType,
-            connectionType: rec.connectionType || attrs.connectionType,
-            code: primaryHazmatCode,
-          });
-    const nextThread = rec.threadType?.trim() ? rec.threadType : attrs.threadType;
-    const nextSize = rec.size?.trim() ? rec.size : attrs.size;
-    const nextAngle = rec.angle?.trim() ? rec.angle : attrs.angle;
-    const nextConn = rec.connectionType?.trim() ? rec.connectionType : attrs.connectionType;
-
-    const changed =
-      nextDesc !== rec.description ||
-      nextNotes !== existingNotes ||
-      nextCategory !== rec.category ||
-      nextThread !== rec.threadType ||
-      nextSize !== rec.size ||
-      nextAngle !== rec.angle ||
-      nextConn !== rec.connectionType;
-
-    if (changed) {
-      queuedUpdateIds.add(rec.id);
-      enrichedHazmatCount++;
-      updates.push({
-        id: rec.id,
-        data: sanitizeFittingInput({
-          ...rec,
-          category: nextCategory,
-          description: nextDesc,
-          size: nextSize,
-          angle: nextAngle,
-          threadType: nextThread,
-          connectionType: nextConn,
-          technicalNotes: nextNotes,
-          isSample: false,
-        }),
-      });
-    }
-  }
-
-  // Step 2: Match & insert HAW, Intertraco, and Eaton/Weatherhead SKUs deduplicated by brand + compact(regularCode)
-  const existingBrandByKey = new Map<string, FittingRecord>();
-  const existingPrimaryExactCodes = new Set<string>();
-  for (const rec of nonSample) {
-    const brandUp = (rec.brand || '').trim().toUpperCase();
-    const cmpReg = compactCode(rec.regularCode);
-    if (brandUp && cmpReg) {
-      existingBrandByKey.set(`${brandUp}|${cmpReg}`, rec);
-    }
-    for (const raw of [rec.regularCode, rec.supplierItemCode]) {
-      const cmp = compactCode(raw);
-      if (cmp && !EXPANSION_BRANDS.has(brandUp)) {
-        existingPrimaryExactCodes.add(cmp);
-      }
-    }
-  }
-
-  const toInsert: FittingInput[] = [];
-  let skippedDuplicates = 0;
-
-  for (const item of brandItems) {
-    const brandUp = (item.brand || '').trim().toUpperCase();
-    const cmpReg = compactCode(item.regularCode);
-    const existing = existingBrandByKey.get(`${brandUp}|${cmpReg}`);
-
-    if (existing) {
-      if (queuedUpdateIds.has(existing.id)) {
-        skippedDuplicates++;
-        continue;
-      }
-      const nextDesc =
-        !existing.description?.trim() || isGenericHazmatStubDescription(existing.description)
-          ? item.description
-          : existing.description;
-      const nextSupplier = existing.supplierItemCode?.trim()
-        ? existing.supplierItemCode
-        : item.supplierItemCode;
-      const nextNotes = existing.technicalNotes?.trim() ? existing.technicalNotes : item.technicalNotes;
-      const nextMainCat = existing.mainCategory || item.mainCategory;
-      const nextSubcat = existing.subcategory?.trim() ? existing.subcategory : item.subcategory;
-      const nextCategory =
-        existing.category && existing.category !== 'Other' ? existing.category : item.category;
-      const nextThread = existing.threadType?.trim() ? existing.threadType : item.threadType;
-      const nextSize = existing.size?.trim() ? existing.size : item.size;
-      const nextAngle = existing.angle?.trim() ? existing.angle : item.angle;
-      const nextConn = existing.connectionType?.trim() ? existing.connectionType : item.connectionType;
-
-      const changed =
-        nextDesc !== existing.description ||
-        nextSupplier !== existing.supplierItemCode ||
-        nextNotes !== existing.technicalNotes ||
-        nextMainCat !== existing.mainCategory ||
-        nextSubcat !== (existing.subcategory || '') ||
-        nextCategory !== existing.category ||
-        nextThread !== existing.threadType ||
-        nextSize !== existing.size ||
-        nextAngle !== existing.angle ||
-        nextConn !== existing.connectionType;
-
-      if (changed) {
-        queuedUpdateIds.add(existing.id);
-        updates.push({
-          id: existing.id,
-          data: sanitizeFittingInput({
-            ...existing,
-            category: nextCategory,
-            description: nextDesc,
-            size: nextSize,
-            angle: nextAngle,
-            supplierItemCode: nextSupplier,
-            threadType: nextThread,
-            connectionType: nextConn,
-            technicalNotes: nextNotes,
-            mainCategory: nextMainCat,
-            subcategory: nextSubcat,
-            isSample: false,
-          }),
-        });
-      } else {
-        skippedDuplicates++;
-      }
-      continue;
-    }
-
-    // Never create a duplicate row if an existing primary record already owns this exact compact code
-    // without a distinct brand prefix (already handled in-place in Step 1).
-    if (cmpReg && existingPrimaryExactCodes.has(cmpReg) && !item.supplierItemCode) {
-      skippedDuplicates++;
-      continue;
-    }
-
-    // Guard against hazmatIndex unused variable warning while ensuring Hazmat link consistency
-    if (!item.supplierItemCode && hazmatIndex && cmpReg) {
-      const hit = hazmatIndex.byCode.get(cmpReg)?.[0];
-      if (hit && (hit.hazmatCode || hit.stockCode)) {
-        item.supplierItemCode = (hit.hazmatCode || hit.stockCode).trim();
-      }
-    }
-
-    toInsert.push(item);
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Enriching Hazmat & multi-brand cross-reference records',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  let inserted = 0;
-  if (toInsert.length > 0) {
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      nonSample,
-      (processed, total) =>
-        onProgress?.('Merging HAW, Intertraco & Eaton/Weatherhead codes', processed, total)
-    );
-    inserted = summary.inserted;
-    skippedDuplicates += summary.skipped;
-  }
-
-  const hawCount = brandItems.filter((i) => i.brand === 'HAW').length;
-  const intertracoCount = brandItems.filter((i) => i.brand === 'Intertraco').length;
-  const weatherheadCount = brandItems.filter((i) => i.brand === 'Eaton / Weatherhead').length;
-
-  return {
-    inserted,
-    updatedExisting: updates.length,
-    enrichedHazmatCount,
-    skippedDuplicates,
-    hawCount,
-    intertracoCount,
-    weatherheadCount,
-    totalCatalogItems: brandItems.length,
-  };
-}
-
-export interface PostUploadSyncResult {
-  hazmatUpdated: number;
-  jicFixed: number;
-  crossRefsEnriched: number;
-  brandInserted: number;
-}
-
-/**
- * Automatically runs after new fittings codes are uploaded while the app is running.
- * Matches newly imported records against Hazmat Stock (without overwriting existing Hazmat codes),
- * fixes JIC/adaptor categorization, and enriches/links HAW, Intertraco & Eaton/Weatherhead cross-references.
- */
-export async function syncCatalogueOnUpload(
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<PostUploadSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Syncing newly uploaded codes with Hazmat STOCK & brand cross-references...', 0, 1);
-  let freshCatalogue = await fetchCatalogueSearchIndex();
-  const masterStock = await loadAuthoritativeHazmatMasterList().catch(() =>
-    existingHazmatStock.length > 0 ? buildHazmatMasterList(existingHazmatStock) : ([] as HazmatStockInput[])
-  );
-
-  let hazmatUpdated = 0;
-  if (masterStock.length > 0) {
-    const hazmatIndex = createHazmatIndex(masterStock);
-    const nonSample = freshCatalogue.filter((f) => !f.isSample);
-    const hazUpdates: Array<{ id: string; data: FittingInput }> = [];
-
-    for (const rec of nonSample) {
-      const match = matchFittingToHazmatEntry(rec, hazmatIndex);
-      if (!match) continue;
-      const { updated, changed } = applyHazmatMatchToFitting(
-        {
-          jachrisCode: rec.jachrisCode,
-          regularCode: rec.regularCode,
-          category: rec.category,
-          description: rec.description,
-          size: rec.size,
-          angle: rec.angle,
-          hoseType: rec.hoseType,
-          gatesCode: rec.gatesCode,
-          supplierItemCode: rec.supplierItemCode,
-          threadType: rec.threadType,
-          connectionType: rec.connectionType,
-          technicalNotes: rec.technicalNotes,
-          isSample: false,
-        },
-        match
-      );
-      if (changed) {
-        hazUpdates.push({ id: rec.id, data: sanitizeFittingInput(updated) });
-      }
-    }
-
-    const CHUNK_SIZE = 380;
-    for (let i = 0; i < hazUpdates.length; i += CHUNK_SIZE) {
-      const chunk = hazUpdates.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      for (const op of chunk) {
-        batch.update(doc(db, 'fittings', op.id), {
-          ...op.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      try {
-        await batch.commit();
-        onProgress?.(
-          'Matching uploaded fittings to Hazmat codes',
-          Math.min(i + chunk.length, hazUpdates.length),
-          hazUpdates.length
-        );
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, 'fittings');
-      }
-    }
-    hazmatUpdated = hazUpdates.length;
-    if (hazmatUpdated > 0) {
-      freshCatalogue = await fetchCatalogueSearchIndex();
-    }
-  }
-
-  const jicRes = await syncJicCategoryCatalogue(
-    freshCatalogue,
-    existingHazmatStock,
-    (stage, processed, total) => onProgress?.(stage, processed, total)
-  );
-  const jicFixed = jicRes.updatedToJic + jicRes.updatedOtherCategories;
-  if (jicFixed > 0) {
-    freshCatalogue = await fetchCatalogueSearchIndex();
-  }
-
-  const brandRes = await syncHawIntertracoWeatherheadCatalog(
-    freshCatalogue,
-    existingHazmatStock,
-    (stage, processed, total) => onProgress?.(stage, processed, total)
-  );
-
-  return {
-    hazmatUpdated,
-    jicFixed,
-    crossRefsEnriched: brandRes.enrichedHazmatCount,
-    brandInserted: brandRes.inserted,
-  };
-}
-
-export interface HazmatAiAuditChange {
-  code: string;
-  description: string;
-  action: 'ADDED' | 'RECATEGORIZED';
-  previousCategory?: string;
-  newCategory: string;
-  reasoning: string;
-}
-
-export interface HazmatAiAuditResult {
-  totalHazmatItems: number;
-  alreadyInCatalogCount: number;
-  missingAddedCount: number;
-  recategorizedCount: number;
-  aiClassifiedGroups: number;
-  aiUsed: boolean;
-  aiWarning?: string;
-  changes: HazmatAiAuditChange[];
-}
-
-interface AiCategoryDecision {
-  key: string;
-  recommendedCategory: string;
-  interpretedDescription: string;
-  threadType: string;
-  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
-  reasoning: string;
-}
-
-function buildAuditGroupKey(item: {
-  section: string;
-  itemDescription: string;
-  stockCode: string;
-  hazmatCode: string;
-}): string {
-  const code = (item.stockCode || item.hazmatCode || '').trim().toUpperCase();
-  const prefixMatch = code.match(/^(?:[A-Z]+|\d+)/);
-  const prefix = prefixMatch ? prefixMatch[0].slice(0, 6) : code.slice(0, 6);
-  return `${item.section.trim().toUpperCase()}|${item.itemDescription.trim().toUpperCase()}|${prefix}`;
-}
-
-/**
- * Audits the entire Firestore `fittings` catalogue against `STOCK_d02281dd`
- * (and PDF additions), using Gemini AI (/api/categorize-fittings) + deterministic
- * domain rules to read descriptions/codes, add any missing items, and recategorize
- * misclassified records (e.g. Hazmat "COLLARS" -> "Hose ferrule", guards/valves -> "Other").
- */
-export async function auditAndSyncHazmatWithAi(
-  existingCatalogue: FittingRecord[],
-  existingHazmatStock: HazmatStockRecord[],
-  onProgress?: (stage: string, processed: number, total: number) => void
-): Promise<HazmatAiAuditResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
-  onProgress?.('Reading Hazmat STOCK file & reference list...', 0, 1);
-  const masterStock = await loadAuthoritativeHazmatMasterList();
-
-  // 1. Sync hazmatStock reference collection first
-  await bulkImportHazmatStock(
-    masterStock,
-    existingHazmatStock,
-    (processed, total) => onProgress?.('Syncing Hazmat Stock reference table', processed, total),
-    true
-  );
-
-  // 2. Collect unique description/code groups from masterStock + questionable existing catalogue items for AI interpretation
-  const groupSamples = new Map<
-    string,
-    {
-      key: string;
-      stockCode: string;
-      customerStockCode: string;
-      hazmatCode: string;
-      description: string;
-      section: string;
-      currentCategory: string;
-    }
-  >();
-
-  for (const st of masterStock) {
-    const gk = buildAuditGroupKey(st);
-    if (!groupSamples.has(gk)) {
-      const sampleFit = hazmatStockItemToFittingInput(st);
-      groupSamples.set(gk, {
-        key: gk,
-        stockCode: st.stockCode,
-        customerStockCode: st.customerStockCode,
-        hazmatCode: st.hazmatCode,
-        description: st.itemDescription || st.stockCode,
-        section: st.section,
-        currentCategory: sampleFit.category,
-      });
-    }
-  }
-
-  const nonSample = existingCatalogue.filter((f) => !f.isSample);
-  for (const rec of nonSample) {
-    const descUp = (rec.description || '').toUpperCase();
-    const codeUp = `${rec.regularCode} ${rec.supplierItemCode}`.toUpperCase();
-    const isSuspicious =
-      descUp.includes('COLLAR') ||
-      descUp.includes('GUARD') ||
-      descUp.includes('BALL VAL') ||
-      descUp.includes('WASHER') ||
-      descUp.includes('REDUCER') ||
-      descUp.includes('PLUG') ||
-      /\b(KOMF|KWBB|LAROX|NPTM|NF25|NM25|LWB|BKHR|HPBV|LPBV|PGRE|SGX|D560000|D220000|D660022|D770000|DIBT|D1BT|9F-04|G14S|G1210)\b/.test(
-        codeUp
-      );
-    if (isSuspicious) {
-      const gk = `CAT|${rec.category.toUpperCase()}|${descUp.slice(0, 40)}|${codeUp.trim().slice(0, 6)}`;
-      if (!groupSamples.has(gk)) {
-        groupSamples.set(gk, {
-          key: gk,
-          stockCode: rec.regularCode || rec.jachrisCode || rec.supplierItemCode,
-          customerStockCode: rec.jachrisCode,
-          hazmatCode: rec.supplierItemCode,
-          description: rec.description || rec.regularCode || rec.supplierItemCode,
-          section: '',
-          currentCategory: rec.category,
-        });
-      }
-    }
-  }
-
-  // 3. Ask Gemini AI (/api/categorize-fittings) to interpret each unique group's description & part code
-  const aiDecisionMap = new Map<string, AiCategoryDecision>();
-  let aiUsed = false;
-  let aiWarning: string | undefined;
-
-  const allGroups = Array.from(groupSamples.values());
-  const AI_BATCH_SIZE = 100;
-  onProgress?.('Asking Gemini AI to read descriptions & interpret categories...', 0, allGroups.length);
-
-  try {
-    for (let i = 0; i < allGroups.length; i += AI_BATCH_SIZE) {
-      const chunk = allGroups.slice(i, i + AI_BATCH_SIZE);
-      const resp = await fetch('/api/categorize-fittings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: chunk }),
-      });
-      const data = await parseApiJsonResponse<{ results?: AiCategoryDecision[] }>(
-        resp,
-        'AI categorization'
-      );
-      const list: AiCategoryDecision[] = Array.isArray(data.results) ? data.results : [];
-      for (const decision of list) {
-        if (
-          decision?.key &&
-          (CANONICAL_CATEGORIES as readonly string[]).includes(decision.recommendedCategory)
-        ) {
-          aiDecisionMap.set(decision.key, decision);
-        }
-      }
-      aiUsed = true;
-      onProgress?.(
-        'Gemini AI interpreting fitting descriptions...',
-        Math.min(i + chunk.length, allGroups.length),
-        allGroups.length
-      );
-    }
-  } catch (err) {
-    aiWarning =
-      err instanceof Error
-        ? `AI service unavailable (${err.message}); applied deterministic description rules.`
-        : 'AI service unavailable; applied deterministic description rules.';
-  }
-
-  const resolveCategoryWithAi = (
-    item: {
-      stockCode: string;
-      customerStockCode: string;
-      hazmatCode: string;
-      itemDescription: string;
-      section: string;
-    },
-    aiDecision?: AiCategoryDecision
-  ): { category: string; reasoning: string; threadType: string } => {
-    const baseInput = hazmatStockItemToFittingInput(item);
-    const descUp = (item.itemDescription || '').toUpperCase();
-    const codeUp = `${item.stockCode} ${item.hazmatCode}`.toUpperCase();
-
-    // Strong domain invariants: Hazmat "COLLARS" = Hose ferrule; guards/ball valves/washers/gauges = Other
-    const isDeterministicCollar =
-      descUp.includes('COLLAR') ||
-      codeUp.includes('LAROX') ||
-      ((/^(D560000|D220000|D200000|D660022|D770000|DIBT|D1BT)/.test(item.stockCode.trim().toUpperCase())) &&
-        !descUp.includes('ADAPTOR'));
-
-    if (isDeterministicCollar) {
-      return {
-        category: 'Hose ferrule',
-        reasoning: aiDecision?.reasoning || 'Hazmat "COLLARS" / D-series interlock collars are Hose ferrules.',
-        threadType: baseInput.threadType || aiDecision?.threadType || '',
-      };
-    }
-
-    if (
-      aiDecision &&
-      aiDecision.confidence === 'HIGH' &&
-      (CANONICAL_CATEGORIES as readonly string[]).includes(aiDecision.recommendedCategory)
-    ) {
-      // If deterministic classifier found a specific thread family or guard/valve 'Other', keep deterministic guardrails
-      if (baseInput.category === 'Other' && /(GUARD|SLEEVE|BALL VAL|WASHER|GAUGE|GUAGE|BKHR|HPBV|LPBV|PGRE|SGX|LWB)/.test(`${descUp} ${codeUp}`)) {
-        return {
-          category: 'Other',
-          reasoning: aiDecision.reasoning || 'Protection guard, valve, washer, or gauge.',
-          threadType: baseInput.threadType || aiDecision.threadType || '',
-        };
-      }
-      return {
-        category: aiDecision.recommendedCategory,
-        reasoning: aiDecision.reasoning || `AI interpreted from "${item.itemDescription}".`,
-        threadType: baseInput.threadType || aiDecision.threadType || '',
-      };
-    }
-
-    return {
-      category: baseInput.category,
-      reasoning: aiDecision?.reasoning || `Matched description "${item.itemDescription || item.stockCode}".`,
-      threadType: baseInput.threadType || aiDecision?.threadType || '',
-    };
-  };
-
-  // 4. Audit existing catalogue records against Hazmat Stock + AI & description rules
-  const hazmatIndex = createHazmatIndex(masterStock);
-  const updates: Array<{ id: string; data: FittingInput }> = [];
-  const changes: HazmatAiAuditChange[] = [];
-  const simulatedCatalogue: Array<
-    Pick<FittingRecord, 'jachrisCode' | 'regularCode' | 'supplierItemCode' | 'category' | 'description'>
-  > = [];
-
-  for (const rec of nonSample) {
-    const match = matchFittingToHazmatEntry(rec, hazmatIndex);
-    let working: FittingInput = {
-      jachrisCode: rec.jachrisCode,
-      regularCode: rec.regularCode,
-      category: rec.category,
-      description: rec.description,
-      size: rec.size,
-      angle: rec.angle,
-      hoseType: rec.hoseType,
-      gatesCode: rec.gatesCode,
-      supplierItemCode: rec.supplierItemCode,
-      threadType: rec.threadType,
-      connectionType: rec.connectionType,
-      technicalNotes: rec.technicalNotes,
-      isSample: false,
-    };
-    let changed = false;
-    let changeReason = '';
-
-    if (match) {
-      const applied = applyHazmatMatchToFitting(working, match);
-      working = applied.updated;
-      if (applied.changed) {
-        changed = true;
-        changeReason = `Matched Hazmat stock ${match.hazmatCode}`;
-      }
-
-      const gk = buildAuditGroupKey(match.entry);
-      const resolved = resolveCategoryWithAi(match.entry, aiDecisionMap.get(gk));
-      // Only recategorize matched record if it came from Hazmat Stock or was clearly misclassified
-      const cameFromHazmatStock =
-        (rec.technicalNotes || '').includes('Hazmat Stock Reference') ||
-        rec.category === 'Other' ||
-        (working.description || '').toUpperCase().includes('COLLAR') ||
-        (working.description || '').toUpperCase().includes('GUARD') ||
-        (working.description || '').toUpperCase().includes('BALL VAL') ||
-        resolved.category === 'Hose ferrule' ||
-        resolved.category === 'JIC' ||
-        resolved.category === 'Komatsu / Japanese cone' ||
-        (rec.category === 'DIN' && resolved.category !== 'DIN');
-
-      if (cameFromHazmatStock && resolved.category !== working.category) {
-        changeReason = resolved.reasoning;
-        working.category = resolved.category;
-        if (!working.threadType && resolved.threadType) {
-          working.threadType = resolved.threadType.slice(0, 80);
-        }
-        changed = true;
-      }
-    } else {
-      // Check non-matched existing records (e.g. collars, guards, ball valves, pure JIC, 20GS20FL)
-      const descUp = (rec.description || '').toUpperCase();
-      const codeStr = [rec.jachrisCode, rec.regularCode, rec.gatesCode, rec.supplierItemCode]
-        .filter(Boolean)
-        .join(' ');
-      const gk = `CAT|${rec.category.toUpperCase()}|${descUp.slice(0, 40)}|${(rec.regularCode || rec.supplierItemCode || '').trim().toUpperCase().slice(0, 6)}`;
-      const aiDec = aiDecisionMap.get(gk);
-
-      const bestFromDesc = inferBestCategoryFromDescription({
-        fallbackCategory: rec.category,
-        description: rec.description,
-        threadType: rec.threadType,
-        connectionType: rec.connectionType,
-        code: codeStr,
-      });
-
-      const targetCategory =
-        aiDec && aiDec.confidence === 'HIGH' && (descUp.includes('COLLAR') || descUp.includes('GUARD') || descUp.includes('BALL VAL'))
-          ? aiDec.recommendedCategory
-          : bestFromDesc;
-
-      const shouldUpdateNonMatched =
-        targetCategory !== rec.category &&
-        (descUp.includes('COLLAR') ||
-          descUp.includes('GUARD') ||
-          descUp.includes('BALL VAL') ||
-          descUp.includes('DOUBT WASHER') ||
-          targetCategory === 'JIC' ||
-          targetCategory === 'Hose ferrule' ||
-          (rec.category === 'DIN' && targetCategory === 'Other'));
-
-      if (shouldUpdateNonMatched) {
-        working.category = targetCategory;
-        changeReason = aiDec?.reasoning || `Reclassified from "${rec.description || codeStr}"`;
-        changed = true;
-      }
-    }
-
-    // Also fix earlier buggy 20GS20FL C62/FL62020 assignment if present in Firestore
-    if (
-      rec.jachrisCode.toUpperCase() === '20GS20FL' &&
-      rec.category === 'SAE flange (C61)' &&
-      rec.supplierItemCode.toUpperCase() === 'FL62020'
-    ) {
-      working.supplierItemCode = 'FL32020';
-      working.threadType = 'SAE Code 61';
-      changeReason = 'Fixed Code 61 flange match (20GS20FL -> FL32020 instead of FL62020)';
-      changed = true;
-    }
-
-    simulatedCatalogue.push(working);
-
-    if (changed) {
-      updates.push({ id: rec.id, data: sanitizeFittingInput(working) });
-      if (working.category !== rec.category) {
-        changes.push({
-          code: working.supplierItemCode || working.regularCode || working.jachrisCode,
-          description: working.description,
-          action: 'RECATEGORIZED',
-          previousCategory: rec.category,
-          newCategory: working.category,
-          reasoning: changeReason || `Updated to ${working.category}`,
-        });
-      }
-    }
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-    const chunk = updates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.update(doc(db, 'fittings', op.id), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        'Updating recategorized & matched fittings in Firestore',
-        Math.min(i + chunk.length, updates.length),
-        updates.length
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
-  }
-
-  // 5. Insert any unrepresented Hazmat Stock CSV/PDF items in their AI + description-verified categories
-  const toInsert: FittingInput[] = [];
-  for (const st of masterStock) {
-    if (!isHazmatItemRepresentedInCatalogue(st, simulatedCatalogue)) {
-      const itemInput = hazmatStockItemToFittingInput(st);
-      const gk = buildAuditGroupKey(st);
-      const resolved = resolveCategoryWithAi(st, aiDecisionMap.get(gk));
-      itemInput.category = resolved.category;
-      if (!itemInput.threadType && resolved.threadType) {
-        itemInput.threadType = resolved.threadType.slice(0, 80);
-      }
-      toInsert.push(itemInput);
-      simulatedCatalogue.push(itemInput);
-      changes.push({
-        code: itemInput.supplierItemCode || itemInput.regularCode || itemInput.jachrisCode,
-        description: itemInput.description,
-        action: 'ADDED',
-        newCategory: itemInput.category,
-        reasoning: resolved.reasoning,
-      });
-    }
-  }
-
-  let missingAddedCount = 0;
-  if (toInsert.length > 0) {
-    // Already verified missing via isHazmatItemRepresentedInCatalogue(st, simulatedCatalogue)
-    const summary = await bulkImportFittings(
-      toInsert,
-      'skip-duplicates',
-      [],
-      (processed, total) => onProgress?.('Adding missing Hazmat Stock items to catalogue', processed, total)
-    );
-    missingAddedCount = summary.inserted;
-  }
-
-  const recategorizedCount = changes.filter((c) => c.action === 'RECATEGORIZED').length;
-  return {
-    totalHazmatItems: masterStock.length,
-    alreadyInCatalogCount: Math.max(0, masterStock.length - toInsert.length),
-    missingAddedCount,
-    recategorizedCount,
-    aiClassifiedGroups: aiDecisionMap.size,
-    aiUsed,
-    aiWarning,
-    changes,
-  };
 }
 
 // --- Search History & AI Decoding History ---
@@ -2542,33 +525,70 @@ export async function syncDefaultThreadGuidesToFirestore(): Promise<number> {
   }
 }
 
-export async function fetchAppSettings(): Promise<AppSettings | null> {
-  const path = 'appSettings/global';
-  try {
-    const snap = await getDoc(doc(db, 'appSettings', 'global'));
-    return snap.exists() ? (snap.data() as AppSettings) : null;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
 export async function saveAppSettings(input: {
   catalogueName: string;
   defaultPageSize: number;
   enableAiPatternFallback: boolean;
+  catalogueSeedVersion?: number;
 }): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Admin authentication required.');
   const path = 'appSettings/global';
+  const ref = doc(db, 'appSettings', 'global');
   try {
-    await setDoc(doc(db, 'appSettings', 'global'), {
+    const existingSnap = await getDoc(ref);
+    const existingData = existingSnap.exists() ? existingSnap.data() : null;
+    const preservedSeedVersion =
+      typeof input.catalogueSeedVersion === 'number'
+        ? input.catalogueSeedVersion
+        : typeof existingData?.catalogueSeedVersion === 'number'
+          ? existingData.catalogueSeedVersion
+          : undefined;
+
+    const payload: Record<string, unknown> = {
       id: 'global',
       catalogueName: cleanStr(input.catalogueName, 120) || 'Hazmat Fittings Catalogue',
       defaultPageSize: Math.max(10, Math.min(100, Math.round(input.defaultPageSize))),
       enableAiPatternFallback: Boolean(input.enableAiPatternFallback),
       updatedBy: uid,
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (typeof preservedSeedVersion === 'number') {
+      payload.catalogueSeedVersion = Math.max(0, Math.min(1000, Math.round(preservedSeedVersion)));
+    }
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function markCatalogueSeedVersion(
+  version = CURRENT_CATALOGUE_SEED_VERSION
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const clamped = Math.max(0, Math.min(1000, Math.round(version)));
+  const path = 'appSettings/global';
+  const ref = doc(db, 'appSettings', 'global');
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        catalogueSeedVersion: clamped,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: 'global',
+        catalogueName: 'Hazmat Fittings Catalogue',
+        defaultPageSize: 25,
+        enableAiPatternFallback: true,
+        catalogueSeedVersion: clamped,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -2595,10 +615,6 @@ export function mergeThreadGuidesWithFirestore(
 }
 
 // --- ERP Stock Catalogue, Categories, Fast Mover Settings & Import History ---
-
-function sanitizeNum(val: unknown): number {
-  return typeof val === 'number' && Number.isFinite(val) ? Math.round(val * 10000) / 10000 : 0;
-}
 
 export function sanitizeStockItemInput(input: StockItemInput): StockItemInput {
   return {
@@ -2648,32 +664,6 @@ export function sanitizeStockItemInput(input: StockItemInput): StockItemInput {
   };
 }
 
-export async function fetchStockItemsIndex(): Promise<StockItemRecord[]> {
-  const path = 'stockItems';
-  try {
-    const snap = await getDocs(query(collection(db, path), orderBy('avgMonthlyDemand', 'desc')));
-    return snap.docs.map((d) => d.data() as StockItemRecord);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function fetchFastMoverSettings(): Promise<FastMoverSettings> {
-  const path = 'fastMoverSettings/global';
-  try {
-    const snap = await getDoc(doc(db, 'fastMoverSettings', 'global'));
-    if (!snap.exists()) {
-      return {
-        ...DEFAULT_FAST_MOVER_SETTINGS,
-        updatedBy: '',
-      };
-    }
-    return snap.data() as FastMoverSettings;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
 export async function saveFastMoverSettingsAndRecalculate(
   input: Omit<FastMoverSettings, 'id' | 'updatedBy' | 'updatedAt'>,
   currentStock: StockItemRecord[],
@@ -2700,7 +690,6 @@ export async function saveFastMoverSettingsAndRecalculate(
     handleFirestoreError(error, OperationType.WRITE, 'fastMoverSettings/global');
   }
 
-  // Recalculate any stock items whose Fast Mover status changes under the new thresholds
   const changedItems: Array<{ id: string; fastMoverStatus: 'FAST MOVER' | 'NON-FAST MOVER' }> = [];
   for (const item of currentStock) {
     const nextStatus = computeFastMoverStatus(
@@ -2761,18 +750,6 @@ export async function syncDefaultProductCategories(): Promise<number> {
     return DEFAULT_PRODUCT_CATEGORIES.length;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'productCategories');
-  }
-}
-
-export async function fetchStockImportHistory(): Promise<StockImportHistoryEntry[]> {
-  const path = 'importHistory';
-  try {
-    const snap = await getDocs(
-      query(collection(db, path), orderBy('createdAt', 'desc'), limit(40))
-    );
-    return snap.docs.map((d) => d.data() as StockImportHistoryEntry);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
@@ -2857,7 +834,6 @@ export async function commitStockImport(
         updatedCount++;
       }
 
-      // Enhance matched existing Fittings Catalogue record with real stock metrics
       if (existingFittingId) {
         const fittingRef = doc(db, 'fittings', existingFittingId);
         batch.update(fittingRef, {
@@ -2902,7 +878,6 @@ export async function commitStockImport(
     }
   }
 
-  // Ensure fastMoverSettings & productCategories exist
   if (!fastMoverSettings.updatedBy) {
     try {
       await setDoc(doc(db, 'fastMoverSettings', 'global'), {
@@ -2923,7 +898,6 @@ export async function commitStockImport(
     // Non-fatal
   }
 
-  // Log immutable audit entry in /importHistory
   const historyId = makeSafeDocId('imp');
   try {
     await setDoc(doc(db, 'importHistory', historyId), {
@@ -2962,12 +936,6 @@ export interface StockToCatalogueSyncResult {
   fittingsAdded: number;
 }
 
-/**
- * Adds all uploaded hydraulic hoses, fittings/adapters, couplings, and accessories
- * from `stockItems` into the main `fittings` catalogue (without duplicating existing
- * records or overwriting manual Jachris/Regular/Gates/Supplier codes), and stores
- * back-references (`fittingId` + stock metrics).
- */
 export async function syncStockItemsToFittingsCatalogue(
   stockItems: StockItemRecord[],
   existingCatalogue: FittingRecord[],
@@ -3296,17 +1264,18 @@ export async function importDefaultMiningStockCsv(
   onProgress?: (stage: string, processed: number, total: number) => void
 ): Promise<{ importedCount: number; updatedCount: number }> {
   onProgress?.('Fetching Mining stock list Copy dataset...', 0, 1);
-  const [resp, masterHazmat] = await Promise.all([
+  const [resp, masterHazmat, spreadsheet] = await Promise.all([
     fetch('/assets/aistudio/Mining_stock_list_Copy_ee17edec.csv'),
     loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
+    import('./spreadsheet'),
   ]);
   if (!resp.ok) {
     throw new Error('Attached Mining stock list CSV asset could not be loaded.');
   }
   const hazmatIndex = masterHazmat.length > 0 ? createHazmatIndex(masterHazmat) : undefined;
   const csvText = await resp.text();
-  const parsed = parseStockCsvText(csvText);
-  const preview = buildStockImportPreview(
+  const parsed = spreadsheet.parseStockCsvText(csvText);
+  const preview = spreadsheet.buildStockImportPreview(
     'Mining stock list Copy.xlsx',
     parsed.rows,
     existingStock,
@@ -3470,22 +1439,9 @@ export async function applyClientStockQuantitiesToFirestore(
 // Hazmat Price List CRUD & Bulk Import (Main Admin / Admin Only)
 // ============================================================================
 
-export function makeCompactHazmatPriceCode(code: string): string {
-  return (code || '').trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
-}
-
-export function makeDeterministicHazmatPriceId(hazmatCode: string): string {
-  const c = makeCompactHazmatPriceCode(hazmatCode) || 'ITEM';
-  const slug = c
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 48);
-  return `hp_${slug || 'item'}_${shortHash(c)}`.slice(0, 128);
-}
-
 function sanitizeHazmatPriceInput(input: HazmatPriceInput) {
-  const hazmatCode = cleanStr(input.hazmatCode, 120).toUpperCase();
-  const cCode = makeCompactHazmatPriceCode(hazmatCode).slice(0, 120);
+  const hazmatCode = cleanStr(input.hazmatCode, 80).toUpperCase();
+  const cCode = makeCompactHazmatPriceCode(hazmatCode).slice(0, 80);
   if (!hazmatCode || !cCode) {
     throw new Error('Hazmat / Supplier code is required.');
   }
@@ -3496,12 +1452,9 @@ function sanitizeHazmatPriceInput(input: HazmatPriceInput) {
   const unitPrice = Math.round(rawPrice * 10000) / 10000;
   const currency = cleanStr(input.currency || 'USD', 16).toUpperCase() || 'USD';
   const uom = cleanStr(input.uom || 'EA', 32).toUpperCase();
-  const description = cleanStr(input.description || '', 500);
-  const notes = cleanStr(input.notes || '', 500);
-  const updatedBy = cleanStr(
-    auth.currentUser?.email || auth.currentUser?.uid || 'admin',
-    200
-  );
+  const description = cleanStr(input.description || '', 300);
+  const notes = cleanStr(input.notes || '', 300);
+  const updatedBy = cleanStr(auth.currentUser?.uid || 'admin', 128);
   return {
     hazmatCode,
     compactCode: cCode,
@@ -3512,22 +1465,6 @@ function sanitizeHazmatPriceInput(input: HazmatPriceInput) {
     notes,
     updatedBy,
   };
-}
-
-export async function fetchHazmatPrices(): Promise<HazmatPriceRecord[]> {
-  const path = 'hazmatPrices';
-  try {
-    const snap = await getDocs(collection(db, path));
-    return snap.docs
-      .map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<HazmatPriceRecord, 'id'>),
-      }))
-      .sort((a, b) => a.hazmatCode.localeCompare(b.hazmatCode));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-    return [];
-  }
 }
 
 export async function upsertHazmatPrice(
@@ -3557,12 +1494,13 @@ export async function upsertHazmatPrice(
         updatedAt: serverTimestamp(),
       });
     }
-    void clearCachedWorkspaceSnapshot();
     const fresh = await getDoc(docRef);
-    return {
+    const record: HazmatPriceRecord = {
       id: docId,
       ...(fresh.data() as Omit<HazmatPriceRecord, 'id'>),
     };
+    void patchCachedHazmatPrice(record);
+    return record;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
     throw error;
@@ -3577,14 +1515,15 @@ export async function bulkImportHazmatPrices(
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Admin authentication required.');
 
-  const existingById = new Map<string, HazmatPriceRecord>();
   const existingByCompact = new Map<string, HazmatPriceRecord>();
   for (const p of existingPrices) {
-    existingById.set(p.id, p);
     existingByCompact.set(makeCompactHazmatPriceCode(p.compactCode || p.hazmatCode), p);
   }
 
-  const deduped = new Map<string, ReturnType<typeof sanitizeHazmatPriceInput> & { existing?: HazmatPriceRecord }>();
+  const deduped = new Map<
+    string,
+    ReturnType<typeof sanitizeHazmatPriceInput> & { existing?: HazmatPriceRecord }
+  >();
   let skipped = 0;
 
   for (const raw of inputs) {
@@ -3663,11 +1602,8 @@ export async function deleteHazmatPrice(priceId: string): Promise<void> {
   const path = `hazmatPrices/${priceId}`;
   try {
     await deleteDoc(doc(db, 'hazmatPrices', priceId));
-    void clearCachedWorkspaceSnapshot();
+    void removeCachedHazmatPrice(priceId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
-
-
-

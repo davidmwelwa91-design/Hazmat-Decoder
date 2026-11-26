@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import {
   AiOrderLineResult,
   ExportPricingSource,
@@ -257,11 +257,12 @@ async function loadHazmatLogoPng(): Promise<HazmatLogoImage | null> {
   }
 }
 
-export function buildAiResultsWorkbook(
+export async function buildAiResultsWorkbook(
   results: AiOrderLineResult[],
   pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' },
   logoImage?: HazmatLogoImage | null
-): ExcelJS.Workbook {
+): Promise<ExcelJS.Workbook> {
+  const { default: ExcelJSLib } = await import('exceljs');
   const pricingSource = pricingOptions.pricingSource || 'NONE';
   const includePricing = pricingSource !== 'NONE';
   const pricingLabel =
@@ -303,7 +304,7 @@ export function buildAiResultsWorkbook(
   const colCount = headers.length;
   const lastColLetter = String.fromCharCode(64 + colCount);
 
-  const wb = new ExcelJS.Workbook();
+  const wb = new ExcelJSLib.Workbook();
   wb.creator = 'Hazmat Hydraulics';
   wb.created = new Date();
 
@@ -589,7 +590,7 @@ export async function exportAiResultsToExcel(
   pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' }
 ): Promise<void> {
   const logoImage = await loadHazmatLogoPng();
-  const wb = buildAiResultsWorkbook(results, pricingOptions, logoImage);
+  const wb = await buildAiResultsWorkbook(results, pricingOptions, logoImage);
   const out = await wb.xlsx.writeBuffer();
   downloadBlob(
     new Blob([out], {

@@ -8,7 +8,6 @@ import {
   handleDecodeAi,
   handleHealth,
   handleOcr,
-  handleSystemFile,
   handleSystemOverview,
 } from './api/_backend.ts';
 
@@ -29,10 +28,6 @@ async function startServer() {
 
   app.get('/api/system-overview', async (req, res) => {
     await handleSystemOverview(req, res);
-  });
-
-  app.get('/api/system-file', async (req, res) => {
-    await handleSystemFile(req, res);
   });
 
   app.post('/api/ocr', async (req, res) => {

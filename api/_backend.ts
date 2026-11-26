@@ -26,13 +26,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const BOOTSTRAPPED_MAIN_ADMIN_EMAIL = 'davidmwelwa91@gmail.com';
-const ALLOWED_SYSTEM_FILES = [
-  'server.ts',
-  'api/_backend.ts',
-  'firestore.rules',
-  'firebase-blueprint.json',
-  'src/lib/permissions.ts',
-] as const;
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -98,15 +91,18 @@ export function assertMethod(
   return true;
 }
 
-async function verifyMainAdminRequest(
-  req: ApiRequest
-): Promise<{ uid: string; email: string; config: FirebaseAppletConfig }> {
+type BackendUserRole = 'main_admin' | 'admin' | 'user';
+
+async function verifyFirebaseUserRequest(
+  req: ApiRequest,
+  options: { allowedRoles?: BackendUserRole[]; allowQuotaFallbackForStandardUser?: boolean } = {}
+): Promise<{ uid: string; email: string; role: BackendUserRole; config: FirebaseAppletConfig }> {
   const rawAuth = req.headers.authorization;
   const authHeader = Array.isArray(rawAuth) ? rawAuth[0] || '' : rawAuth || '';
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   const idToken = match?.[1]?.trim();
   if (!idToken) {
-    throw new HttpAuthError(401, 'Missing Authorization Bearer token.');
+    throw new HttpAuthError(401, 'Missing Authorization Bearer token. Please sign in again.');
   }
 
   const config = loadFirebaseAppletConfig();
@@ -132,11 +128,11 @@ async function verifyMainAdminRequest(
   const emailVerified = account?.emailVerified === true;
 
   if (!uid || !email || !emailVerified) {
-    throw new HttpAuthError(401, 'Verified Google account required for Main Admin endpoints.');
+    throw new HttpAuthError(401, 'Verified Google account required.');
   }
 
   if (email.toLowerCase() === BOOTSTRAPPED_MAIN_ADMIN_EMAIL) {
-    return { uid, email, config };
+    return { uid, email, role: 'main_admin', config };
   }
 
   const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -148,7 +144,15 @@ async function verifyMainAdminRequest(
   });
 
   if (!docRes.ok) {
-    throw new HttpAuthError(403, 'Main Admin role could not be verified.');
+    // During Firestore daily read quota exhaustion, allow already-verified Google users on non-admin AI routes
+    if (
+      docRes.status === 429 &&
+      options.allowQuotaFallbackForStandardUser &&
+      !options.allowedRoles
+    ) {
+      return { uid, email, role: 'user', config };
+    }
+    throw new HttpAuthError(403, 'User profile and active access status could not be verified.');
   }
 
   const docJson = (await docRes.json()) as {
@@ -157,14 +161,34 @@ async function verifyMainAdminRequest(
       status?: { stringValue?: string };
     };
   };
-  const role = docJson.fields?.role?.stringValue || '';
+  const rawRole = docJson.fields?.role?.stringValue || 'user';
+  const role: BackendUserRole =
+    rawRole === 'main_admin' || rawRole === 'admin' ? rawRole : 'user';
   const status = docJson.fields?.status?.stringValue || '';
 
-  if (role !== 'main_admin' || status !== 'active') {
-    throw new HttpAuthError(403, 'Forbidden: Main Admin access required.');
+  if (status !== 'active') {
+    throw new HttpAuthError(403, 'Forbidden: Active user account required.');
   }
 
-  return { uid, email, config };
+  if (options.allowedRoles && !options.allowedRoles.includes(role)) {
+    throw new HttpAuthError(403, 'Forbidden: Insufficient permissions for this endpoint.');
+  }
+
+  return { uid, email, role, config };
+}
+
+export async function verifyActiveUserRequest(req: ApiRequest) {
+  return verifyFirebaseUserRequest(req, { allowQuotaFallbackForStandardUser: true });
+}
+
+export async function verifyAdminRequest(req: ApiRequest) {
+  return verifyFirebaseUserRequest(req, { allowedRoles: ['main_admin', 'admin'] });
+}
+
+async function verifyMainAdminRequest(
+  req: ApiRequest
+): Promise<{ uid: string; email: string; config: FirebaseAppletConfig }> {
+  return verifyFirebaseUserRequest(req, { allowedRoles: ['main_admin'] });
 }
 
 function getGeminiClient(): GoogleGenAI {
@@ -314,13 +338,11 @@ export async function handleSystemOverview(req: ApiRequest, res: ApiResponse): P
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       registeredEndpoints: [
         { method: 'GET', path: '/api/health', access: 'Public' },
-        { method: 'POST', path: '/api/ocr', access: 'App Server' },
-        { method: 'POST', path: '/api/decode-ai', access: 'App Server' },
-        { method: 'POST', path: '/api/categorize-fittings', access: 'App Server' },
+        { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
+        { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
+        { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
         { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
-        { method: 'GET', path: '/api/system-file', access: 'Main Admin (Bearer)' },
       ],
-      coreFiles: [...ALLOWED_SYSTEM_FILES],
     });
   } catch (error) {
     if (error instanceof HttpAuthError) {
@@ -331,44 +353,9 @@ export async function handleSystemOverview(req: ApiRequest, res: ApiResponse): P
   }
 }
 
-export async function handleSystemFile(req: ApiRequest, res: ApiResponse): Promise<void> {
-  try {
-    await verifyMainAdminRequest(req);
-    const rawName = req.query?.name;
-    const requested = typeof rawName === 'string' ? rawName.trim() : '';
-    const allowedFile = ALLOWED_SYSTEM_FILES.find((f) => f === requested);
-    if (!allowedFile) {
-      res.status(400).json({
-        error: `File must be one of: ${ALLOWED_SYSTEM_FILES.join(', ')}`,
-      });
-      return;
-    }
-
-    const rootDir = resolveProjectRoot();
-    const targetPath = path.resolve(rootDir, allowedFile);
-    if (!targetPath.startsWith(rootDir + path.sep)) {
-      res.status(403).json({ error: 'Forbidden file path.' });
-      return;
-    }
-
-    const content = fs.readFileSync(targetPath, 'utf-8');
-    res.status(200).json({
-      fileName: allowedFile,
-      content,
-      lineCount: content.split('\n').length,
-      byteSize: Buffer.byteLength(content, 'utf-8'),
-    });
-  } catch (error) {
-    if (error instanceof HttpAuthError) {
-      res.status(error.status).json({ error: error.message });
-      return;
-    }
-    res.status(500).json({ error: 'Unable to read requested system file.' });
-  }
-}
-
 export async function handleOcr(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
+    await verifyActiveUserRequest(req);
     const { mimeType, base64Data, fileName } = parseJsonBody<{
       mimeType?: string;
       base64Data?: string;
@@ -451,6 +438,10 @@ export async function handleOcr(req: ApiRequest, res: ApiResponse): Promise<void
       orderLines: Array.isArray(parsed.orderLines) ? parsed.orderLines : [],
     });
   } catch (error) {
+    if (error instanceof HttpAuthError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('OCR extraction failed:', error);
     const { status, message } = extractUpstreamError(error);
     res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
@@ -459,6 +450,7 @@ export async function handleOcr(req: ApiRequest, res: ApiResponse): Promise<void
 
 export async function handleDecodeAi(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
+    await verifyActiveUserRequest(req);
     const { lines, catalogueReferences, hazmatStockReferences, gatesReferences } = parseJsonBody<{
       lines?: string[];
       catalogueReferences?: Array<{
@@ -596,6 +588,10 @@ export async function handleDecodeAi(req: ApiRequest, res: ApiResponse): Promise
     const results = parseModelJson<unknown[]>(response.text, []);
     res.status(200).json({ results: Array.isArray(results) ? results : [] });
   } catch (error) {
+    if (error instanceof HttpAuthError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('AI decode failed:', error);
     const { status, message } = extractUpstreamError(error);
     res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
@@ -604,6 +600,7 @@ export async function handleDecodeAi(req: ApiRequest, res: ApiResponse): Promise
 
 export async function handleCategorizeFittings(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
+    await verifyAdminRequest(req);
     const { items } = parseJsonBody<{
       items?: Array<{
         key: string;
@@ -702,6 +699,10 @@ export async function handleCategorizeFittings(req: ApiRequest, res: ApiResponse
     const results = parseModelJson<unknown[]>(response.text, []);
     res.status(200).json({ results: Array.isArray(results) ? results : [] });
   } catch (error) {
+    if (error instanceof HttpAuthError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('AI categorization failed:', error);
     const { status, message } = extractUpstreamError(error);
     res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });

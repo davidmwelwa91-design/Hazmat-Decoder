@@ -1,5 +1,8 @@
 import { FittingInput, FittingRecord, HazmatStockInput } from '../types/fitting';
+import { compactCode, normCode } from './codeNormalization';
 import { inferBestCategoryFromDescription, inferFittingCategory } from './fittingClassifier';
+
+export { compactCode, normCode };
 
 const GENERIC_HAZMAT_LABELS = new Set([
   'JICSAREREDUCER',
@@ -513,13 +516,6 @@ const DASH_SIZE_MAP: Record<string, string> = {
   '48': '-48 (3")',
 };
 
-export function compactCode(value?: string): string {
-  return (value || '').trim().toUpperCase().replace(/[\s\-_./°º]+/g, '');
-}
-
-export function normCode(value?: string): string {
-  return (value || '').trim().toUpperCase().replace(/\s+/g, ' ');
-}
 
 /**
  * Merges parsed STOCK_d02281dd items with verified PDF-only additions,
