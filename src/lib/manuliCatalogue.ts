@@ -268,6 +268,11 @@ interface ManuliFittingClassification {
 function formatManuliDashSize(code: string): string {
   const parts = code.split('-').slice(1);
   if (parts.length === 0) return '';
+  if (parts.length >= 2 && /^\d{2}$/.test(parts[0]) && /^\d{2}$/.test(parts[1])) {
+    const a = parts[0];
+    const b = parts[1].replace(/GX$/i, '');
+    return a === b ? `-${a}` : `-${a} × -${b}`;
+  }
   const cleaned = parts.join('-').replace(/GX$/i, '');
   const mPair = cleaned.match(/^(\d{2})A?(\d{2,4})$/i);
   if (mPair) {

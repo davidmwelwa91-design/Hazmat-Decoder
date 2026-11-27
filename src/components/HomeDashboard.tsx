@@ -280,6 +280,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         ) {
           try {
             const category = inferBestCategoryFromDescription({
+              fallbackCategory: res.patternInterpretation?.recommendedCategory,
               section: exactStock.section,
               description: exactStock.itemDescription || res.patternInterpretation?.reasoning,
               threadType: res.patternInterpretation?.detectedStandard,
@@ -663,7 +664,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         const aiItem = aiDecodedMap.get(entry.line);
         if (aiItem) {
           const category = inferBestCategoryFromDescription({
-            fallbackCategory: aiItem.category,
+            fallbackCategory: aiItem.category || entry.pattern?.recommendedCategory,
             description: aiItem.fittingDescription || entry.line,
             threadType: aiItem.threadType,
             connectionType: aiItem.connectionType,
@@ -691,17 +692,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           };
         }
 
+        const patternJumpHint =
+          entry.pattern?.isJumpSize && entry.pattern.classificationSummary
+            ? entry.pattern.classificationSummary
+            : entry.pattern?.reasoning || '';
+
         return {
           lineNumber: entry.lineNumber,
           originalLine: entry.line,
           extractedCode: entry.line,
           brand: entry.pattern?.detectedBrand || '',
-          matchSource: 'NOT_FOUND',
-          confidence: 'LOW',
+          matchSource: entry.pattern ? 'PATTERN_BASED' : 'NOT_FOUND',
+          confidence: entry.pattern?.isJumpSize ? 'MEDIUM' : 'LOW',
           uncertain: true,
-          uncertaintyReason: 'No catalogue match or AI interpretation returned.',
-          fittingDescription: '',
-          category: 'Other',
+          uncertaintyReason: entry.pattern
+            ? 'Decoded from hydraulic sizing/pattern rules (no exact catalogue match).'
+            : 'No catalogue match or AI interpretation returned.',
+          fittingDescription: entry.pattern?.isJumpSize
+            ? entry.pattern.classificationSummary || ''
+            : '',
+          category: entry.pattern?.recommendedCategory || 'Other',
           jachrisCode: '',
           regularCode: '',
           supplierItemCode: '',
@@ -712,7 +722,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           threadType: entry.pattern?.detectedStandard || '',
           connectionType: entry.pattern?.detectedConnectionType || '',
           clientQty: parsedQty,
-          notes: '',
+          notes: patternJumpHint,
         };
       });
 

@@ -1,3 +1,5 @@
+import { analyzeJumpSize } from './jumpSize';
+
 export const CANONICAL_CATEGORIES = [
   'Adapter / plug',
   'Quick coupler',
@@ -233,7 +235,13 @@ export function inferFittingCategory(input: {
     return 'SAE flange (C61)';
   }
 
-  // Adapters, reducers, tees, plugs, nipples (cross-thread or pipe/SAE adapters)
+  // Adapters, reducers, tees, plugs, nipples (cross-thread, jump-size adapters, or pipe/SAE adapters)
+  const jumpAnalysis = analyzeJumpSize({
+    code: codeUpper,
+    description: descUpper,
+    connectionType: connUpper,
+    category: explicit,
+  });
   const descWithoutSpecCitations = descUpper.replace(/\bSAE\s*(?:J\d+|100R\w*|CODE\s*6[12])\b/g, '');
   const hasMultipleStandardsInDesc =
     [
@@ -249,10 +257,13 @@ export function inferFittingCategory(input: {
 
   if (
     (hasMultipleStandardsInDesc ||
+      (jumpAnalysis.isJumpSize && jumpAnalysis.isAdapterLike) ||
       hay.includes('ADAPTOR') ||
       hay.includes('ADAPTER') ||
       hay.includes('NIPPLE') ||
       hay.includes('REDUCER') ||
+      hay.includes('EXPANDER') ||
+      hay.includes('BUSHING') ||
       hay.includes('NIP ') ||
       hay.includes('RED ') ||
       hay.includes('PLUG') ||

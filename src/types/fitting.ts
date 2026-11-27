@@ -238,6 +238,10 @@ export interface PatternInterpretation {
   detectedAngle?: string;
   detectedHoseType?: string;
   detectedConnectionType?: string;
+  isJumpSize?: boolean;
+  jumpSizeLabel?: string;
+  recommendedCategory?: string;
+  classificationSummary?: string;
   tokenBreakdown: Array<{ token: string; meaning: string }>;
   reasoning: string;
 }

@@ -631,7 +631,8 @@ export async function handleEdgeDecodeAi(request: Request, env: EdgeEnv): Promis
       '4. NEVER silently substitute incompatible thread standards (e.g., JIC 37° != SAE 45°, BSPP/BSPT != NPT, DIN L != DIN S, Code 61 != Code 62).',
       '5. Set matchSource to "CATALOGUE_EXACT" only when matched in catalogueReferences or hazmatStockReferences; "PATTERN_BASED" when clearly decoded via multi-brand nomenclature; "AI_ASSISTED" for partial interpretations; "NOT_FOUND" when unrecognizable.',
       '6. Assign category from: "Hose", "Adapter / plug", "Quick coupler", "Hose ferrule", "DIN", "BSP", "JIC", "ORFS", "NPT", "SAE flange (C61)", "SAE flange (C62)", "Komatsu / Japanese cone", or "Other". Set brand when known or inferable from the code/record.',
-      '7. Return exactly one result object per input line in exact order.',
+      '7. JUMP-SIZE FITTINGS & ADAPTERS (e.g. -12 on one side to -10 on the other, 12-10, WC5205X12X10, 12GS10FJX, 1AA10FJ12, RED 12FJS10J, BSPF1210): ALWAYS preserve BOTH end sizes in `size` formatted as `-12 × -10 (3/4" × 5/8")` (or `-12 × -10`) — NEVER drop the second size. Note both ports in `connectionType` (e.g. "Jump-Size Adapter (-12 to -10)" or "Female JIC Swivel (Jump Size)"). Classify jump-size adapters/reducers/expanders/bushings as "Adapter / plug" (except pure JIC WC5015*/RED ..FJS..J in "JIC"), and jump-size hose fittings under their end thread/flange category.',
+      '8. Return exactly one result object per input line in exact order.',
     ].join('\n');
 
     const userContent = JSON.stringify({
@@ -762,7 +763,7 @@ export async function handleEdgeCategorizeFittings(
       '- "DIN": DIN 24° cone Metric Light (L) or Heavy (S) hose fittings & metric fittings (METF*, METM*, DKOL, DKOS, Ermeto, G1210L).',
       '- "NPT": NPT / NPTF taper pipe hose fittings (e.g. NPTM20-20 — note Hazmat CSV had copy-paste "male Metric Fittings" typo on NPTM20-20; NF25xx / NM25xx NPTF hose ends if NPT). Do NOT put cross-thread NPT adapters/reducers/tees/elbows here — those go in "Adapter / plug".',
       '- "Komatsu / Japanese cone": Komatsu 30° metric flare / JIS 30° fittings (KOMF0606, KOMF0808, KOMF1212, KOMF1616, FKM, KMT). Note: KOMF0808/1212/1616 have Hazmat code "JIC/SAE REDUCER" in CSV, but stockCode KOMF* is Komatsu Female Fitting.',
-      '- "Adapter / plug": Hydraulic adapters, cross-thread adapters, reducers (e.g. KWBB0422/0622 JIC/SAE reducer, G14S metric adaptor, D1BT3232 NPT/BSP adaptor), pipe nipples/elbows/tees (WC3069*, WC3109*, WC3309*, WC5205*, WC5305*, WC5315*, WTF3507*, WTF3708*, WTF3709*, WTF5355*, WTF5365*, WTF5405*, D1BJ*, D1B*, BF*), and plugs like 9F-04.',
+      '- "Adapter / plug": Hydraulic adapters, cross-thread adapters, jump-size adapters/reducers/expanders/bushings (e.g. -12 on one side to -10 on the other, KWBB0422/0622 JIC/SAE reducer, G14S metric adaptor, D1BT3232 NPT/BSP adaptor), pipe nipples/elbows/tees (WC3069*, WC3109*, WC3309*, WC5205*, WC5305*, WC5315*, WTF3507*, WTF3708*, WTF3709*, WTF5355*, WTF5365*, WTF5405*, D1BJ*, D1B*, BF*), and plugs like 9F-04. Note: jump-size hose inserts like BSPF1210 or 12GS10FJX remain in their end thread/flange category ("BSP", "JIC", etc.).',
       '- "Other": Protection guards & sleeves ("SPRING GUARD", "Spiral Guards" including SGX/9/R816, "SLEEVE NYLON" S-B100-*), hydraulic ball valves ("Ball vales", HPBV, LPBV, BKHR), pressure gauges ("PRESSURE GAUGE" PGRE*), and Dowty/bonded seal washers ("DOUBT WASHERS" LWB 16/20/32). NEVER let a CSV section header like "METRIC FITTINGS" or "GUAGES" override the actual item description!',
       'Return one object per input item in exact order.',
     ].join('\n');

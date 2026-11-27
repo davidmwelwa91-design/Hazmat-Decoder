@@ -16,6 +16,7 @@ import {
   FittingInput,
   HazmatPriceRecord,
 } from '../../types/fitting';
+import { analyzeJumpSize } from '../../lib/jumpSize';
 import { ScrollableContainer } from '../ScrollableContainer';
 
 interface OrderBatchDecoderPanelProps {
@@ -472,7 +473,22 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                         {row.gatesCode || <span className="text-slate-600">—</span>}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
-                        {row.size || '—'}
+                        <div>{row.size || '—'}</div>
+                        {analyzeJumpSize({
+                          size: row.size,
+                          code:
+                            row.extractedCode ||
+                            row.jachrisCode ||
+                            row.supplierItemCode ||
+                            row.gatesCode ||
+                            row.regularCode,
+                          description: row.fittingDescription || row.originalLine,
+                          connectionType: row.connectionType,
+                        }).isJumpSize && (
+                          <div className="text-[11px] font-sans font-medium text-amber-300 mt-0.5">
+                            Jump size
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
                         {row.angle || '—'}

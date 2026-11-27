@@ -1,6 +1,7 @@
 import { FittingInput, FittingRecord, HazmatStockInput } from '../types/fitting';
 import { compactCode, normCode } from './codeNormalization';
 import { inferBestCategoryFromDescription, inferFittingCategory } from './fittingClassifier';
+import { analyzeJumpSize } from './jumpSize';
 
 export { compactCode, normCode };
 
@@ -710,7 +711,7 @@ export function extractHazmatAttributes(item: {
     }
   } else if (!isGaugeOrGuard) {
     const pairMatch =
-      code.match(/(?:BSPF|BSPM|JICF|JICM|ORFSF|ORFSM|ORSAE|FL3|FL6|FL9)(?:45|90)?-?(\d{2})-?(\d{2})/) ||
+      code.match(/(?:BSPF|BSPM|JICF|JICM|ORFSF|ORFSM|ORSAE|FL3|FL6|FL9|KOMF)(?:45|90)?-?(\d{2})-?(\d{2})/) ||
       code.match(/(?:WC5015|WC5205|WC5305|WC5315|WC3069|WC3109|WC3309|WTF5405|WTF5506|WTF5705|WTF5706|WTF5707|WTF3507|WTF3708|WTF3709|WTF5355|WTF5365)\s*X?\s*(\d{2})\s*X?\s*(\d{2})/) ||
       code.match(/^(?:D1BJ(?:90)?|D1B|D1BT|DIBT)(\d{2})(\d{2})/) ||
       code.match(/^NPTM(\d{2})-(\d{2})/);
@@ -726,6 +727,12 @@ export function extractHazmatAttributes(item: {
         size = `${singleMatch[1]}mm × ${DASH_SIZE_MAP[singleMatch[2]]}`;
       } else if (DASH_SIZE_MAP[singleMatch[1]]) {
         size = DASH_SIZE_MAP[singleMatch[1]];
+      }
+    }
+    if (!size) {
+      const jump = analyzeJumpSize({ code, description: desc });
+      if (jump.formattedSize) {
+        size = jump.formattedSize;
       }
     }
   }
@@ -872,6 +879,17 @@ export function extractHazmatAttributes(item: {
     connectionType = 'Dowty / Bonded Seal Washer';
   } else if (desc.includes('GAUGE') || code.startsWith('PGRE')) {
     connectionType = 'Pressure Gauge';
+  }
+
+  if (!isHoseRow && !isGaugeOrGuard) {
+    const jump = analyzeJumpSize({ size, code, description: desc, connectionType });
+    if (jump.isJumpSize) {
+      if (connectionType && !/JUMP/i.test(connectionType)) {
+        connectionType = `${connectionType} (Jump Size)`;
+      } else if (!connectionType) {
+        connectionType = jump.classificationHint || 'Jump-Size Adapter / Reducer';
+      }
+    }
   }
 
   return { hoseType, size, angle, threadType, connectionType };

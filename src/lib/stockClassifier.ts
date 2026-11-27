@@ -5,6 +5,7 @@ import {
   StockAlertStatus,
   StockMainCategory,
 } from '../types/fitting';
+import { analyzeJumpSize } from './jumpSize';
 
 export const STOCK_MAIN_CATEGORIES: StockMainCategory[] = [
   'Hydraulic hoses',
@@ -36,6 +37,7 @@ export const STOCK_CATEGORY_TAXONOMY: Record<StockMainCategory, string[]> = {
     'DIN fittings',
     'SAE flange fittings',
     'Straight adapters',
+    'Jump-size / reducer adapters',
     '45-degree fittings',
     '90-degree fittings',
     'Male fittings',
@@ -199,19 +201,25 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   hoseType: string;
   threadType: string;
   connectionType: string;
+  isJumpSize: boolean;
 } {
   let angle = '';
   if (/\b90\s*(?:DEG|°)?\b|90\b|\bELBOW\b/.test(combined)) angle = '90°';
   else if (/\b45\s*(?:DEG|°)?\b|45\b/.test(combined)) angle = '45°';
   else if (/\bSTR(?:AIGHT)?\b/.test(combined)) angle = 'Straight';
 
+  const jump = analyzeJumpSize({ code: combined, description: combined });
   let size = '';
-  const inchFractionMatch = combined.match(/\b(\d+\/\d+|\d+-\d+\/\d+|\d+\s+\d+\/\d+)\s*IN\b/);
-  const mmSizeMatch = combined.match(/\b(\d{1,3})\s*MM\b/);
-  const dashCodeMatch = combined.match(/\b(\d{1,2})G[S|M|N|C|H|P]|\b(\d{1,2})(?:FJX|FJ|MJ|MBSP|FBSP|FL|FDL|FDS|MP|FP)\b/);
-  if (inchFractionMatch) size = `${inchFractionMatch[1]}"`;
-  else if (mmSizeMatch) size = `${mmSizeMatch[1]}mm`;
-  else if (dashCodeMatch) size = `-${dashCodeMatch[1] || dashCodeMatch[2]}`;
+  if (jump.isJumpSize) {
+    size = jump.formattedSize;
+  } else {
+    const inchFractionMatch = combined.match(/\b(\d+\/\d+|\d+-\d+\/\d+|\d+\s+\d+\/\d+)\s*IN\b/);
+    const mmSizeMatch = combined.match(/\b(\d{1,3})\s*MM\b/);
+    const dashCodeMatch = combined.match(/\b(\d{1,2})G[S|M|N|C|H|P]|\b(\d{1,2})(?:FJX|FJ|MJ|MBSP|FBSP|FL|FDL|FDS|MP|FP)\b/);
+    if (inchFractionMatch) size = `${inchFractionMatch[1]}"`;
+    else if (mmSizeMatch) size = `${mmSizeMatch[1]}mm`;
+    else if (dashCodeMatch) size = `-${dashCodeMatch[1] || dashCodeMatch[2]}`;
+  }
 
   let hoseType = '';
   if (/\b4SH\b/.test(combined)) hoseType = '4SH (4-Wire Spiral)';
@@ -245,7 +253,15 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   else if (/\bFLANGE\b/.test(combined)) connectionType = '4-Bolt Flange';
   else if (/\bFERRULE\b|\bCOLLAR\b/.test(combined)) connectionType = 'Ferrule / Crimp Collar';
 
-  return { size, angle, hoseType, threadType, connectionType };
+  if (jump.isJumpSize) {
+    if (connectionType) {
+      connectionType = `${connectionType} (Jump Size)`;
+    } else {
+      connectionType = jump.classificationHint || 'Jump-Size Adapter / Reducer';
+    }
+  }
+
+  return { size, angle, hoseType, threadType, connectionType, isJumpSize: jump.isJumpSize };
 }
 
 export function classifyStockItem(row: {
@@ -701,10 +717,19 @@ export function classifyStockItem(row: {
     };
   }
 
-  // 8. Hydraulic fittings and adapters (Thread Standard priority -> Angle/Gender priority)
-  if (looksLikeFittingInsert || /\b(FITTING|TUBE|STEM|COLLAR|FERRULE|SPIGOT|SHANK|BARB)\b/.test(combined)) {
+  // 8. Hydraulic fittings and adapters (Thread Standard priority -> Jump-size -> Angle/Gender priority)
+  if (
+    looksLikeFittingInsert ||
+    eng.isJumpSize ||
+    /\b(FITTING|TUBE|STEM|COLLAR|FERRULE|SPIGOT|SHANK|BARB)\b/.test(combined)
+  ) {
     let subcategory = 'Straight adapters';
-    if (/\bJIC\b|\bFJX|\b\d+MJ|\b\d+FJ|\b04FJ\b/.test(combined)) {
+    if (
+      eng.isJumpSize &&
+      /\b(ADAPT(?:OR|ER)?|REDUCER|EXPANDER|BUSHING|NIPPLE|NIP|RED|JUMP)\b/.test(combined)
+    ) {
+      subcategory = 'Jump-size / reducer adapters';
+    } else if (/\bJIC\b|\bFJX|\b\d+MJ|\b\d+FJ|\b04FJ\b/.test(combined)) {
       subcategory = 'JIC fittings';
     } else if (/\bORFS\b|\bORS\b|\bFFOR|\bFF0R|\bFLAT[- ]?FACE\b|\b\d+B?OR\d+/.test(combined)) {
       subcategory = 'ORFS fittings';
@@ -718,6 +743,8 @@ export function classifyStockItem(row: {
       subcategory = 'DIN fittings';
     } else if (/\bMETRIC\b|\bKOMATSU\b|\bJIS\b|\bM\d{2}X|\bBANJO\b/.test(combined)) {
       subcategory = 'Metric fittings';
+    } else if (eng.isJumpSize) {
+      subcategory = 'Jump-size / reducer adapters';
     } else if (/\b90\b|\b90DEG\b|90°|\bELBOW\b/.test(combined)) {
       subcategory = '90-degree fittings';
     } else if (/\b45\b|\b45DEG\b|45°/.test(combined)) {

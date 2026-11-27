@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Edit2, Trash2, X } from 'lucide-react';
 import { FittingRecord, HazmatPriceRecord, StockItemRecord } from '../types/fitting';
+import { analyzeJumpSize } from '../lib/jumpSize';
 import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from './FastMoversDashboard';
 
 interface FittingDetailModalProps {
@@ -91,6 +92,16 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                   <span aria-hidden="true">·</span>
                   <span className="font-mono text-slate-300">{record.size}</span>
                 </>
+              )}
+              {analyzeJumpSize({
+                size: record.size,
+                code: record.jachrisCode || record.gatesCode || record.supplierItemCode || record.regularCode,
+                description: record.description,
+                connectionType: record.connectionType,
+              }).isJumpSize && (
+                <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
+                  Jump size
+                </span>
               )}
               {record.isSample && (
                 <>

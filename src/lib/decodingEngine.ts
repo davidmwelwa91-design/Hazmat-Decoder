@@ -7,6 +7,8 @@ import {
   StockItemRecord,
 } from '../types/fitting';
 import { compactCode as compact, normCode as norm } from './codeNormalization';
+import { inferFittingCategory } from './fittingClassifier';
+import { analyzeJumpSize, extractSizeBucketKeys } from './jumpSize';
 
 const WEATHERHEAD_BASE_PREFIX_RE =
   /^W?(C(?:3069|3109|3309|5015|5129|5205|5229|5305|5315|5325|3507|3708|3709|5355|5365|5405|5506|5705|5706|5707)|TF(?:3507|3708|3709|5355|5365|5405|5506|5705|5706|5707))(.+)$/;
@@ -523,10 +525,34 @@ export function interpretFittingPattern(
   if (upper.startsWith('NIP ')) {
     tokens.push({ token: 'NIP', meaning: 'Hex / Pipe Adapter Nipple' });
     detectedConnectionType = detectedConnectionType || 'Male × Male Adapter';
+    const nipPorts = upper.match(/\bNIP\s*\d{2}([JNBOS])\d{2}([JNBOS])\b/);
+    if (nipPorts) {
+      const codeStd = (ch: string) =>
+        ch === 'J' ? 'JIC 37°' : ch === 'N' ? 'NPT' : ch === 'B' ? 'BSP' : ch === 'O' ? 'ORFS' : 'SAE ORB';
+      const s1 = codeStd(nipPorts[1]);
+      const s2 = codeStd(nipPorts[2]);
+      detectedStandard = s1 === s2 ? s1 : `${s1} / ${s2}`;
+    }
   }
   if (upper.startsWith('RED ')) {
     tokens.push({ token: 'RED', meaning: 'Hydraulic Reducer / Expander Adapter' });
     detectedConnectionType = detectedConnectionType || 'Reducer Adapter';
+    const redPorts = upper.match(/\bRED\s*\d{2}([A-Z]{1,3})\d{2}([A-Z]{1,3})\b/);
+    if (redPorts) {
+      const codeStd = (s: string) =>
+        s.startsWith('J') || s.startsWith('FJ')
+          ? 'JIC 37°'
+          : s.startsWith('N')
+            ? 'NPT'
+            : s.startsWith('B')
+              ? 'BSP'
+              : s.startsWith('O')
+                ? 'ORFS'
+                : 'SAE';
+      const s1 = codeStd(redPorts[1]);
+      const s2 = codeStd(redPorts[2]);
+      detectedStandard = s1 === s2 ? s1 : `${s1} / ${s2}`;
+    }
   }
   if (upper.startsWith('CDGMS') || upper.startsWith('CDGM') || upper.startsWith('CDGG')) {
     detectedBrand = detectedBrand || 'Jachris / Customer';
@@ -777,6 +803,26 @@ export function interpretFittingPattern(
     }
   }
 
+  // Jump-size / unequal port detection across codes & descriptions (e.g. -12 on one side to -10 on the other)
+  const jumpAnalysis = analyzeJumpSize({
+    code: upper,
+    description: upper,
+    connectionType: detectedConnectionType,
+  });
+
+  if (jumpAnalysis.isJumpSize) {
+    detectedSize = jumpAnalysis.formattedSize;
+    tokens.push({
+      token: `${jumpAnalysis.sideALabel} × ${jumpAnalysis.sideBLabel}`,
+      meaning: `Jump size (${jumpAnalysis.sideALabel} on one side to ${jumpAnalysis.sideBLabel} on the other)`,
+    });
+    if (!detectedConnectionType) {
+      detectedConnectionType = jumpAnalysis.classificationHint || 'Jump-Size Adapter / Reducer';
+    } else if (!/REDUCER|EXPANDER|JUMP/i.test(detectedConnectionType)) {
+      detectedConnectionType = `${detectedConnectionType} (Jump Size)`;
+    }
+  }
+
   // Dash size detection (first two digits or -XX) if not already found
   if (!detectedSize) {
     const dashMatch =
@@ -900,6 +946,17 @@ export function interpretFittingPattern(
 
   if (tokens.length === 0) return null;
 
+  const recommendedCategory = inferFittingCategory({
+    code: upper,
+    description: rawQuery,
+    threadType: detectedStandard,
+    connectionType: detectedConnectionType,
+  });
+
+  const classificationSummary = jumpAnalysis.isJumpSize
+    ? `${jumpAnalysis.classificationHint || 'Jump-Size Fitting'} (${recommendedCategory})`
+    : recommendedCategory;
+
   return {
     detectedBrand,
     detectedStandard,
@@ -907,9 +964,14 @@ export function interpretFittingPattern(
     detectedAngle,
     detectedHoseType,
     detectedConnectionType,
+    isJumpSize: jumpAnalysis.isJumpSize,
+    jumpSizeLabel: jumpAnalysis.isJumpSize ? jumpAnalysis.formattedSize : undefined,
+    recommendedCategory,
+    classificationSummary,
     tokenBreakdown: tokens,
-    reasoning:
-      'Multi-brand hydraulic nomenclature breakdown across Jachris, Gates, Aeroquip, Manuli, and Hazmat conventions. Cross-reference codes are never fabricated when absent from the catalogue.',
+    reasoning: jumpAnalysis.isJumpSize
+      ? `Detected unequal jump-size configuration (${jumpAnalysis.formattedSize}) classified under ${recommendedCategory}. Cross-reference codes are never fabricated when absent from the catalogue.`
+      : 'Multi-brand hydraulic nomenclature breakdown across Jachris, Gates, Aeroquip, Manuli, and Hazmat conventions. Cross-reference codes are never fabricated when absent from the catalogue.',
   };
 }
 
@@ -1087,12 +1149,25 @@ export function createCatalogueDecoderIndex(
     }
 
     const std = normalizeSpecStandard(f.threadType, f.category);
-    const dash = extractDashNumber(f.size);
-    if (std && dash) {
-      const key = `${std}|${dash}`;
+    const sizeKeys = extractSizeBucketKeys(
+      f.size,
+      f.supplierItemCode || f.jachrisCode || f.gatesCode || f.regularCode
+    );
+    if (std && sizeKeys.primaryKey) {
+      const key = `${std}|${sizeKeys.primaryKey}`;
       const list = specBuckets.get(key);
       if (list) list.push(f);
       else specBuckets.set(key, [f]);
+
+      if (sizeKeys.isJumpSize && sizeKeys.unorderedKey && sizeKeys.unorderedKey !== sizeKeys.primaryKey) {
+        const uKey = `${std}|${sizeKeys.unorderedKey}`;
+        const uList = specBuckets.get(uKey);
+        if (uList) {
+          if (!uList.includes(f)) uList.push(f);
+        } else {
+          specBuckets.set(uKey, [f]);
+        }
+      }
     }
 
     const codeFields = [
@@ -1220,14 +1295,26 @@ function findCrossBrandAndSimilar(
     : excludeRecord
       ? normalizeSpecStandard(excludeRecord.threadType, excludeRecord.category)
       : '';
-  const dash = extractDashNumber(pattern?.detectedSize || excludeRecord?.size);
+  const sizeKeys = extractSizeBucketKeys(
+    pattern?.detectedSize || excludeRecord?.size,
+    query ||
+      excludeRecord?.supplierItemCode ||
+      excludeRecord?.jachrisCode ||
+      excludeRecord?.gatesCode ||
+      excludeRecord?.regularCode
+  );
 
   const crossBrandMatches: FittingRecord[] = [];
   const seenCrossIds = new Set<string>(excludeRecord ? [excludeRecord.id] : []);
   const excludeBrand = (excludeRecord?.brand || '').trim().toUpperCase();
 
-  if (std && dash) {
-    const bucket = index.specBuckets.get(`${std}|${dash}`) || [];
+  if (std && sizeKeys.primaryKey) {
+    const primaryBucket = index.specBuckets.get(`${std}|${sizeKeys.primaryKey}`) || [];
+    const unorderedBucket =
+      sizeKeys.isJumpSize && sizeKeys.unorderedKey
+        ? index.specBuckets.get(`${std}|${sizeKeys.unorderedKey}`) || []
+        : [];
+    const bucket = primaryBucket.length > 0 ? primaryBucket : unorderedBucket;
     const targetAngle = (pattern?.detectedAngle || excludeRecord?.angle || '').toUpperCase();
 
     const scoredBucket = bucket
@@ -1735,11 +1822,14 @@ export function selectTopReferencesForAi(
       }
     }
     const std = linePat?.detectedStandard ? normalizeSpecStandard(linePat.detectedStandard, '') : '';
-    const dash = extractDashNumber(linePat?.detectedSize);
+    const sizeKeys = extractSizeBucketKeys(linePat?.detectedSize, linesForAi[idx]);
 
     // Seed with spec-bucket cross-brand matches first
-    if (std && dash) {
-      const specList = index.specBuckets.get(`${std}|${dash}`) || [];
+    if (std && sizeKeys.primaryKey) {
+      const specList =
+        index.specBuckets.get(`${std}|${sizeKeys.primaryKey}`) ||
+        (sizeKeys.unorderedKey ? index.specBuckets.get(`${std}|${sizeKeys.unorderedKey}`) : undefined) ||
+        [];
       for (const r of specList.slice(0, 8)) {
         scored.push({ rec: r, score: 25 });
       }

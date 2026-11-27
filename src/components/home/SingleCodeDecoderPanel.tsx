@@ -15,6 +15,7 @@ import {
   SearchHistoryEntry,
   SingleDecodeResult,
 } from '../../types/fitting';
+import { analyzeJumpSize } from '../../lib/jumpSize';
 import { ScrollableContainer } from '../ScrollableContainer';
 
 const MATCH_TYPE_LABELS: Record<SingleDecodeResult['matchType'], string> = {
@@ -126,7 +127,23 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
       </div>
 
       {/* Single-code lookup result */}
-      {singleResult && (
+      {singleResult && (() => {
+        const exactJump = singleResult.exactMatch
+          ? analyzeJumpSize({
+              size: singleResult.exactMatch.size,
+              code:
+                singleResult.exactMatch.jachrisCode ||
+                singleResult.exactMatch.gatesCode ||
+                singleResult.exactMatch.supplierItemCode ||
+                singleResult.exactMatch.regularCode,
+              description: singleResult.exactMatch.description,
+              connectionType: singleResult.exactMatch.connectionType,
+            })
+          : null;
+        const isJumpSizeResult = Boolean(
+          exactJump?.isJumpSize || singleResult.patternInterpretation?.isJumpSize
+        );
+        return (
         <div className="pt-4 border-t border-[#1E2430] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -138,6 +155,11 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
               <span className="text-base font-semibold text-white">
                 {MATCH_TYPE_LABELS[singleResult.matchType]}
               </span>
+              {isJumpSizeResult && (
+                <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
+                  Jump size
+                </span>
+              )}
               {(singleResult.exactMatch?.brand || singleResult.patternInterpretation?.detectedBrand) && (
                 <>
                   <span className="text-sm text-slate-400">·</span>
@@ -428,15 +450,34 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           {singleResult.patternInterpretation && !singleResult.exactMatch && (
             <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-medium text-slate-200">
-                  Multi-Brand Hydraulic Pattern Breakdown
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="text-sm font-medium text-slate-200">
+                    Multi-Brand Hydraulic Pattern Breakdown
+                  </div>
+                  {singleResult.patternInterpretation.isJumpSize && (
+                    <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
+                      {singleResult.patternInterpretation.jumpSizeLabel || 'Jump size'}
+                    </span>
+                  )}
                 </div>
-                {singleResult.patternInterpretation.detectedBrand && (
-                  <span className="text-xs font-mono text-blue-300">
-                    Detected Nomenclature: {singleResult.patternInterpretation.detectedBrand}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {singleResult.patternInterpretation.recommendedCategory && (
+                    <span className="text-xs font-medium text-emerald-300">
+                      Category: {singleResult.patternInterpretation.recommendedCategory}
+                    </span>
+                  )}
+                  {singleResult.patternInterpretation.detectedBrand && (
+                    <span className="text-xs font-mono text-blue-300">
+                      Detected Nomenclature: {singleResult.patternInterpretation.detectedBrand}
+                    </span>
+                  )}
+                </div>
               </div>
+              {singleResult.patternInterpretation.classificationSummary && (
+                <div className="text-sm font-medium text-slate-200">
+                  {singleResult.patternInterpretation.classificationSummary}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 {singleResult.patternInterpretation.tokenBreakdown.map((t, idx) => (
                   <div
@@ -478,12 +519,15 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                   onClick={() =>
                     onOpenAddFitting({
                       jachrisCode: singleResult.query,
+                      category: singleResult.patternInterpretation?.recommendedCategory || 'Adapter / plug',
                       size: singleResult.patternInterpretation?.detectedSize || '',
                       angle: singleResult.patternInterpretation?.detectedAngle || 'Straight',
                       hoseType: singleResult.patternInterpretation?.detectedHoseType || '',
                       threadType: singleResult.patternInterpretation?.detectedStandard || '',
                       connectionType:
                         singleResult.patternInterpretation?.detectedConnectionType || '',
+                      description:
+                        singleResult.patternInterpretation?.classificationSummary || '',
                     })
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md cursor-pointer"
@@ -495,7 +539,8 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Recent searches strip */}
       {searchHistory.length > 0 && (

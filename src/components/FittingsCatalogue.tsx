@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FastMoverSettings, FittingRecord, StockItemRecord } from '../types/fitting';
 import { CANONICAL_CATEGORIES, inferFittingCategory } from '../lib/fittingClassifier';
+import { analyzeJumpSize } from '../lib/jumpSize';
 import { StockItemEditModal } from './StockItemEditModal';
 import { ScrollableContainer } from './ScrollableContainer';
 
@@ -354,7 +355,15 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
         }
       }
       if (!q) return true;
+      const isJumpMatch =
+        (q === 'jump' || q === 'jump size' || q === 'jump-size') &&
+        analyzeJumpSize({
+          size: row.size,
+          code: row.primaryCode || row.supplierItemCode || row.gatesCode || row.regularCode,
+          description: row.description,
+        }).isJumpSize;
       return (
+        isJumpMatch ||
         row.primaryCode.toLowerCase().includes(q) ||
         row.stockItemCode.toLowerCase().includes(q) ||
         row.jachrisCode.toLowerCase().includes(q) ||
@@ -760,7 +769,18 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                           <div className="text-xs text-slate-400">{row.subcategory}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">{renderDash(row.size, true)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div>{renderDash(row.size, true)}</div>
+                        {analyzeJumpSize({
+                          size: row.size,
+                          code: row.primaryCode || row.supplierItemCode || row.gatesCode || row.regularCode,
+                          description: row.description,
+                        }).isJumpSize && (
+                          <div className="text-[11px] font-medium text-amber-300 mt-0.5">
+                            Jump size
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-right font-mono tabular-nums text-slate-200">
                         {row.qtyOnHand !== null ? (
                           row.qtyOnHand.toLocaleString()
