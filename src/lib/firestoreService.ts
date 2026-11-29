@@ -81,7 +81,7 @@ export * from './services/catalogueMigrations';
 export * from './services/workspaceReconcile';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
-export const CURRENT_CATALOGUE_SEED_VERSION = 1;
+export const CURRENT_CATALOGUE_SEED_VERSION = 2;
 
 // --- User Profiles & RBAC ---
 
@@ -1017,7 +1017,7 @@ export async function syncStockItemsToFittingsCatalogue(
       const descGates =
         (stock.description || '')
           .toUpperCase()
-          .match(/\b(\d{1,2}G(?:SH|SP|S|X|H|M|N|C|1|2)[A-Z0-9-]{2,20}|G\d{5}-[A-Z0-9-]+)\b/)?.[1] || '';
+          .match(/\b(\d{1,2}G(?:(?:SH|SP|S|X|H|M|N|C)[A-Z0-9-]{2,20}|[12](?:XH)?)|G\d{5}-[A-Z0-9-]+)\b/)?.[1] || '';
       const inferredGates =
         matched.gatesCode ||
         stock.gatesCode ||

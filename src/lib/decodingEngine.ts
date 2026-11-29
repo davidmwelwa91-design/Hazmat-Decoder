@@ -161,6 +161,17 @@ export function expandCodeAliases(raw: string): string[] {
     if (orfsMatch) {
       out.add(`ORFSF${orfsMatch[1] || ''}${orfsMatch[2]}`);
     }
+
+    // Mining Stock F68694 / F6894 <-> Jachris HHWC0038 / HHW00038 <-> Gates 24G1 <-> Hazmat R1AT-24
+    if (c === 'F6894' || c === 'F68694' || c === 'HHW00038' || c === 'HHWC0038') {
+      out.add('F68694');
+      out.add('F6894');
+      out.add('HHWC0038');
+      out.add('HHW00038');
+      out.add('24G1');
+      out.add('R1AT24');
+      out.add('R1AT-24');
+    }
   }
 
   return Array.from(out);
@@ -607,6 +618,16 @@ export function interpretFittingPattern(
       detectedBrand = detectedBrand || 'Gates';
       tokens.push({ token: 'GS / GSP', meaning: 'Gates GlobalSpiral (4-Spiral / High Pressure) Coupling' });
       detectedHoseType = '4-spiral';
+    } else if (/\b\d{1,2}G1\b/.test(upper)) {
+      detectedBrand = detectedBrand || 'Gates';
+      tokens.push({ token: 'G1', meaning: 'Gates Global G1 1-Wire Braid Hydraulic Hose (SAE 100R1AT / EN 853 1SN)' });
+      detectedHoseType = '1-Wire (SAE 100R1AT / EN 853 1SN)';
+      detectedStandard = detectedStandard || 'SAE 100R1AT / EN 853 1SN';
+    } else if (/\b\d{1,2}G2\b/.test(upper)) {
+      detectedBrand = detectedBrand || 'Gates';
+      tokens.push({ token: 'G2', meaning: 'Gates Global G2 2-Wire Braid Hydraulic Hose (SAE 100R2AT / EN 853 2SN)' });
+      detectedHoseType = '2-Wire (SAE 100R2AT / EN 853 2SN)';
+      detectedStandard = detectedStandard || 'SAE 100R2AT / EN 853 2SN';
     } else if (/\b\d{1,2}G\d/.test(upper) || /\b\d{1,2}G-/.test(upper)) {
       detectedBrand = detectedBrand || 'Gates';
       tokens.push({ token: 'G', meaning: 'Gates MegaCrimp / G-Series Braided Hose Coupling' });
@@ -1000,13 +1021,16 @@ export interface CatalogueDecoderIndex {
     record: FittingRecord;
     searchBlobUpper: string;
     codesCompact: string[];
+    descTokenSet: Set<string>;
   }>;
+  tokenToEntryIdx: Map<string, number[]>;
   hazmatSearchEntries: Array<{
     record: HazmatStockRecord;
     candidatesUpper: string[];
     candidatesCompact: string[];
     descUpper: string;
   }>;
+  hazmatTokenToIdx: Map<string, number[]>;
   catalogue: FittingRecord[];
   hazmatStock: HazmatStockRecord[];
   gatesRefs: GatesReferenceRecord[];
@@ -1179,7 +1203,10 @@ export function createCatalogueDecoderIndex(
     ];
     const codesCompact = codeFields.map((c) => compact(c || '')).filter(Boolean);
     const searchBlobUpper = `${codeFields.join(' ')} ${f.brand || ''} ${f.category} ${f.threadType} ${f.hoseType} ${f.size} ${f.description} ${f.technicalNotes || ''}`.toUpperCase();
-    searchEntries.push({ record: f, searchBlobUpper, codesCompact });
+    const descTokenSet = new Set(
+      normalizeDescriptionTokens(`${f.description} ${f.hoseType} ${f.size}`)
+    );
+    searchEntries.push({ record: f, searchBlobUpper, codesCompact, descTokenSet });
   }
 
   // Index Mining Stock items (itemCode & APN) into exactStockApn AND searchEntries for unlinked items
@@ -1204,16 +1231,45 @@ export function createCatalogueDecoderIndex(
         targetRecord.gatesCode,
         targetRecord.stockItemCode || '',
       ];
+      const searchBlobUpper = `${codeFields.join(' ')} ${s.apn || ''} ${s.brand || ''} ${s.mainCategory} ${s.subcategory} ${s.description}`.toUpperCase();
+      const descTokenSet = new Set(
+        normalizeDescriptionTokens(`${s.description} ${s.hoseType || ''} ${s.size || ''}`)
+      );
       searchEntries.push({
         record: targetRecord,
-        searchBlobUpper: `${codeFields.join(' ')} ${s.apn || ''} ${s.brand || ''} ${s.mainCategory} ${s.subcategory} ${s.description}`.toUpperCase(),
+        searchBlobUpper,
         codesCompact: codeFields.map((c) => compact(c || '')).filter(Boolean),
+        descTokenSet,
       });
     }
   }
 
+  const tokenToEntryIdx = new Map<string, number[]>();
+  const addSearchToken = (map: Map<string, number[]>, tok: string, idx: number) => {
+    if (tok.length < 2) return;
+    const list = map.get(tok);
+    if (list) {
+      if (list[list.length - 1] !== idx) list.push(idx);
+    } else {
+      map.set(tok, [idx]);
+    }
+  };
+
+  for (let i = 0; i < searchEntries.length; i++) {
+    const entry = searchEntries[i];
+    const blobTokens = entry.searchBlobUpper.split(/[^A-Z0-9]+/);
+    for (const tok of blobTokens) {
+      addSearchToken(tokenToEntryIdx, tok, i);
+    }
+    for (const tok of entry.descTokenSet) {
+      addSearchToken(tokenToEntryIdx, tok, i);
+    }
+  }
+
   const hazmatSearchEntries: CatalogueDecoderIndex['hazmatSearchEntries'] = [];
-  for (const h of hazmatStock) {
+  const hazmatTokenToIdx = new Map<string, number[]>();
+  for (let i = 0; i < hazmatStock.length; i++) {
+    const h = hazmatStock[i];
     const cands = [h.customerStockCode, h.stockCode, h.hazmatCode].filter(Boolean);
     for (const c of cands) {
       for (const k of expandCodeAliases(c)) {
@@ -1226,12 +1282,19 @@ export function createCatalogueDecoderIndex(
         }
       }
     }
+    const candidatesUpper = cands.map((c) => norm(c));
+    const descUpper = (h.itemDescription || '').toUpperCase();
     hazmatSearchEntries.push({
       record: h,
-      candidatesUpper: cands.map((c) => norm(c)),
+      candidatesUpper,
       candidatesCompact: cands.map((c) => compact(c)).filter(Boolean),
-      descUpper: (h.itemDescription || '').toUpperCase(),
+      descUpper,
     });
+
+    const hTokens = `${candidatesUpper.join(' ')} ${descUpper}`.split(/[^A-Z0-9]+/);
+    for (const tok of hTokens) {
+      addSearchToken(hazmatTokenToIdx, tok, i);
+    }
   }
 
   return {
@@ -1244,7 +1307,9 @@ export function createCatalogueDecoderIndex(
     specBuckets,
     sortedGatesRefs: getSortedGatesRefs(gatesRefs),
     searchEntries,
+    tokenToEntryIdx,
     hazmatSearchEntries,
+    hazmatTokenToIdx,
     catalogue,
     hazmatStock,
     gatesRefs,
@@ -1253,31 +1318,61 @@ export function createCatalogueDecoderIndex(
 
 function findMatchingHazmatStockIndexed(
   queryTrimmed: string,
-  index: CatalogueDecoderIndex
+  index: CatalogueDecoderIndex,
+  queryAliases?: string[]
 ): HazmatStockRecord[] {
   if (index.hazmatStock.length === 0) return [];
   const qNorm = norm(queryTrimmed);
   const qCompact = compact(queryTrimmed);
   if (!qNorm) return [];
 
-  const exactHits = new Set<HazmatStockRecord>(
-    index.hazmatByCode.get(qNorm) || index.hazmatByCode.get(qCompact) || []
-  );
+  const exactHits = new Set<HazmatStockRecord>();
+  const aliases = queryAliases && queryAliases.length > 0 ? queryAliases : [qNorm, qCompact];
+  for (const k of aliases) {
+    const hm = index.hazmatByCode.get(k);
+    if (hm) {
+      for (const rec of hm) exactHits.add(rec);
+    }
+  }
 
   if (exactHits.size >= 8) {
     return Array.from(exactHits).slice(0, 8);
   }
 
   const partial: HazmatStockRecord[] = [];
-  for (const entry of index.hazmatSearchEntries) {
-    if (exactHits.has(entry.record)) continue;
-    const matched =
-      entry.candidatesUpper.some((c) => c.includes(qNorm)) ||
-      (qCompact.length >= 3 && entry.candidatesCompact.some((c) => c.includes(qCompact))) ||
-      (qNorm.length >= 4 && entry.descUpper.includes(qNorm));
-    if (matched) {
-      partial.push(entry.record);
-      if (exactHits.size + partial.length >= 8) break;
+  const queryWords = qNorm.split(/[^A-Z0-9]+/).filter((t) => t.length >= 2);
+  const candidateIdxSet = new Set<number>();
+  for (const w of queryWords) {
+    const idxs = index.hazmatTokenToIdx.get(w);
+    if (idxs) {
+      for (const idx of idxs) candidateIdxSet.add(idx);
+    }
+  }
+
+  if (candidateIdxSet.size > 0) {
+    for (const idx of candidateIdxSet) {
+      const entry = index.hazmatSearchEntries[idx];
+      if (!entry || exactHits.has(entry.record)) continue;
+      const matched =
+        entry.candidatesUpper.some((c) => c.includes(qNorm)) ||
+        (qCompact.length >= 3 && entry.candidatesCompact.some((c) => c.includes(qCompact))) ||
+        (qNorm.length >= 4 && entry.descUpper.includes(qNorm));
+      if (matched) {
+        partial.push(entry.record);
+        if (exactHits.size + partial.length >= 8) break;
+      }
+    }
+  } else if (qCompact.length >= 3) {
+    for (const entry of index.hazmatSearchEntries) {
+      if (exactHits.has(entry.record)) continue;
+      const matched =
+        entry.candidatesUpper.some((c) => c.includes(qNorm)) ||
+        entry.candidatesCompact.some((c) => c.includes(qCompact)) ||
+        (qNorm.length >= 4 && entry.descUpper.includes(qNorm));
+      if (matched) {
+        partial.push(entry.record);
+        if (exactHits.size + partial.length >= 8) break;
+      }
     }
   }
 
@@ -1409,18 +1504,16 @@ export function decodeSingleCodeFast(
   }
 
   const queryAliases = expandCodeAliases(queryTrimmed);
-  let hazmatStockMatches = includeSimilar
-    ? findMatchingHazmatStockIndexed(queryTrimmed, index)
-    : [];
-  if (!includeSimilar) {
+  const getHazmatMatches = () => {
+    if (includeSimilar) {
+      return findMatchingHazmatStockIndexed(queryTrimmed, index, queryAliases);
+    }
     for (const k of queryAliases) {
       const hm = index.hazmatByCode.get(k);
-      if (hm && hm.length > 0) {
-        hazmatStockMatches = hm;
-        break;
-      }
+      if (hm && hm.length > 0) return hm;
     }
-  }
+    return [];
+  };
 
   const lookupMap = (map: Map<string, FittingRecord>): FittingRecord | undefined => {
     for (const k of queryAliases) {
@@ -1444,7 +1537,7 @@ export function decodeSingleCodeFast(
       partialMatches: [],
       similarMatches: cross.similarMatches,
       crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
+      hazmatStockMatches: getHazmatMatches(),
       missingFields: getMissingFields(exactJachris),
     };
   }
@@ -1464,7 +1557,7 @@ export function decodeSingleCodeFast(
       partialMatches: [],
       similarMatches: cross.similarMatches,
       crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
+      hazmatStockMatches: getHazmatMatches(),
       missingFields: getMissingFields(exactSupplier),
     };
   }
@@ -1483,7 +1576,7 @@ export function decodeSingleCodeFast(
       partialMatches: [],
       similarMatches: cross.similarMatches,
       crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
+      hazmatStockMatches: getHazmatMatches(),
       missingFields: getMissingFields(exactGates),
     };
   }
@@ -1502,7 +1595,7 @@ export function decodeSingleCodeFast(
       partialMatches: [],
       similarMatches: cross.similarMatches,
       crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
+      hazmatStockMatches: getHazmatMatches(),
       missingFields: getMissingFields(exactRegular),
     };
   }
@@ -1521,10 +1614,12 @@ export function decodeSingleCodeFast(
       partialMatches: [],
       similarMatches: cross.similarMatches,
       crossBrandMatches: cross.crossBrandMatches,
-      hazmatStockMatches,
+      hazmatStockMatches: getHazmatMatches(),
       missingFields: getMissingFields(exactStock),
     };
   }
+
+  const hazmatStockMatches = getHazmatMatches();
 
   // Only perform slower partial & similar scans when requested (Single-Code UI lookup)
   if (!includeSimilar) {
@@ -1638,7 +1733,7 @@ export function decodeSingleCode(
 
 /**
  * Fast O(1) order-line resolver checking ALL codes & brand fields across an order line.
- * Eliminates millions of client-side iterations on multi-line order sheets.
+ * Uses precomputed inverted token sets to avoid full-catalogue O(N) scans.
  */
 export function resolveOrderLineFast(
   line: string,
@@ -1647,6 +1742,8 @@ export function resolveOrderLineFast(
   exact?: FittingRecord;
   hazmatMatch?: HazmatStockRecord;
   pattern: PatternInterpretation | null;
+  matchedPatternToken?: string;
+  canResolveLocally: boolean;
   crossBrandMatches: FittingRecord[];
 } {
   const trimmed = line.trim();
@@ -1709,23 +1806,30 @@ export function resolveOrderLineFast(
     }
   }
 
-  // Normalized description-token fallback across Catalogue & Mining Stock (e.g. "25mm NB X 90M BLACK COMPRESSED AIR HEAVY DUTY HOSE")
+  // Normalized description-token fallback using inverted token index (only scans candidate rows sharing tokens)
   if (!exactMatch && !hazmatMatch) {
     const queryTokens = normalizeDescriptionTokens(trimmed);
     if (queryTokens.length >= 3) {
+      const hitCounts = new Map<number, number>();
+      for (const qt of queryTokens) {
+        const idxList = index.tokenToEntryIdx.get(qt);
+        if (!idxList) continue;
+        for (const entryIdx of idxList) {
+          hitCounts.set(entryIdx, (hitCounts.get(entryIdx) || 0) + 1);
+        }
+      }
+
       let bestEntry: FittingRecord | undefined;
       let bestRatio = 0;
       let bestHits = 0;
 
-      for (const entry of index.searchEntries) {
-        const entryTokens = normalizeDescriptionTokens(
-          `${entry.record.description} ${entry.record.hoseType} ${entry.record.size}`
-        );
-        if (entryTokens.length === 0) continue;
-        const entrySet = new Set(entryTokens);
+      for (const [entryIdx, approxHits] of hitCounts.entries()) {
+        if (approxHits < 3) continue;
+        const entry = index.searchEntries[entryIdx];
+        if (!entry || entry.descTokenSet.size === 0) continue;
         let hits = 0;
         for (const qt of queryTokens) {
-          if (entrySet.has(qt)) hits++;
+          if (entry.descTokenSet.has(qt)) hits++;
         }
         const ratio = hits / queryTokens.length;
         if (hits >= 4 && ratio >= 0.72) {
@@ -1743,17 +1847,46 @@ export function resolveOrderLineFast(
     }
   }
 
-  // Interpret multi-brand pattern across tokens if whole-line doesn't match a code prefix
+  // Interpret multi-brand pattern across tokens so multi-word order lines extract the exact part token
   let pattern = interpretFittingPattern(trimmed, index.sortedGatesRefs);
-  if (!pattern?.detectedBrand) {
+  let matchedPatternToken: string | undefined;
+  if (tokens.length > 1 || !pattern?.detectedBrand) {
     for (const tok of tokens) {
       if (tok.length < 4) continue;
       const tokPat = interpretFittingPattern(tok, index.sortedGatesRefs);
-      if (tokPat && tokPat.tokenBreakdown.length > (pattern?.tokenBreakdown.length || 0)) {
+      if (!tokPat) continue;
+      const tokScore =
+        tokPat.tokenBreakdown.length +
+        (tokPat.detectedBrand ? 2 : 0) +
+        (tokPat.detectedStandard ? 1 : 0) +
+        (tokPat.detectedSize ? 1 : 0);
+      const curScore = pattern
+        ? pattern.tokenBreakdown.length +
+          (pattern.detectedBrand ? 2 : 0) +
+          (pattern.detectedStandard ? 1 : 0) +
+          (pattern.detectedSize ? 1 : 0)
+        : 0;
+      const isCodeLikeToken = /[A-Z]/i.test(tok) && /\d/.test(tok);
+      if (
+        tokScore > curScore ||
+        (tokens.length > 1 && isCodeLikeToken && tokPat.tokenBreakdown.length >= (pattern?.tokenBreakdown.length || 0) && tokScore >= curScore)
+      ) {
         pattern = tokPat;
+        matchedPatternToken = tok;
       }
     }
   }
+
+  const canResolveLocally = Boolean(
+    pattern &&
+      pattern.detectedSize &&
+      ((pattern.detectedBrand &&
+        (pattern.detectedStandard || pattern.detectedHoseType || pattern.isJumpSize)) ||
+        (pattern.isJumpSize &&
+          pattern.recommendedCategory &&
+          pattern.recommendedCategory !== 'Other' &&
+          pattern.tokenBreakdown.length >= 2))
+  );
 
   const cross =
     !exactMatch && pattern
@@ -1764,13 +1897,15 @@ export function resolveOrderLineFast(
     exact: exactMatch,
     hazmatMatch,
     pattern,
+    matchedPatternToken,
+    canResolveLocally,
     crossBrandMatches: cross,
   };
 }
 
 /**
- * Selects top relevant multi-brand reference items PER unresolved order line (round-robin union),
- * ensuring no single line drowns out matches for other lines in `/api/decode-ai`.
+ * Selects top relevant multi-brand reference items PER unresolved order line using the inverted
+ * token index and keeps prompt payloads compact for fast `/api/decode-ai` round-trips.
  */
 export function selectTopReferencesForAi(
   linesForAi: string[],
@@ -1806,11 +1941,14 @@ export function selectTopReferencesForAi(
     connectionType: string;
   }> = [];
 
-  const perLineTopBudget = Math.max(8, Math.floor(130 / Math.max(1, linesForAi.length)));
+  const maxCatRefs = Math.min(50, Math.max(18, linesForAi.length * 8));
+  const perLineTopBudget = Math.max(5, Math.floor(maxCatRefs / Math.max(1, linesForAi.length)));
 
   lineTokenSets.forEach((tokens, idx) => {
     if (tokens.length === 0) return;
-    const scored: Array<{ rec: FittingRecord; score: number }> = [];
+    const scoreMap = new Map<number, number>();
+    const seededRecords: Array<{ rec: FittingRecord; score: number }> = [];
+
     let linePat = interpretFittingPattern(linesForAi[idx], index.sortedGatesRefs);
     if (!linePat?.detectedBrand) {
       for (const tok of tokens) {
@@ -1830,20 +1968,24 @@ export function selectTopReferencesForAi(
         index.specBuckets.get(`${std}|${sizeKeys.primaryKey}`) ||
         (sizeKeys.unorderedKey ? index.specBuckets.get(`${std}|${sizeKeys.unorderedKey}`) : undefined) ||
         [];
-      for (const r of specList.slice(0, 8)) {
-        scored.push({ rec: r, score: 25 });
+      for (const r of specList.slice(0, 6)) {
+        seededRecords.push({ rec: r, score: 25 });
       }
     }
 
-    for (const entry of index.searchEntries) {
-      let score = 0;
-      for (const tok of tokens) {
-        if (entry.searchBlobUpper.includes(tok)) {
-          score += tok.length >= 4 ? 12 : 4;
-        }
+    for (const tok of tokens) {
+      const idxList = index.tokenToEntryIdx.get(tok);
+      if (!idxList) continue;
+      const weight = tok.length >= 4 ? 12 : 4;
+      for (const entryIdx of idxList) {
+        scoreMap.set(entryIdx, (scoreMap.get(entryIdx) || 0) + weight);
       }
+    }
+
+    const scored: Array<{ rec: FittingRecord; score: number }> = [...seededRecords];
+    for (const [entryIdx, score] of scoreMap.entries()) {
       if (score >= 6) {
-        scored.push({ rec: entry.record, score });
+        scored.push({ rec: index.searchEntries[entryIdx].record, score });
       }
     }
 
@@ -1861,7 +2003,7 @@ export function selectTopReferencesForAi(
         supplierItemCode: rec.supplierItemCode,
         stockItemCode: rec.stockItemCode || '',
         category: rec.category,
-        description: rec.description,
+        description: (rec.description || '').slice(0, 140),
         size: rec.size,
         angle: rec.angle,
         hoseType: rec.hoseType,
@@ -1869,30 +2011,34 @@ export function selectTopReferencesForAi(
         connectionType: rec.connectionType,
       });
       addedForLine++;
-      if (addedForLine >= perLineTopBudget || catalogueRefs.length >= 140) break;
+      if (addedForLine >= perLineTopBudget || catalogueRefs.length >= maxCatRefs) break;
     }
   });
 
   const allTokens = Array.from(new Set(lineTokenSets.flat()));
-  const scoredStock = index.hazmatSearchEntries
-    .map((entry) => {
-      let score = 0;
-      const joined = `${entry.candidatesUpper.join(' ')} ${entry.descUpper}`;
-      for (const tok of allTokens) {
-        if (joined.includes(tok)) score += tok.length >= 4 ? 10 : 3;
-      }
-      return { s: entry.record, score };
-    })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 50)
-    .map(({ s }) => ({
-      stockCode: s.stockCode,
-      customerStockCode: s.customerStockCode,
-      hazmatCode: s.hazmatCode,
-      itemDescription: s.itemDescription,
-      section: s.section,
-    }));
+  const hazmatScores = new Map<number, number>();
+  for (const tok of allTokens) {
+    const idxList = index.hazmatTokenToIdx.get(tok);
+    if (!idxList) continue;
+    const weight = tok.length >= 4 ? 10 : 3;
+    for (const hIdx of idxList) {
+      hazmatScores.set(hIdx, (hazmatScores.get(hIdx) || 0) + weight);
+    }
+  }
+
+  const scoredStock = Array.from(hazmatScores.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 30)
+    .map(([hIdx]) => {
+      const s = index.hazmatSearchEntries[hIdx].record;
+      return {
+        stockCode: s.stockCode,
+        customerStockCode: s.customerStockCode,
+        hazmatCode: s.hazmatCode,
+        itemDescription: (s.itemDescription || '').slice(0, 120),
+        section: s.section,
+      };
+    });
 
   const upperLines = linesForAi.map((l) => l.toUpperCase());
   const matchedGates = index.gatesRefs
@@ -1900,15 +2046,15 @@ export function selectTopReferencesForAi(
       const abbr = g.abbreviation.toUpperCase();
       return upperLines.some((l) => l.includes(abbr));
     })
-    .slice(0, 60)
+    .slice(0, 40)
     .map((g) => ({
       abbreviation: g.abbreviation,
       number: g.number,
-      description: g.description,
+      description: (g.description || '').slice(0, 100),
     }));
 
   return {
-    catalogueReferences: catalogueRefs.slice(0, 140),
+    catalogueReferences: catalogueRefs,
     hazmatStockReferences: scoredStock,
     gatesReferences: matchedGates,
   };

@@ -40,6 +40,11 @@ import {
   matchFittingToHazmatEntry,
 } from '../lib/hazmatMatcher';
 import { parseApiJsonResponse } from '../lib/apiResponse';
+import {
+  buildAiCacheSignature,
+  getCachedAiDecodeResult,
+  saveCachedAiDecodeResults,
+} from '../lib/aiDecodeCache';
 import { SingleCodeDecoderPanel } from './home/SingleCodeDecoderPanel';
 import { OrderBatchDecoderPanel } from './home/OrderBatchDecoderPanel';
 import { ExportPricingModal } from './home/ExportPricingModal';
@@ -176,6 +181,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     () => createCatalogueDecoderIndex(catalogue, hazmatStock, gatesReferences, stockItems),
     [catalogue, hazmatStock, gatesReferences, stockItems]
   );
+
+  const hazmatIndex = useMemo(() => createHazmatIndex(hazmatStock), [hazmatStock]);
 
   const { hazmatPriceByCompact, miningStockById, miningStockByCode } = useMemo(() => {
     const hMap = new Map<string, HazmatPriceRecord>();
@@ -483,196 +490,163 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     setAutoAddedCategories([]);
 
     try {
+      const cacheSig = buildAiCacheSignature(catalogue.length, hazmatStock.length);
       const preDecoded: Array<{
         lineNumber: number;
         line: string;
         exact?: FittingRecord;
         hazmatMatch?: HazmatStockRecord;
         pattern: ReturnType<typeof resolveOrderLineFast>['pattern'];
+        matchedPatternToken?: string;
+        canResolveLocally: boolean;
+        cachedAi?: AiOrderLineResult;
         crossBrandMatches: FittingRecord[];
       }> = [];
       const linesForAi: string[] = [];
 
       rawLines.forEach((line, idx) => {
         const resolved = resolveOrderLineFast(line, decoderIndex);
+        const cachedAi =
+          !resolved.exact && !resolved.hazmatMatch && !resolved.canResolveLocally
+            ? getCachedAiDecodeResult(line, cacheSig)
+            : undefined;
+
         preDecoded.push({
           lineNumber: idx + 1,
           line,
           exact: resolved.exact,
           hazmatMatch: resolved.hazmatMatch,
           pattern: resolved.pattern,
+          matchedPatternToken: resolved.matchedPatternToken,
+          canResolveLocally: resolved.canResolveLocally,
+          cachedAi,
           crossBrandMatches: resolved.crossBrandMatches,
         });
 
-        if (!resolved.exact && !resolved.hazmatMatch) {
+        if (!resolved.exact && !resolved.hazmatMatch && !resolved.canResolveLocally && !cachedAi) {
           linesForAi.push(line);
         }
       });
 
-      const aiDecodedMap = new Map<string, AiOrderLineResult>();
-      if (linesForAi.length > 0) {
-        const token = await auth.currentUser?.getIdToken();
-        if (!token) {
-          throw new Error('Authentication token unavailable. Please sign in again.');
-        }
+      const buildMergedResults = (
+        aiMap: Map<string, AiOrderLineResult>,
+        pendingAiSet: Set<string>
+      ): AiOrderLineResult[] =>
+        preDecoded.map((entry) => {
+          const parsedQty = parseClientQuantityFromLine(entry.line);
+          const lineUpper = entry.line.toUpperCase();
 
-        const {
-          catalogueReferences,
-          hazmatStockReferences,
-          gatesReferences: matchedGates,
-        } = selectTopReferencesForAi(linesForAi, decoderIndex);
+          if (entry.exact) {
+            const rec = entry.exact;
+            const hazmatFallback = !rec.supplierItemCode
+              ? matchFittingToHazmatEntry(rec, hazmatIndex)
+              : null;
+            const resolvedHazmatCode = rec.supplierItemCode || hazmatFallback?.hazmatCode || '';
+            const missingSupplier = !resolvedHazmatCode;
+            const isWc5305JicJicMismatch =
+              compactCode(resolvedHazmatCode).startsWith('WC5305') &&
+              /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
+            const uncertaintyReasons: string[] = [];
+            if (missingSupplier) {
+              uncertaintyReasons.push('Confirmed in catalogue, but Hazmat / supplier code is not yet populated.');
+            }
+            if (isWc5305JicJicMismatch) {
+              uncertaintyReasons.push(
+                'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+              );
+            }
 
-        const response = await fetch('/api/decode-ai', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            lines: linesForAi,
-            catalogueReferences,
-            hazmatStockReferences,
-            gatesReferences: matchedGates,
-          }),
-        });
-
-        const data = await parseApiJsonResponse<{ results?: AiOrderLineResult[] }>(
-          response,
-          'AI order decoding'
-        );
-
-        const aiList: AiOrderLineResult[] = Array.isArray(data.results) ? data.results : [];
-        aiList.forEach((item, i) => {
-          const original = linesForAi[i] || item.originalLine;
-          aiDecodedMap.set(original, item);
-        });
-      }
-
-      const hazmatIndex = createHazmatIndex(hazmatStock);
-      const merged: AiOrderLineResult[] = preDecoded.map((entry) => {
-        const parsedQty = parseClientQuantityFromLine(entry.line);
-        const lineUpper = entry.line.toUpperCase();
-
-        if (entry.exact) {
-          const rec = entry.exact;
-          const hazmatFallback = !rec.supplierItemCode
-            ? matchFittingToHazmatEntry(rec, hazmatIndex)
-            : null;
-          const resolvedHazmatCode = rec.supplierItemCode || hazmatFallback?.hazmatCode || '';
-          const missingSupplier = !resolvedHazmatCode;
-          const isWc5305JicJicMismatch =
-            compactCode(resolvedHazmatCode).startsWith('WC5305') &&
-            /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
-          const uncertaintyReasons: string[] = [];
-          if (missingSupplier) {
-            uncertaintyReasons.push('Confirmed in catalogue, but Hazmat / supplier code is not yet populated.');
-          }
-          if (isWc5305JicJicMismatch) {
-            uncertaintyReasons.push(
-              'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
-            );
-          }
-
-          return {
-            lineNumber: entry.lineNumber,
-            originalLine: entry.line,
-            extractedCode:
-              rec.jachrisCode ||
-              rec.regularCode ||
-              rec.gatesCode ||
-              resolvedHazmatCode ||
-              rec.stockItemCode ||
-              entry.line,
-            brand: rec.brand || entry.pattern?.detectedBrand || '',
-            matchSource: 'CATALOGUE_EXACT',
-            confidence: 'HIGH',
-            uncertain: isWc5305JicJicMismatch,
-            uncertaintyReason: uncertaintyReasons.join(' '),
-            fittingDescription: synthesizeFittingDescription(rec, hazmatIndex, resolvedHazmatCode),
-            category: inferFittingCategory({
-              category: rec.category,
-              description: rec.description,
+            return {
+              lineNumber: entry.lineNumber,
+              originalLine: entry.line,
+              extractedCode:
+                rec.jachrisCode ||
+                rec.regularCode ||
+                rec.gatesCode ||
+                resolvedHazmatCode ||
+                rec.stockItemCode ||
+                entry.line,
+              brand: rec.brand || entry.pattern?.detectedBrand || '',
+              matchSource: 'CATALOGUE_EXACT',
+              confidence: 'HIGH',
+              uncertain: isWc5305JicJicMismatch,
+              uncertaintyReason: uncertaintyReasons.join(' '),
+              fittingDescription: synthesizeFittingDescription(rec, hazmatIndex, resolvedHazmatCode),
+              category: inferFittingCategory({
+                category: rec.category,
+                description: rec.description,
+                threadType: rec.threadType,
+                connectionType: rec.connectionType,
+                code: resolvedHazmatCode || rec.jachrisCode || rec.regularCode || rec.gatesCode,
+              }),
+              jachrisCode: rec.jachrisCode,
+              regularCode: rec.regularCode,
+              supplierItemCode: resolvedHazmatCode,
+              gatesCode: rec.gatesCode,
+              size: rec.size,
+              angle: rec.angle,
+              hoseType: rec.hoseType,
               threadType: rec.threadType,
               connectionType: rec.connectionType,
-              code: resolvedHazmatCode || rec.jachrisCode || rec.regularCode || rec.gatesCode,
-            }),
-            jachrisCode: rec.jachrisCode,
-            regularCode: rec.regularCode,
-            supplierItemCode: resolvedHazmatCode,
-            gatesCode: rec.gatesCode,
-            size: rec.size,
-            angle: rec.angle,
-            hoseType: rec.hoseType,
-            threadType: rec.threadType,
-            connectionType: rec.connectionType,
-            matchedFittingId: rec.id,
-            clientQty: parsedQty,
-            notes:
-              rec.technicalNotes ||
-              `Confirmed from ${rec.brand || 'Hazmat'} catalogue record.`,
-          };
-        }
+              matchedFittingId: rec.id,
+              clientQty: parsedQty,
+              notes:
+                rec.technicalNotes ||
+                `Confirmed from ${rec.brand || 'Hazmat'} catalogue record.`,
+            };
+          }
 
-        if (entry.hazmatMatch) {
-          const st = entry.hazmatMatch;
-          const pat = entry.pattern;
-          const attrs = extractHazmatAttributes({
-            stockCode: st.stockCode,
-            customerStockCode: st.customerStockCode,
-            hazmatCode: st.hazmatCode || st.stockCode,
-            itemDescription: st.itemDescription,
-            section: st.section,
-          });
-          const hazmatCode = (st.hazmatCode || st.stockCode).trim();
-          const code = st.customerStockCode || st.stockCode || hazmatCode;
-          const isWc5305JicJicMismatch =
-            compactCode(hazmatCode).startsWith('WC5305') &&
-            /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
-          return {
-            lineNumber: entry.lineNumber,
-            originalLine: entry.line,
-            extractedCode: code,
-            brand: pat?.detectedBrand || 'Hazmat',
-            matchSource: 'PATTERN_BASED',
-            confidence: 'HIGH',
-            uncertain: isWc5305JicJicMismatch,
-            uncertaintyReason: isWc5305JicJicMismatch
-              ? 'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
-              : '',
-            fittingDescription: st.itemDescription || entry.line,
-            category: inferFittingCategory({
+          if (entry.hazmatMatch) {
+            const st = entry.hazmatMatch;
+            const pat = entry.pattern;
+            const attrs = extractHazmatAttributes({
+              stockCode: st.stockCode,
+              customerStockCode: st.customerStockCode,
+              hazmatCode: st.hazmatCode || st.stockCode,
+              itemDescription: st.itemDescription,
               section: st.section,
-              description: st.itemDescription,
-              threadType: attrs.threadType || pat?.detectedStandard,
-              connectionType: attrs.connectionType || pat?.detectedConnectionType,
-              code: hazmatCode || code,
-            }),
-            jachrisCode: st.customerStockCode,
-            regularCode: st.stockCode,
-            supplierItemCode: hazmatCode,
-            gatesCode: '',
-            size: attrs.size || pat?.detectedSize || '',
-            angle: attrs.angle || pat?.detectedAngle || '',
-            hoseType: attrs.hoseType || pat?.detectedHoseType || '',
-            threadType: attrs.threadType || pat?.detectedStandard || '',
-            connectionType: attrs.connectionType || pat?.detectedConnectionType || '',
-            clientQty: parsedQty,
-            notes: `Matched Hazmat Stock sheet (${st.section || 'Stock'}).`,
-          };
-        }
+            });
+            const hazmatCode = (st.hazmatCode || st.stockCode).trim();
+            const code = st.customerStockCode || st.stockCode || hazmatCode;
+            const isWc5305JicJicMismatch =
+              compactCode(hazmatCode).startsWith('WC5305') &&
+              /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
+            return {
+              lineNumber: entry.lineNumber,
+              originalLine: entry.line,
+              extractedCode: code,
+              brand: pat?.detectedBrand || 'Hazmat',
+              matchSource: 'PATTERN_BASED',
+              confidence: 'HIGH',
+              uncertain: isWc5305JicJicMismatch,
+              uncertaintyReason: isWc5305JicJicMismatch
+                ? 'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+                : '',
+              fittingDescription: st.itemDescription || entry.line,
+              category: inferFittingCategory({
+                section: st.section,
+                description: st.itemDescription,
+                threadType: attrs.threadType || pat?.detectedStandard,
+                connectionType: attrs.connectionType || pat?.detectedConnectionType,
+                code: hazmatCode || code,
+              }),
+              jachrisCode: st.customerStockCode,
+              regularCode: st.stockCode,
+              supplierItemCode: hazmatCode,
+              gatesCode: '',
+              size: attrs.size || pat?.detectedSize || '',
+              angle: attrs.angle || pat?.detectedAngle || '',
+              hoseType: attrs.hoseType || pat?.detectedHoseType || '',
+              threadType: attrs.threadType || pat?.detectedStandard || '',
+              connectionType: attrs.connectionType || pat?.detectedConnectionType || '',
+              clientQty: parsedQty,
+              notes: `Matched Hazmat Stock sheet (${st.section || 'Stock'}).`,
+            };
+          }
 
-        const aiItem = aiDecodedMap.get(entry.line);
-        if (aiItem) {
-          const category = inferBestCategoryFromDescription({
-            fallbackCategory: aiItem.category || entry.pattern?.recommendedCategory,
-            description: aiItem.fittingDescription || entry.line,
-            threadType: aiItem.threadType,
-            connectionType: aiItem.connectionType,
-            code: aiItem.jachrisCode || aiItem.regularCode || aiItem.gatesCode || aiItem.extractedCode,
-          });
           const equivHint =
-            entry.crossBrandMatches.length > 0 && !aiItem.notes?.includes('Equivalent')
-              ? ` Cross-brand equiv: ${entry.crossBrandMatches
+            entry.crossBrandMatches.length > 0
+              ? `Cross-brand equiv: ${entry.crossBrandMatches
                   .slice(0, 2)
                   .map(
                     (m) =>
@@ -681,50 +655,199 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   .filter(Boolean)
                   .join(', ')}.`
               : '';
+
+          if (entry.canResolveLocally && entry.pattern) {
+            const pat = entry.pattern;
+            const summaryParts = [
+              pat.detectedBrand,
+              pat.detectedSize,
+              pat.detectedAngle && pat.detectedAngle !== 'Straight' ? pat.detectedAngle : '',
+              pat.detectedStandard,
+              pat.detectedHoseType || pat.detectedConnectionType,
+            ].filter(Boolean);
+            const localDesc =
+              summaryParts.length > 0
+                ? summaryParts.join(' · ')
+                : pat.classificationSummary || entry.line;
+
+            return {
+              lineNumber: entry.lineNumber,
+              originalLine: entry.line,
+              extractedCode: entry.matchedPatternToken || entry.line,
+              brand: pat.detectedBrand || '',
+              matchSource: 'PATTERN_BASED',
+              confidence:
+                pat.detectedBrand && pat.detectedSize && (pat.detectedStandard || pat.detectedHoseType)
+                  ? 'HIGH'
+                  : 'MEDIUM',
+              uncertain: true,
+              uncertaintyReason:
+                'Decoded instantly via multi-brand nomenclature rules (not yet saved in catalogue).',
+              fittingDescription: localDesc,
+              category: pat.recommendedCategory || 'Other',
+              jachrisCode: '',
+              regularCode: '',
+              supplierItemCode: '',
+              gatesCode: '',
+              size: pat.detectedSize || '',
+              angle: pat.detectedAngle || '',
+              hoseType: pat.detectedHoseType || '',
+              threadType: pat.detectedStandard || '',
+              connectionType: pat.detectedConnectionType || '',
+              clientQty: parsedQty,
+              notes: [equivHint, pat.classificationSummary || pat.reasoning].filter(Boolean).join(' '),
+            };
+          }
+
+          const aiItem = entry.cachedAi || aiMap.get(entry.line);
+          if (aiItem) {
+            const category = inferBestCategoryFromDescription({
+              fallbackCategory: aiItem.category || entry.pattern?.recommendedCategory,
+              description: aiItem.fittingDescription || entry.line,
+              threadType: aiItem.threadType,
+              connectionType: aiItem.connectionType,
+              code: aiItem.jachrisCode || aiItem.regularCode || aiItem.gatesCode || aiItem.extractedCode,
+            });
+            const appendEquiv =
+              equivHint && !aiItem.notes?.includes('Equivalent') && !aiItem.notes?.includes('Cross-brand equiv')
+                ? ` ${equivHint}`
+                : '';
+            return {
+              ...aiItem,
+              brand: aiItem.brand || entry.pattern?.detectedBrand || '',
+              category,
+              clientQty: aiItem.clientQty ?? parsedQty,
+              notes: `${aiItem.notes || ''}${appendEquiv}`.trim(),
+              lineNumber: entry.lineNumber,
+              originalLine: entry.line,
+            };
+          }
+
+          if (pendingAiSet.has(entry.line)) {
+            return {
+              lineNumber: entry.lineNumber,
+              originalLine: entry.line,
+              extractedCode: entry.matchedPatternToken || entry.line,
+              brand: entry.pattern?.detectedBrand || '',
+              matchSource: 'AI_ASSISTED',
+              confidence: 'LOW',
+              uncertain: true,
+              uncertaintyReason: 'Analyzing line with AI...',
+              fittingDescription: 'Analyzing with AI...',
+              category: entry.pattern?.recommendedCategory || 'Other',
+              jachrisCode: '',
+              regularCode: '',
+              supplierItemCode: '',
+              gatesCode: '',
+              size: entry.pattern?.detectedSize || '',
+              angle: entry.pattern?.detectedAngle || '',
+              hoseType: entry.pattern?.detectedHoseType || '',
+              threadType: entry.pattern?.detectedStandard || '',
+              connectionType: entry.pattern?.detectedConnectionType || '',
+              clientQty: parsedQty,
+              notes: '',
+            };
+          }
+
+          const patternJumpHint =
+            entry.pattern?.isJumpSize && entry.pattern.classificationSummary
+              ? entry.pattern.classificationSummary
+              : entry.pattern?.reasoning || '';
+
           return {
-            ...aiItem,
-            brand: aiItem.brand || entry.pattern?.detectedBrand || '',
-            category,
-            clientQty: aiItem.clientQty ?? parsedQty,
-            notes: `${aiItem.notes || ''}${equivHint}`.trim(),
             lineNumber: entry.lineNumber,
             originalLine: entry.line,
+            extractedCode: entry.line,
+            brand: entry.pattern?.detectedBrand || '',
+            matchSource: entry.pattern ? 'PATTERN_BASED' : 'NOT_FOUND',
+            confidence: entry.pattern?.isJumpSize ? 'MEDIUM' : 'LOW',
+            uncertain: true,
+            uncertaintyReason: entry.pattern
+              ? 'Decoded from hydraulic sizing/pattern rules (no exact catalogue match).'
+              : 'No catalogue match or AI interpretation returned.',
+            fittingDescription: entry.pattern?.isJumpSize
+              ? entry.pattern.classificationSummary || ''
+              : '',
+            category: entry.pattern?.recommendedCategory || 'Other',
+            jachrisCode: '',
+            regularCode: '',
+            supplierItemCode: '',
+            gatesCode: '',
+            size: entry.pattern?.detectedSize || '',
+            angle: entry.pattern?.detectedAngle || '',
+            hoseType: entry.pattern?.detectedHoseType || '',
+            threadType: entry.pattern?.detectedStandard || '',
+            connectionType: entry.pattern?.detectedConnectionType || '',
+            clientQty: parsedQty,
+            notes: patternJumpHint,
           };
+        });
+
+      const aiDecodedMap = new Map<string, AiOrderLineResult>();
+      if (linesForAi.length > 0) {
+        // Show exact, Hazmat, cached, and local-pattern decodes immediately while AI processes remaining lines
+        setAiResults(buildMergedResults(aiDecodedMap, new Set(linesForAi)));
+
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) {
+          throw new Error('Authentication token unavailable. Please sign in again.');
         }
 
-        const patternJumpHint =
-          entry.pattern?.isJumpSize && entry.pattern.classificationSummary
-            ? entry.pattern.classificationSummary
-            : entry.pattern?.reasoning || '';
+        const CHUNK_SIZE = 15;
+        const chunks: string[][] = [];
+        for (let i = 0; i < linesForAi.length; i += CHUNK_SIZE) {
+          chunks.push(linesForAi.slice(i, i + CHUNK_SIZE));
+        }
 
-        return {
-          lineNumber: entry.lineNumber,
-          originalLine: entry.line,
-          extractedCode: entry.line,
-          brand: entry.pattern?.detectedBrand || '',
-          matchSource: entry.pattern ? 'PATTERN_BASED' : 'NOT_FOUND',
-          confidence: entry.pattern?.isJumpSize ? 'MEDIUM' : 'LOW',
-          uncertain: true,
-          uncertaintyReason: entry.pattern
-            ? 'Decoded from hydraulic sizing/pattern rules (no exact catalogue match).'
-            : 'No catalogue match or AI interpretation returned.',
-          fittingDescription: entry.pattern?.isJumpSize
-            ? entry.pattern.classificationSummary || ''
-            : '',
-          category: entry.pattern?.recommendedCategory || 'Other',
-          jachrisCode: '',
-          regularCode: '',
-          supplierItemCode: '',
-          gatesCode: '',
-          size: entry.pattern?.detectedSize || '',
-          angle: entry.pattern?.detectedAngle || '',
-          hoseType: entry.pattern?.detectedHoseType || '',
-          threadType: entry.pattern?.detectedStandard || '',
-          connectionType: entry.pattern?.detectedConnectionType || '',
-          clientQty: parsedQty,
-          notes: patternJumpHint,
-        };
-      });
+        const chunkResults = await Promise.all(
+          chunks.map(async (chunk) => {
+            const {
+              catalogueReferences,
+              hazmatStockReferences,
+              gatesReferences: matchedGates,
+            } = selectTopReferencesForAi(chunk, decoderIndex);
+
+            const response = await fetch('/api/decode-ai', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                lines: chunk,
+                catalogueReferences,
+                hazmatStockReferences,
+                gatesReferences: matchedGates,
+              }),
+            });
+
+            const data = await parseApiJsonResponse<{ results?: AiOrderLineResult[] }>(
+              response,
+              'AI order decoding'
+            );
+
+            const aiList: AiOrderLineResult[] = Array.isArray(data.results) ? data.results : [];
+            return { chunk, aiList };
+          })
+        );
+
+        const toCache: Array<{ line: string; result: AiOrderLineResult }> = [];
+        for (const { chunk, aiList } of chunkResults) {
+          aiList.forEach((item, i) => {
+            const original = chunk[i] || item.originalLine;
+            if (original) {
+              aiDecodedMap.set(original, item);
+              toCache.push({ line: original, result: item });
+            }
+          });
+        }
+        if (toCache.length > 0) {
+          saveCachedAiDecodeResults(toCache, cacheSig);
+        }
+      }
+
+      const merged = buildMergedResults(aiDecodedMap, new Set());
+      setAiResults(merged);
 
       if (isAdmin) {
         const autoAddRows = merged.filter((row) => {
@@ -791,11 +914,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               const summary = await bulkImportFittings(inputsToInsert, 'skip-duplicates', catalogue);
               if (summary.inserted > 0) {
                 const addedSet = new Set(rowLineNumbersAdded);
-                for (const r of merged) {
-                  if (addedSet.has(r.lineNumber)) {
-                    r.autoAddedToCatalogue = true;
-                  }
-                }
+                const refreshed = merged.map((r) =>
+                  addedSet.has(r.lineNumber) ? { ...r, autoAddedToCatalogue: true } : r
+                );
+                setAiResults(refreshed);
                 setAutoAddedCount(summary.inserted);
                 setAutoAddedCategories(Array.from(categorySet));
                 await onCatalogueUpdated();
@@ -806,8 +928,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           }
         }
       }
-
-      setAiResults(merged);
 
       try {
         const confirmedCount = merged.filter((r) => r.matchSource === 'CATALOGUE_EXACT').length;

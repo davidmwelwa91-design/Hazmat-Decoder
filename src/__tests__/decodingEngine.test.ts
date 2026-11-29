@@ -6,6 +6,7 @@ import {
   interpretFittingPattern,
   parseClientQuantityFromLine,
   resolveOrderLineFast,
+  selectTopReferencesForAi,
 } from '../lib/decodingEngine';
 import type { FittingRecord, HazmatStockRecord } from '../types/fitting';
 
@@ -233,3 +234,125 @@ describe('Catalogue lookup & strict thread non-substitution invariants', () => {
     expect(c61Res.crossBrandMatches?.some((m) => m.id === 'c62-16')).toBe(false);
   });
 });
+
+describe('Fast local resolution, inverted-index description match & compact AI references', () => {
+  const airHose = makeFitting({
+    id: 'air-hose-25',
+    jachrisCode: 'AH25-90',
+    supplierItemCode: 'AIRHOSE-25-90M',
+    category: 'Hose',
+    description: '25mm NB X 90M BLACK COMPRESSED AIR HEAVY DUTY HOSE',
+    size: '-16 (1")',
+    hoseType: 'Compressed Air',
+    threadType: '',
+    brand: 'Hazmat',
+  });
+
+  const fillerItems: FittingRecord[] = Array.from({ length: 80 }, (_, idx) =>
+    makeFitting({
+      id: `filler-${idx}`,
+      supplierItemCode: `JICF-${100 + idx}`,
+      category: 'JIC',
+      description: `Hydraulic JIC Swivel Fitting Variant #${idx} ${'X'.repeat(160)}`,
+      size: '-08 (1/2")',
+      threadType: 'JIC 37°',
+      brand: 'Hazmat',
+    })
+  );
+
+  const hazmatItems: HazmatStockRecord[] = Array.from({ length: 45 }, (_, idx) => ({
+    id: `hz-${idx}`,
+    stockCode: `ST-${idx}`,
+    customerStockCode: `CS-${idx}`,
+    hazmatCode: `D220000-${idx}`,
+    itemDescription: `JIC Swivel Fitting Stock Reference #${idx} ${'Y'.repeat(150)}`,
+    section: 'ADAPTORS',
+    createdBy: 'test',
+  }));
+
+  const gatesRefs = Array.from({ length: 50 }, (_, idx) => ({
+    id: `g-${idx}`,
+    abbreviation: idx < 45 ? 'JIC' : `UNRELATED${idx}`,
+    number: String(idx),
+    description: `Gates Ref ${idx} ${'Z'.repeat(130)}`,
+    updatedBy: 'test',
+  }));
+
+  const index = createCatalogueDecoderIndex([airHose, ...fillerItems], hazmatItems, gatesRefs);
+
+  it('flags deterministic pattern lines as canResolveLocally with matchedPatternToken and leaves ambiguous lines for AI', () => {
+    const gatesLine = resolveOrderLineFast('2x Please supply 12GS12FLH90M', index);
+    expect(gatesLine.canResolveLocally).toBe(true);
+    expect(gatesLine.matchedPatternToken).toBe('12GS12FLH90M');
+    expect(gatesLine.pattern?.detectedBrand).toBe('Gates');
+
+    const jumpCodeLine = resolveOrderLineFast('Supply C5205X12X10 jump adapter', index);
+    expect(jumpCodeLine.canResolveLocally).toBe(true);
+    expect(jumpCodeLine.matchedPatternToken).toBe('C5205X12X10');
+    expect(jumpCodeLine.pattern?.isJumpSize).toBe(true);
+    expect(jumpCodeLine.pattern?.detectedSize).toContain('-12 × -10');
+
+    const unbrandedJumpText = resolveOrderLineFast('Adapter having -12 on one side to -10 on the other', index);
+    expect(unbrandedJumpText.pattern?.isJumpSize).toBe(true);
+    expect(unbrandedJumpText.pattern?.detectedSize).toContain('-12 × -10');
+    expect(unbrandedJumpText.canResolveLocally).toBe(false);
+
+    const ambiguousLine = resolveOrderLineFast('hydraulic connector piece', index);
+    expect(ambiguousLine.exact).toBeUndefined();
+    expect(ambiguousLine.hazmatMatch).toBeUndefined();
+    expect(ambiguousLine.canResolveLocally).toBe(false);
+  });
+
+  it('matches normalized multi-word descriptions via inverted token index without exact code', () => {
+    const resolved = resolveOrderLineFast(
+      'Supply 25 mm NB 90m black compressed air heavy duty hose',
+      index
+    );
+    expect(resolved.exact?.id).toBe('air-hose-25');
+  });
+
+  it('selects relevant candidates via inverted index and bounds AI prompt payload sizes', () => {
+    const refs = selectTopReferencesForAi(['JIC Swivel hydraulic connector', 'JIC fitting'], index);
+    expect(refs.catalogueReferences.length).toBeGreaterThan(0);
+    expect(refs.catalogueReferences.length).toBeLessThanOrEqual(50);
+    expect(refs.hazmatStockReferences.length).toBeLessThanOrEqual(30);
+    expect(refs.gatesReferences.length).toBeLessThanOrEqual(40);
+    expect(refs.catalogueReferences[0].description.length).toBeLessThanOrEqual(140);
+    expect(refs.hazmatStockReferences[0].itemDescription.length).toBeLessThanOrEqual(120);
+    expect(refs.gatesReferences[0].description.length).toBeLessThanOrEqual(100);
+  });
+
+  it('decodes Gates 24G1 / HHWC0038 / F68694 and OCR variants F6894 / HHW00038 cleanly', () => {
+    const g1Pat = interpretFittingPattern('24G1');
+    expect(g1Pat?.detectedBrand).toBe('Gates');
+    expect(g1Pat?.detectedStandard).toBe('SAE 100R1AT / EN 853 1SN');
+    expect(g1Pat?.detectedSize).toBe('-24 (1-1/2")');
+
+    const hoseRecord = makeFitting({
+      id: 'gates-24g1',
+      jachrisCode: 'HHWC0038',
+      gatesCode: '24G1',
+      supplierItemCode: 'R1AT-24',
+      stockItemCode: 'F68694',
+      category: 'Hose',
+      description:
+        'Gates Global G1 1-1/2" (-24) 1-Wire Braid Hydraulic Hose (SAE 100R1AT / EN 853 1SN; 50 bar / 725 PSI WP; 38.1mm ID)',
+      size: '-24 (1-1/2")',
+      angle: 'Not applicable',
+      hoseType: 'Wire braid (1SN / SAE 100R1AT)',
+      threadType: '',
+      brand: 'Gates',
+    });
+
+    const g1Index = createCatalogueDecoderIndex([hoseRecord], [], []);
+    const orderResolved = resolveOrderLineFast(
+      'F6894 HHW00038 WIRE: BRAID HOSE 1 1/2IN 1-EN853, 1SN; 24G1; JACHRIS; HHW00038',
+      g1Index
+    );
+    expect(orderResolved.exact?.id).toBe('gates-24g1');
+    expect(decodeSingleCodeFast('F6894', g1Index).exactMatch?.id).toBe('gates-24g1');
+    expect(decodeSingleCodeFast('HHW00038', g1Index).exactMatch?.id).toBe('gates-24g1');
+  });
+});
+
+

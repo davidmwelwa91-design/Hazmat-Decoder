@@ -49,6 +49,7 @@ import {
   reconcileCachedWorkspaceWithCloud,
   subscribeUserSearchHistory,
   syncAeroquipCatalog,
+  syncGates24G1CatalogEntry,
   syncGatesAdaptersCatalog,
   syncHawIntertracoWeatherheadCatalog,
   syncHazmatPdfCatalog,
@@ -153,6 +154,7 @@ function computeStartupSyncNeeds(
       needsAeroquipSync: false,
       needsManuliSync: false,
       needsHawIntertracoWeatherheadSync: false,
+      needsGates24G1Sync: false,
       needsDefaultStockSeed: false,
       needsStockToCatalogueSync: false,
       anyNeeded: false,
@@ -258,6 +260,16 @@ function computeStartupSyncNeeds(
       !records.some((f) => f.regularCode === 'SN03T-08' && f.brand === 'Intertraco') ||
       !records.some((f) => f.regularCode === 'BSPF-04-06' && f.brand === 'HAW'));
 
+  const needsGates24G1Sync =
+    hasRecords &&
+    !records.some(
+      (f) =>
+        !f.isSample &&
+        (f.gatesCode || '').trim().toUpperCase() === '24G1' &&
+        (f.jachrisCode || '').trim().toUpperCase() === 'HHWC0038' &&
+        /GATES GLOBAL G1/i.test(f.description || '')
+    );
+
   const needsDefaultStockSeed = stockList.length === 0;
   const needsStockToCatalogueSync =
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
@@ -274,6 +286,7 @@ function computeStartupSyncNeeds(
     needsAeroquipSync ||
     needsManuliSync ||
     needsHawIntertracoWeatherheadSync ||
+    needsGates24G1Sync ||
     needsDefaultStockSeed ||
     needsStockToCatalogueSync;
 
@@ -286,6 +299,7 @@ function computeStartupSyncNeeds(
     needsAeroquipSync,
     needsManuliSync,
     needsHawIntertracoWeatherheadSync,
+    needsGates24G1Sync,
     needsDefaultStockSeed,
     needsStockToCatalogueSync,
     anyNeeded,
@@ -662,6 +676,7 @@ function AppShell() {
           needsAeroquipSync,
           needsManuliSync,
           needsHawIntertracoWeatherheadSync,
+          needsGates24G1Sync,
         } = computeStartupSyncNeeds(
           indexRecords,
           loadedStockItems,
@@ -731,7 +746,8 @@ function AppShell() {
           needsHazmatAiAudit ||
           needsAeroquipSync ||
           needsManuliSync ||
-          needsHawIntertracoWeatherheadSync
+          needsHawIntertracoWeatherheadSync ||
+          needsGates24G1Sync
         ) {
           autoImportedRef.current = true;
           try {
@@ -873,6 +889,19 @@ function AppShell() {
               } catch {
                 // Ignore storage errors
               }
+            }
+
+            if (needsGates24G1Sync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Adding Gates 24G1 (HHWC0038 / F68694) hose record to catalogue...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncGates24G1CatalogEntry(indexRecords, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.inserted || r.updated) changedCatalogue = true;
             }
 
             if (changedCatalogue || needsHazmatPdfSync) {

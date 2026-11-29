@@ -1,5 +1,6 @@
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { clearCachedWorkspaceSnapshot } from '../localCache';
 import { parseApiJsonResponse } from '../apiResponse';
 import { compactCode } from '../codeNormalization';
 import {
@@ -1587,3 +1588,110 @@ export async function auditAndSyncHazmatWithAi(
     changes,
   };
 }
+
+export const GATES_24G1_DESCRIPTION =
+  'Gates Global G1 1-1/2" (-24) 1-Wire Braid Hydraulic Hose (SAE 100R1AT / EN 853 1SN; 50 bar / 725 PSI WP; 38.1mm ID)';
+
+export async function syncGates24G1CatalogEntry(
+  existingCatalogue: FittingRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<{ updated: boolean; inserted: boolean }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Syncing Gates 24G1 (HHWC0038 / F68694) hose record...', 0, 1);
+
+  const targetKeys = new Set(['HHWC0038', 'HHW00038', '24G1', 'F68694', 'F6894']);
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const existing = nonSample.find((f) => {
+    const fields = [f.jachrisCode, f.gatesCode, f.stockItemCode, f.supplierItemCode, f.regularCode];
+    return fields.some((val) => targetKeys.has((val || '').trim().toUpperCase()));
+  });
+
+  const targetNotes =
+    'Gates 24G1 (Global G1 Series, SAE 100R1AT / EN 853 1SN, 50 bar / 725 PSI WP, 200 bar burst, -40°C to +100°C). Mining stock ref: F68694 (also queried as F6894 / HHW00038).';
+
+  if (existing) {
+    const alreadySynced =
+      (existing.gatesCode || '').trim().toUpperCase() === '24G1' &&
+      (existing.jachrisCode || '').trim().toUpperCase() === 'HHWC0038' &&
+      /GATES GLOBAL G1/i.test(existing.description || '');
+    if (alreadySynced) {
+      return { updated: false, inserted: false };
+    }
+
+    const updatedData = sanitizeFittingInput({
+      jachrisCode: existing.jachrisCode || 'HHWC0038',
+      regularCode: existing.regularCode || 'Wire braid hose 1-1/2in',
+      category: 'Hose',
+      description: GATES_24G1_DESCRIPTION,
+      size: existing.size && existing.size !== '-24' ? existing.size : '-24 (1-1/2")',
+      angle: existing.angle || 'Not applicable',
+      hoseType: 'Wire braid (1SN / SAE 100R1AT)',
+      gatesCode: '24G1',
+      supplierItemCode: existing.supplierItemCode || 'R1AT-24',
+      threadType: existing.threadType || '',
+      connectionType: existing.connectionType || '',
+      technicalNotes: existing.technicalNotes
+        ? `${existing.technicalNotes.replace(/\s*·\s*Gates 24G1.*$/i, '')} · ${targetNotes}`.slice(0, 1500)
+        : targetNotes,
+      isSample: false,
+      stockItemCode: existing.stockItemCode || 'F68694',
+      mainCategory: existing.mainCategory,
+      subcategory: existing.subcategory,
+      brand: existing.brand || 'Gates',
+      uom: existing.uom,
+      avgMonthlyDemand: existing.avgMonthlyDemand,
+      averageCost: existing.averageCost,
+      qtyOnHand: existing.qtyOnHand,
+      minStock: existing.minStock,
+      maxStock: existing.maxStock,
+      binLocation: existing.binLocation,
+      bulkLocation: existing.bulkLocation,
+      fastMoverStatus: existing.fastMoverStatus,
+      stockAlertStatus: existing.stockAlertStatus,
+    });
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'fittings', existing.id), {
+      ...updatedData,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+      void clearCachedWorkspaceSnapshot();
+      onProgress?.('Synced Gates 24G1 (HHWC0038) to catalogue', 1, 1);
+      return { updated: true, inserted: false };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+      return { updated: false, inserted: false };
+    }
+  }
+
+  const newEntry: FittingInput = sanitizeFittingInput({
+    jachrisCode: 'HHWC0038',
+    regularCode: 'Wire braid hose 1-1/2in',
+    category: 'Hose',
+    description: GATES_24G1_DESCRIPTION,
+    size: '-24 (1-1/2")',
+    angle: 'Not applicable',
+    hoseType: 'Wire braid (1SN / SAE 100R1AT)',
+    gatesCode: '24G1',
+    supplierItemCode: 'R1AT-24',
+    threadType: '',
+    connectionType: '',
+    technicalNotes: targetNotes,
+    isSample: false,
+    stockItemCode: 'F68694',
+    brand: 'Gates',
+  });
+
+  const summary = await bulkImportFittings(
+    [newEntry],
+    'update-duplicates',
+    existingCatalogue,
+    (processed, total) => onProgress?.('Adding Gates 24G1 (HHWC0038) to catalogue', processed, total)
+  );
+  return { updated: summary.updated > 0, inserted: summary.inserted > 0 };
+}
+

@@ -296,7 +296,7 @@ interface GeminiRestPayload {
     parts: Array<{ text: string }>;
   };
   generationConfig: {
-    thinkingConfig?: { thinkingLevel: 'LOW' | 'MEDIUM' | 'HIGH' };
+    thinkingConfig?: { thinkingLevel: 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH' };
     maxOutputTokens?: number;
     responseMimeType: 'application/json';
     responseSchema: Record<string, unknown>;
@@ -336,32 +336,45 @@ function extractCandidateText(payload: GeminiRestResponse): string | undefined {
 
 async function generateGeminiContentWithRetry(
   env: EdgeEnv,
-  payload: GeminiRestPayload
+  payload: GeminiRestPayload,
+  preferFastModel = false
 ): Promise<string | undefined> {
   const apiKey = getSecret(env, 'GEMINI_API_KEY');
   if (!apiKey) {
     throw new HttpError(500, 'GEMINI_API_KEY is not configured in server environment secrets.');
   }
 
-  const attempts: Array<{ model: string; delayMs: number; timeoutMs: number }> = [
-    { model: 'gemini-4-hydrogen', delayMs: 0, timeoutMs: 26000 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 400, timeoutMs: 24000 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 1100, timeoutMs: 24000 },
-  ];
-
-  const payloadWithLimit: GeminiRestPayload = {
-    ...payload,
-    generationConfig: {
-      maxOutputTokens: 8192,
-      ...payload.generationConfig,
-    },
-  };
+  const attempts: Array<{
+    model: string;
+    thinkingLevel: 'MINIMAL' | 'LOW';
+    delayMs: number;
+    timeoutMs: number;
+  }> = preferFastModel
+    ? [
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL', delayMs: 0, timeoutMs: 22000 },
+        { model: 'gemini-4-hydrogen', thinkingLevel: 'LOW', delayMs: 300, timeoutMs: 26000 },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL', delayMs: 900, timeoutMs: 22000 },
+      ]
+    : [
+        { model: 'gemini-4-hydrogen', thinkingLevel: 'LOW', delayMs: 0, timeoutMs: 26000 },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL', delayMs: 400, timeoutMs: 24000 },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL', delayMs: 1100, timeoutMs: 24000 },
+      ];
 
   let lastErr: unknown;
   for (const attempt of attempts) {
     if (attempt.delayMs > 0) {
       await sleep(attempt.delayMs);
     }
+
+    const payloadWithLimit: GeminiRestPayload = {
+      ...payload,
+      generationConfig: {
+        maxOutputTokens: 8192,
+        ...payload.generationConfig,
+        thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+      },
+    };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), attempt.timeoutMs);
@@ -644,71 +657,74 @@ export async function handleEdgeDecodeAi(request: Request, env: EdgeEnv): Promis
       gatesReferences: Array.isArray(gatesReferences) ? gatesReferences.slice(0, 80) : [],
     });
 
-    const responseText = await generateGeminiContentWithRetry(env, {
-      contents: [{ role: 'user', parts: [{ text: userContent }] }],
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      generationConfig: {
-        thinkingConfig: { thinkingLevel: 'LOW' },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'ARRAY',
-          items: {
-            type: 'OBJECT',
-            properties: {
-              lineNumber: { type: 'INTEGER' },
-              originalLine: { type: 'STRING' },
-              extractedCode: { type: 'STRING' },
-              matchSource: {
-                type: 'STRING',
-                enum: ['CATALOGUE_EXACT', 'PATTERN_BASED', 'AI_ASSISTED', 'NOT_FOUND'],
+    const responseText = await generateGeminiContentWithRetry(
+      env,
+      {
+        contents: [{ role: 'user', parts: [{ text: userContent }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                lineNumber: { type: 'INTEGER' },
+                originalLine: { type: 'STRING' },
+                extractedCode: { type: 'STRING' },
+                matchSource: {
+                  type: 'STRING',
+                  enum: ['CATALOGUE_EXACT', 'PATTERN_BASED', 'AI_ASSISTED', 'NOT_FOUND'],
+                },
+                confidence: {
+                  type: 'STRING',
+                  enum: ['HIGH', 'MEDIUM', 'LOW'],
+                },
+                uncertain: { type: 'BOOLEAN' },
+                uncertaintyReason: { type: 'STRING' },
+                fittingDescription: { type: 'STRING' },
+                brand: { type: 'STRING' },
+                category: { type: 'STRING' },
+                jachrisCode: { type: 'STRING' },
+                regularCode: { type: 'STRING' },
+                supplierItemCode: { type: 'STRING' },
+                gatesCode: { type: 'STRING' },
+                size: { type: 'STRING' },
+                angle: { type: 'STRING' },
+                hoseType: { type: 'STRING' },
+                threadType: { type: 'STRING' },
+                connectionType: { type: 'STRING' },
+                matchedFittingId: { type: 'STRING' },
+                notes: { type: 'STRING' },
               },
-              confidence: {
-                type: 'STRING',
-                enum: ['HIGH', 'MEDIUM', 'LOW'],
-              },
-              uncertain: { type: 'BOOLEAN' },
-              uncertaintyReason: { type: 'STRING' },
-              fittingDescription: { type: 'STRING' },
-              brand: { type: 'STRING' },
-              category: { type: 'STRING' },
-              jachrisCode: { type: 'STRING' },
-              regularCode: { type: 'STRING' },
-              supplierItemCode: { type: 'STRING' },
-              gatesCode: { type: 'STRING' },
-              size: { type: 'STRING' },
-              angle: { type: 'STRING' },
-              hoseType: { type: 'STRING' },
-              threadType: { type: 'STRING' },
-              connectionType: { type: 'STRING' },
-              matchedFittingId: { type: 'STRING' },
-              notes: { type: 'STRING' },
+              required: [
+                'lineNumber',
+                'originalLine',
+                'extractedCode',
+                'matchSource',
+                'confidence',
+                'uncertain',
+                'uncertaintyReason',
+                'fittingDescription',
+                'brand',
+                'category',
+                'jachrisCode',
+                'regularCode',
+                'supplierItemCode',
+                'gatesCode',
+                'size',
+                'angle',
+                'hoseType',
+                'threadType',
+                'connectionType',
+                'notes',
+              ],
             },
-            required: [
-              'lineNumber',
-              'originalLine',
-              'extractedCode',
-              'matchSource',
-              'confidence',
-              'uncertain',
-              'uncertaintyReason',
-              'fittingDescription',
-              'brand',
-              'category',
-              'jachrisCode',
-              'regularCode',
-              'supplierItemCode',
-              'gatesCode',
-              'size',
-              'angle',
-              'hoseType',
-              'threadType',
-              'connectionType',
-              'notes',
-            ],
           },
         },
       },
-    });
+      true
+    );
 
     const results = parseModelJson<unknown[]>(responseText, []);
     return jsonResponse({ results: Array.isArray(results) ? results : [] }, 200);

@@ -37,7 +37,9 @@ function inferGatesCodeFromStock(item: Pick<StockItemInput, 'apn' | 'brand' | 'd
     return apn.slice(0, 80);
   }
   const desc = (item.description || '').toUpperCase();
-  const descMatch = desc.match(/\b(\d{1,2}G(?:SH|SP|S|X|H|M|N|C|1|2)[A-Z0-9-]{2,20}|G\d{5}-[A-Z0-9-]+)\b/);
+  const descMatch = desc.match(
+    /\b(\d{1,2}G(?:(?:SH|SP|S|X|H|M|N|C)[A-Z0-9-]{2,20}|[12](?:XH)?)|G\d{5}-[A-Z0-9-]+)\b/
+  );
   if (descMatch) {
     return descMatch[1].slice(0, 80);
   }

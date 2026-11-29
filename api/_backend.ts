@@ -283,13 +283,21 @@ function extractUpstreamError(err: unknown): { status: number; message: string; 
 
 async function generateContentWithRetry(
   ai: GoogleGenAI,
-  params: Omit<GenerateContentParameters, 'model'>
+  params: Omit<GenerateContentParameters, 'model'>,
+  preferFastModel = false
 ): Promise<GenerateContentResponse> {
-  const attempts: Array<{ model: string; delayMs: number }> = [
-    { model: 'gemini-4-hydrogen', delayMs: 0 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 400 },
-    { model: 'gemini-3.1-flash-lite', delayMs: 1100 },
-  ];
+  const attempts: Array<{ model: string; thinkingLevel: ThinkingLevel; delayMs: number }> =
+    preferFastModel
+      ? [
+          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 0 },
+          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 300 },
+          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 900 },
+        ]
+      : [
+          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 0 },
+          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 400 },
+          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 1100 },
+        ];
 
   let lastErr: unknown;
   for (const attempt of attempts) {
@@ -297,9 +305,16 @@ async function generateContentWithRetry(
       await sleep(attempt.delayMs);
     }
     try {
+      const nextConfig = params.config
+        ? {
+            ...params.config,
+            thinkingConfig: { thinkingLevel: attempt.thinkingLevel },
+          }
+        : undefined;
       return await ai.models.generateContent({
         model: attempt.model,
         ...params,
+        ...(nextConfig ? { config: nextConfig } : {}),
       });
     } catch (err) {
       lastErr = err;
@@ -520,71 +535,74 @@ export async function handleDecodeAi(req: ApiRequest, res: ApiResponse): Promise
       gatesReferences: Array.isArray(gatesReferences) ? gatesReferences.slice(0, 80) : [],
     });
 
-    const response = await generateContentWithRetry(ai, {
-      contents: userContent,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              lineNumber: { type: Type.INTEGER },
-              originalLine: { type: Type.STRING },
-              extractedCode: { type: Type.STRING },
-              matchSource: {
-                type: Type.STRING,
-                enum: ['CATALOGUE_EXACT', 'PATTERN_BASED', 'AI_ASSISTED', 'NOT_FOUND'],
+    const response = await generateContentWithRetry(
+      ai,
+      {
+        contents: userContent,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                lineNumber: { type: Type.INTEGER },
+                originalLine: { type: Type.STRING },
+                extractedCode: { type: Type.STRING },
+                matchSource: {
+                  type: Type.STRING,
+                  enum: ['CATALOGUE_EXACT', 'PATTERN_BASED', 'AI_ASSISTED', 'NOT_FOUND'],
+                },
+                confidence: {
+                  type: Type.STRING,
+                  enum: ['HIGH', 'MEDIUM', 'LOW'],
+                },
+                uncertain: { type: Type.BOOLEAN },
+                uncertaintyReason: { type: Type.STRING },
+                fittingDescription: { type: Type.STRING },
+                brand: { type: Type.STRING },
+                category: { type: Type.STRING },
+                jachrisCode: { type: Type.STRING },
+                regularCode: { type: Type.STRING },
+                supplierItemCode: { type: Type.STRING },
+                gatesCode: { type: Type.STRING },
+                size: { type: Type.STRING },
+                angle: { type: Type.STRING },
+                hoseType: { type: Type.STRING },
+                threadType: { type: Type.STRING },
+                connectionType: { type: Type.STRING },
+                matchedFittingId: { type: Type.STRING },
+                notes: { type: Type.STRING },
               },
-              confidence: {
-                type: Type.STRING,
-                enum: ['HIGH', 'MEDIUM', 'LOW'],
-              },
-              uncertain: { type: Type.BOOLEAN },
-              uncertaintyReason: { type: Type.STRING },
-              fittingDescription: { type: Type.STRING },
-              brand: { type: Type.STRING },
-              category: { type: Type.STRING },
-              jachrisCode: { type: Type.STRING },
-              regularCode: { type: Type.STRING },
-              supplierItemCode: { type: Type.STRING },
-              gatesCode: { type: Type.STRING },
-              size: { type: Type.STRING },
-              angle: { type: Type.STRING },
-              hoseType: { type: Type.STRING },
-              threadType: { type: Type.STRING },
-              connectionType: { type: Type.STRING },
-              matchedFittingId: { type: Type.STRING },
-              notes: { type: Type.STRING },
+              required: [
+                'lineNumber',
+                'originalLine',
+                'extractedCode',
+                'matchSource',
+                'confidence',
+                'uncertain',
+                'uncertaintyReason',
+                'fittingDescription',
+                'brand',
+                'category',
+                'jachrisCode',
+                'regularCode',
+                'supplierItemCode',
+                'gatesCode',
+                'size',
+                'angle',
+                'hoseType',
+                'threadType',
+                'connectionType',
+                'notes',
+              ],
             },
-            required: [
-              'lineNumber',
-              'originalLine',
-              'extractedCode',
-              'matchSource',
-              'confidence',
-              'uncertain',
-              'uncertaintyReason',
-              'fittingDescription',
-              'brand',
-              'category',
-              'jachrisCode',
-              'regularCode',
-              'supplierItemCode',
-              'gatesCode',
-              'size',
-              'angle',
-              'hoseType',
-              'threadType',
-              'connectionType',
-              'notes',
-            ],
           },
         },
       },
-    });
+      true
+    );
 
     const results = parseModelJson<unknown[]>(response.text, []);
     res.status(200).json({ results: Array.isArray(results) ? results : [] });
