@@ -210,11 +210,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     const unlinked = stockItems.filter((s) => !linkedStockIds.has(s.id));
     let review = 0;
     for (const s of stockItems) {
-      if (
-        s.mainCategory === 'Unclassified' ||
-        s.requiresReview ||
-        (!s.jachrisCode && !s.regularCode && !s.gatesCode)
-      ) {
+      if (s.mainCategory === 'Unclassified' || s.requiresReview) {
         review++;
       }
     }
@@ -296,12 +292,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     }
     if (scopeTab === 'NEEDS_REVIEW') {
       return stockItems
-        .filter(
-          (s) =>
-            s.mainCategory === 'Unclassified' ||
-            s.requiresReview ||
-            (!s.jachrisCode && !s.regularCode && !s.gatesCode)
-        )
+        .filter((s) => s.mainCategory === 'Unclassified' || s.requiresReview)
         .map((s) => toRowFromStock(s, getLinkedFitting(s)));
     }
     // ALL: merged fittings + unlinked stock items

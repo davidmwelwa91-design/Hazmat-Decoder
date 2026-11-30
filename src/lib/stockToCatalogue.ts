@@ -64,7 +64,7 @@ function resolveCanonicalCatalogueCategory(item: Pick<
   if (item.mainCategory === 'Hydraulic accessories') {
     if (
       item.subcategory === 'Hose connectors' ||
-      /\b(FERRULE|COLLAR|CRIMP SLEEVE|CP2M|F06-FERR)\b/i.test(`${item.description} ${item.apn}`)
+      /\b(FERRULE|COLLAR|CRIMP SLEEVE|CP2M|F06-FERR)\b|\b(?:00)?M034\d{2}-/i.test(`${item.description} ${item.apn}`)
     ) {
       return 'Hose ferrule';
     }
@@ -124,7 +124,14 @@ export function stockItemToFittingInput(
   const jachrisCode = (item.jachrisCode || matchedCustomerCode || customerApn || '')
     .trim()
     .slice(0, 120);
-  const regularCode = (item.regularCode || hazmatMatch?.entry.stockCode || '')
+  const inferredRegularApn =
+    apnTrim &&
+    !customerApn &&
+    !isGenericHazmatLabel(apnTrim) &&
+    apnTrim.toUpperCase() !== gatesCode.toUpperCase()
+      ? apnTrim
+      : '';
+  const regularCode = (item.regularCode || hazmatMatch?.entry.stockCode || inferredRegularApn || '')
     .trim()
     .slice(0, 120);
   const supplierItemCode = (

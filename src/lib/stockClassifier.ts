@@ -235,13 +235,13 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   else if (/\bGS\b/.test(combined) && uom !== 'MT') hoseType = 'GS GlobalSpiral';
 
   let threadType = '';
-  if (/\bORFS\b|\bORS\b|\bFF0?R\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b|\bSEAL-LOK\b/.test(combined)) threadType = 'ORFS';
+  if (/\bORFS\b|\bORS\b|\bFF0?R\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b|\bSEAL-LOK\b|\bCP\d{4}FORS\b|LORF\d{2}\b/.test(combined)) threadType = 'ORFS';
   else if (/\bJIC\b|\bFJX\b|\bMJ\b|\b2TJ\//.test(combined)) threadType = 'JIC 37°';
   else if (/\bBSPP\b/.test(combined)) threadType = 'BSPP';
   else if (/\bBSPT\b/.test(combined)) threadType = 'BSPT';
   else if (/\bBSP\b|\bFBSP\b|\bMBSP\b|\b5TB\//.test(combined)) threadType = 'BSP';
   else if (/\bNPTF?\b/.test(combined)) threadType = 'NPT';
-  else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b/.test(combined)) threadType = 'DIN 24° Cone';
+  else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{2}LL?\d{2}\b/.test(combined)) threadType = 'DIN 24° Cone';
   else if (/\bC62\b|\bCODE\s*62\b|\bFLC\b/.test(combined)) threadType = 'SAE Code 62';
   else if (/\bC61\b|\bCODE\s*61\b|\bSAE FLANGE\b|\bFL\b|\b1P-45(?:7[6789]|82)\b/.test(combined)) threadType = 'SAE Code 61';
   else if (/\b1P-370[0-9]\b/.test(combined)) threadType = 'SAE Code 61 / Code 62';
@@ -521,7 +521,7 @@ export function classifyStockItem(row: {
 
   // Ferrules / Collars / Hose Connectors / Joiners / Menders
   if (
-    /\b(FERRULE|COLLAR|CRIMP SLEEVE|CP2M|F06-FERR|HOSE CONNECTOR|HOSE MENDER|HOSE JOINER|BANJO BOLT)\b/.test(
+    /\b(FERRULE|COLLAR|CRIMP SLEEVE|CP2M|F06-FERR|HOSE CONNECTOR|HOSE MENDER|HOSE JOINER|BANJO BOLT)\b|\b(?:00)?M034\d{2}-/.test(
       combined
     ) &&
     !/\b(JIC|BSP|ORFS|NPT|DIN|FLANGE|QUICK COUPL)\b/.test(combined)
@@ -721,9 +721,10 @@ export function classifyStockItem(row: {
 
   // 8. Hydraulic fittings and adapters (Thread Standard priority -> Jump-size -> Angle/Gender priority)
   if (
-    looksLikeFittingInsert ||
-    eng.isJumpSize ||
-    /\b(FITTING|TUBE|STEM|COLLAR|FERRULE|SPIGOT|SHANK|BARB)\b/.test(combined)
+    !/\bCOPPER AIR CONDITION\b/.test(combined) &&
+    (looksLikeFittingInsert ||
+      eng.isJumpSize ||
+      /\b(FITTING|TUBE|STEM|COLLAR|FERRULE|SPIGOT|SHANK|BARB)\b/.test(combined))
   ) {
     let subcategory = 'Straight adapters';
     if (
@@ -733,7 +734,7 @@ export function classifyStockItem(row: {
       subcategory = 'Jump-size / reducer adapters';
     } else if (/\bJIC\b|\bFJX|\b\d+MJ|\b\d+FJ|\b04FJ\b/.test(combined)) {
       subcategory = 'JIC fittings';
-    } else if (/\bORFS\b|\bORS\b|\bFFOR|\bFF0R|\bFLAT[- ]?FACE\b|\b\d+B?OR\d+/.test(combined)) {
+    } else if (/\bORFS\b|\bORS\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b|\b\d+B?OR\d+|\bCP\d{4}FORS\b|LORF\d{2}\b/.test(combined)) {
       subcategory = 'ORFS fittings';
     } else if (/\bBSP\b|\bBSPP\b|\bBSPT\b|\bFBSP|\bMBSP/.test(combined)) {
       subcategory = 'BSP fittings';
@@ -741,7 +742,7 @@ export function classifyStockItem(row: {
       subcategory = 'NPT fittings';
     } else if (/\bSAE\b|\bFLANGE\b|\bC61\b|\bC62\b|\bCODE\s*61|\bCODE\s*62|\b\d+GS\d+FL|\bFLH\b/.test(combined)) {
       subcategory = 'SAE flange fittings';
-    } else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b/.test(combined)) {
+    } else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{2}LL?\d{2}\b/.test(combined)) {
       subcategory = 'DIN fittings';
     } else if (/\bMETRIC\b|\bKOMATSU\b|\bJIS\b|\bM\d{2}X|\bBANJO\b/.test(combined)) {
       subcategory = 'Metric fittings';

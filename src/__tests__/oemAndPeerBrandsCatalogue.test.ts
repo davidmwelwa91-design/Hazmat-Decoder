@@ -403,6 +403,14 @@ describe('Fluiconnecto, Parker, Alfagomma, CAT & Komatsu decoding + jump sizes',
     expect(inferFittingCategory({ code: '16GS-16FLC90M' })).toBe('SAE flange (C62)');
     expect(inferFittingCategory({ code: '12G-12FKX' })).toBe('Komatsu / Japanese cone');
     expect(inferFittingCategory({ code: 'F4S-16' })).toBe('Hose ferrule');
+    expect(inferFittingCategory({ code: 'M03400-08' })).toBe('Hose ferrule');
+    expect(inferFittingCategory({ code: 'CP06FOS10L' })).toBe('DIN');
+    expect(inferFittingCategory({ code: 'CP1012FORS' })).toBe('ORFS');
+    expect(
+      inferFittingCategory({
+        description: 'HOSE FIRE HYDRANT 2 1/2" X 30M BP 50 BAR C/W NF 65 BS 336 FEMALE/MALE COUPLINGS',
+      })
+    ).toBe('Hose');
     expect(inferFittingCategory({ code: '471TC-12' })).toBe('Hose');
     expect(inferFittingCategory({ code: 'XT3-16' })).toBe('Hose');
 

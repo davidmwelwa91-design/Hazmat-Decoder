@@ -1090,6 +1090,35 @@ export async function syncStockItemsToFittingsCatalogue(
         }
       }
 
+      const derivedFit = sanitizeFittingInput(stockItemToFittingInput(stock, hazmatIndex));
+      const currentCat = (typeof fittingPatch.category === 'string' ? fittingPatch.category : matched.category) || '';
+      if (
+        derivedFit.category &&
+        derivedFit.category !== 'Other' &&
+        derivedFit.category !== 'Adapter / plug' &&
+        (!currentCat || currentCat === 'Other' || currentCat === 'Adapter / plug')
+      ) {
+        fittingPatch.category = derivedFit.category;
+      }
+      if (!matched.regularCode && !fittingPatch.regularCode && derivedFit.regularCode) {
+        fittingPatch.regularCode = derivedFit.regularCode;
+      }
+      if (!matched.jachrisCode && !fittingPatch.jachrisCode && derivedFit.jachrisCode) {
+        fittingPatch.jachrisCode = derivedFit.jachrisCode;
+      }
+      if (!matched.gatesCode && !fittingPatch.gatesCode && derivedFit.gatesCode) {
+        fittingPatch.gatesCode = derivedFit.gatesCode;
+      }
+      if (!stock.regularCode && !stockPatch.regularCode && derivedFit.regularCode) {
+        stockPatch.regularCode = cleanStr(derivedFit.regularCode, 120);
+      }
+      if (!stock.jachrisCode && !stockPatch.jachrisCode && derivedFit.jachrisCode) {
+        stockPatch.jachrisCode = cleanStr(derivedFit.jachrisCode, 120);
+      }
+      if (!stock.gatesCode && !stockPatch.gatesCode && derivedFit.gatesCode) {
+        stockPatch.gatesCode = cleanStr(derivedFit.gatesCode, 80);
+      }
+
       const needsStockFittingLink = stock.fittingId !== matched.id || Object.keys(stockPatch).length > 0;
       const needsFittingStockUpdate =
         Object.keys(fittingPatch).length > 0 ||

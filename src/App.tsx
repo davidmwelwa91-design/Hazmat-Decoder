@@ -296,7 +296,7 @@ function computeStartupSyncNeeds(
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
     (!hasSeededCloudVersion &&
       stockList.length > 0 &&
-      localStorage.getItem('hazmat_stock_file_v3') !== '1');
+      localStorage.getItem('hazmat_stock_file_v4') !== '1');
 
   const anyNeeded =
     needsInitialDatabaseImport ||
@@ -1019,7 +1019,7 @@ function AppShell() {
           (s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId
         );
         const needsStockHazmatCodeSync =
-          activeStockItems.length > 0 && localStorage.getItem('hazmat_stock_file_v3') !== '1';
+          activeStockItems.length > 0 && localStorage.getItem('hazmat_stock_file_v4') !== '1';
         if (
           isMainAdminUser &&
           (hasUnlinkedEligibleStock || needsStockHazmatCodeSync) &&
@@ -1039,7 +1039,7 @@ function AppShell() {
               (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
             );
             try {
-              localStorage.setItem('hazmat_stock_file_v3', '1');
+              localStorage.setItem('hazmat_stock_file_v4', '1');
             } catch {
               // Ignore storage errors
             }
