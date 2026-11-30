@@ -145,7 +145,9 @@ function detectRoleContext(textUpper: string): { isAdapterLike: boolean; isHoseF
       textUpper
     ) ||
     /^(?:W?C|W?TF)\d{4}/.test(textUpper) ||
-    /^(?:D1BJ|DIBJ|D1B\d|DIB\d|BF\d|G6[0345]\d{3}|G73\d{3}|FCM\d)/.test(textUpper);
+    /^(?:D1BJ|DIBJ|D1B\d|DIB\d|BF\d|G6[0345]\d{3}|G73\d{3}|FCM\d)/.test(textUpper) ||
+    /\b(?:5TB|2TJ)\/\d{2}/.test(textUpper) ||
+    /\b\d{1,2}-\d{1,2}\s*(?:CTX|VTX|F5OX|F6X|C5OX|V5OX)\b/.test(textUpper);
 
   const isHoseFittingLike =
     !isAdapterLike &&
@@ -156,7 +158,8 @@ function detectRoleContext(textUpper: string): { isAdapterLike: boolean; isHoseF
       /^\d{1,2}G(?:S|SP|SH|X|H|M|N|C|P|1|2)?-?\d/.test(textUpper) ||
       /^(?:1AA|1BA|1CA|1SA|1UA|4S|6S)\d{2}/.test(textUpper) ||
       /^(?:FJH|FB|OR|FL|FS|AX)\d{2}B/.test(textUpper) ||
-      /^(?:OPK|OPF|IM|MR|MB|MS|MT|M|L)\d{3,4}-/.test(textUpper));
+      /^(?:OPK|OPF|IM|MR|MB|MS|MT|M|L)\d{3,4}-/.test(textUpper) ||
+      /\b1[0-9A-Z]{2}(?:43|77|79)-\d{1,2}-\d{1,2}\b/.test(textUpper));
 
   return { isAdapterLike, isHoseFittingLike };
 }
@@ -435,6 +438,36 @@ function parseCodeJumpSize(
   const jachrisAdapter = upper.match(/\b(?:NIP|RED)\s*(\d{2})[A-Z]{1,4}(\d{2})[A-Z]{0,4}\b/);
   if (jachrisAdapter && isValidDash(jachrisAdapter[1]) && isValidDash(jachrisAdapter[2])) {
     return makeJumpResult(jachrisAdapter[1], jachrisAdapter[2], {
+      isAdapterLike: true,
+      isHoseFittingLike: false,
+    });
+  }
+
+  // I. Fluiconnecto reducing bush / adapters (5TB/48-32, A562409-1612)
+  const fluiBush = upper.match(/\b5TB\/(\d{2})-(\d{2})\b/);
+  if (fluiBush && isValidDash(fluiBush[1]) && isValidDash(fluiBush[2])) {
+    return makeJumpResult(fluiBush[1], fluiBush[2], {
+      isAdapterLike: true,
+      isHoseFittingLike: false,
+    });
+  }
+
+  // J. Parker 43/77/79 series fittings (10643-12-10) & Triple-Lok adapters (12-10 CTX, 12-10 F5OX)
+  // Note: Parker puts END size first and HOSE size second on 43/77/79 (except DIN tube mm series 1CA43/1CF43/1C343/1C443/1C943)
+  const parkerCrimp = upper.match(/\b(1[0-9A-Z]{2})(?:43|77|79)-(\d{1,2})-(\d{1,2})\b/);
+  if (parkerCrimp) {
+    const pfx = parkerCrimp[1];
+    const isDinMetricSeries = /^1C[A349F]$/.test(pfx);
+    if (!isDinMetricSeries && isValidDash(parkerCrimp[2]) && isValidDash(parkerCrimp[3])) {
+      return makeJumpResult(parkerCrimp[3], parkerCrimp[2], {
+        isAdapterLike: false,
+        isHoseFittingLike: true,
+      });
+    }
+  }
+  const parkerAdapt = upper.match(/\b(\d{1,2})-(\d{1,2})\s*(?:CTX|VTX|F5OX|F6X|C5OX|V5OX)\b/);
+  if (parkerAdapt && isValidDash(parkerAdapt[1]) && isValidDash(parkerAdapt[2])) {
+    return makeJumpResult(parkerAdapt[1], parkerAdapt[2], {
       isAdapterLike: true,
       isHoseFittingLike: false,
     });

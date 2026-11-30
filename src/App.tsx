@@ -55,6 +55,7 @@ import {
   syncHazmatPdfCatalog,
   syncJicCategoryCatalogue,
   syncManuliCatalog,
+  syncOemAndPeerBrandsCatalog,
   syncStockItemsToFittingsCatalogue,
   updateFitting,
   upsertHazmatPrice,
@@ -75,6 +76,7 @@ import { buildLocalWorkspaceFallback } from './lib/localCatalogueFallback';
 import { inferFittingCategory } from './lib/fittingClassifier';
 import { DEFAULT_FAST_MOVER_SETTINGS } from './lib/stockClassifier';
 import { isStockEligibleForFittingsCatalogue } from './lib/stockToCatalogue';
+import { isGenericBrandLabel, normalizeBrandName } from './lib/brandNormalization';
 import type { ClientStockAnalysisResult } from './lib/clientStock';
 import { getUserCapabilities } from './lib/permissions';
 import {
@@ -154,6 +156,7 @@ function computeStartupSyncNeeds(
       needsAeroquipSync: false,
       needsManuliSync: false,
       needsHawIntertracoWeatherheadSync: false,
+      needsOemAndPeerBrandsSync: false,
       needsGates24G1Sync: false,
       needsDefaultStockSeed: false,
       needsStockToCatalogueSync: false,
@@ -270,6 +273,24 @@ function computeStartupSyncNeeds(
         /GATES GLOBAL G1/i.test(f.description || '')
     );
 
+  const needsOemAndPeerBrandsSync =
+    hasRecords &&
+    (localStorage.getItem('oem_peer_brands_synced_v2') !== '1' ||
+      !records.some((f) => f.regularCode === '2TJ/16' && f.brand === 'Fluiconnecto') ||
+      !records.some((f) => f.regularCode === '10643-8-8' && f.brand === 'Parker') ||
+      !records.some((f) => f.regularCode === 'T2SN-08' && f.brand === 'Alfagomma') ||
+      !records.some((f) => f.regularCode === 'XT3-16' && f.brand === 'Caterpillar (CAT)') ||
+      !records.some((f) => f.regularCode === '1P-4577' && f.brand === 'Caterpillar (CAT)') ||
+      !records.some((f) => f.regularCode === '8T-0076' && f.brand === 'Caterpillar (CAT)') ||
+      !records.some((f) => f.regularCode === '12G-12FKX' && f.brand === 'Komatsu') ||
+      records.some((f) => f.regularCode === '8T-6870' && f.brand === 'Caterpillar (CAT)') ||
+      records.some(
+        (f) =>
+          (f.supplierItemCode || '').trim().toUpperCase() === 'JIC/SAE REDUCER' ||
+          (f.stockItemCode === '61507' && (!f.brand || isGenericBrandLabel(f.brand))) ||
+          (f.brand && (normalizeBrandName(f.brand) !== f.brand.trim() || isGenericBrandLabel(f.brand)))
+      ));
+
   const needsDefaultStockSeed = stockList.length === 0;
   const needsStockToCatalogueSync =
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
@@ -286,6 +307,7 @@ function computeStartupSyncNeeds(
     needsAeroquipSync ||
     needsManuliSync ||
     needsHawIntertracoWeatherheadSync ||
+    needsOemAndPeerBrandsSync ||
     needsGates24G1Sync ||
     needsDefaultStockSeed ||
     needsStockToCatalogueSync;
@@ -299,6 +321,7 @@ function computeStartupSyncNeeds(
     needsAeroquipSync,
     needsManuliSync,
     needsHawIntertracoWeatherheadSync,
+    needsOemAndPeerBrandsSync,
     needsGates24G1Sync,
     needsDefaultStockSeed,
     needsStockToCatalogueSync,
@@ -676,6 +699,7 @@ function AppShell() {
           needsAeroquipSync,
           needsManuliSync,
           needsHawIntertracoWeatherheadSync,
+          needsOemAndPeerBrandsSync,
           needsGates24G1Sync,
         } = computeStartupSyncNeeds(
           indexRecords,
@@ -715,6 +739,14 @@ function AppShell() {
                 setSyncStatus({ active: true, stage, processed, total });
               }
             );
+            await syncOemAndPeerBrandsCatalog(
+              afterSoftrIndex,
+              stockRecords,
+              (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              },
+              loadedStockItems
+            );
             try {
               localStorage.setItem('hazmat_pdf_synced_v1', '1');
               localStorage.setItem('hazmat_pdf_synced_v4', '1');
@@ -724,6 +756,8 @@ function AppShell() {
               localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
               localStorage.setItem('manuli_catalogue_synced_v1', '1');
               localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
+              localStorage.setItem('oem_peer_brands_synced_v1', '1');
+              localStorage.setItem('oem_peer_brands_synced_v2', '1');
             } catch {
               // Ignore storage errors
             }
@@ -747,6 +781,7 @@ function AppShell() {
           needsAeroquipSync ||
           needsManuliSync ||
           needsHawIntertracoWeatherheadSync ||
+          needsOemAndPeerBrandsSync ||
           needsGates24G1Sync
         ) {
           autoImportedRef.current = true;
@@ -886,6 +921,32 @@ function AppShell() {
               if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
               try {
                 localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsOemAndPeerBrandsSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Merging Fluiconnecto, Parker, Alfagomma & CAT/Komatsu OEM catalogues...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncOemAndPeerBrandsCatalog(
+                changedCatalogue ? await fetchCatalogueSearchIndex() : indexRecords,
+                stockRecords,
+                (stage, processed, total) => {
+                  setSyncStatus({ active: true, stage, processed, total });
+                },
+                loadedStockItems
+              );
+              if (r.inserted > 0 || r.updatedExisting > 0 || r.deletedDuplicatesCount > 0) {
+                changedCatalogue = true;
+              }
+              try {
+                localStorage.setItem('oem_peer_brands_synced_v1', '1');
+                localStorage.setItem('oem_peer_brands_synced_v2', '1');
               } catch {
                 // Ignore storage errors
               }
@@ -1189,23 +1250,53 @@ function AppShell() {
         enrichedInput = applyHazmatMatchToFitting(enrichedInput, match).updated;
       }
     }
-    const hazCode = (enrichedInput.supplierItemCode || enrichedInput.regularCode || '').trim();
-    if (hazCode) {
-      const { buildHazmatCrossRefEnrichment, isGenericHazmatStubDescription } = await import(
-        './data/hawIntertracoWeatherheadCatalogue'
-      );
-      const crossRef = buildHazmatCrossRefEnrichment(hazCode);
-      if (crossRef) {
-        if (isGenericHazmatStubDescription(enrichedInput.description)) {
-          enrichedInput.description = crossRef.description;
-        }
-        const notes = (enrichedInput.technicalNotes || '').trim();
-        if (!notes.toUpperCase().includes(crossRef.crossRefNote.toUpperCase())) {
-          enrichedInput.technicalNotes = notes
-            ? `${notes} · Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500)
-            : `Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500);
+    const hazCode = (
+      enrichedInput.supplierItemCode ||
+      enrichedInput.regularCode ||
+      enrichedInput.jachrisCode ||
+      ''
+    ).trim();
+    if (hazCode || enrichedInput.stockItemCode) {
+      const [{ buildHazmatCrossRefEnrichment, isGenericHazmatStubDescription }, { buildPeerOemHazmatCrossRefEnrichment }] =
+        await Promise.all([
+          import('./data/hawIntertracoWeatherheadCatalogue'),
+          import('./data/oemAndPeerBrandsCatalogue'),
+        ]);
+      if (hazCode) {
+        const crossRef = buildHazmatCrossRefEnrichment(hazCode);
+        if (crossRef) {
+          if (isGenericHazmatStubDescription(enrichedInput.description)) {
+            enrichedInput.description = crossRef.description;
+          }
+          const notes = (enrichedInput.technicalNotes || '').trim();
+          if (!notes.toUpperCase().includes(crossRef.crossRefNote.toUpperCase())) {
+            enrichedInput.technicalNotes = notes
+              ? `${notes} · Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500)
+              : `Cross-Ref: ${crossRef.crossRefNote}`.slice(0, 1500);
+          }
         }
       }
+      const peerCrossRef = buildPeerOemHazmatCrossRefEnrichment(
+        hazCode,
+        enrichedInput.stockItemCode || ''
+      );
+      if (peerCrossRef) {
+        const notes = (enrichedInput.technicalNotes || '').trim();
+        if (!notes.toUpperCase().includes(peerCrossRef.crossRefNote.toUpperCase())) {
+          enrichedInput.technicalNotes = notes
+            ? `${notes} · Cross-Ref: ${peerCrossRef.crossRefNote}`.slice(0, 1500)
+            : `Cross-Ref: ${peerCrossRef.crossRefNote}`.slice(0, 1500);
+        }
+        if (
+          peerCrossRef.preferredBrand &&
+          isGenericBrandLabel(enrichedInput.brand)
+        ) {
+          enrichedInput.brand = peerCrossRef.preferredBrand;
+        }
+      }
+    }
+    if (enrichedInput.brand !== undefined) {
+      enrichedInput.brand = normalizeBrandName(enrichedInput.brand);
     }
     if (editId) {
       await updateFitting(editId, enrichedInput);

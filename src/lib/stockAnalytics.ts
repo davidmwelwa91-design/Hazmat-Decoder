@@ -1,4 +1,5 @@
 import { StockItemRecord, StockMainCategory } from '../types/fitting';
+import { normalizeBrandName } from './brandNormalization';
 
 export interface FastMoversKpis {
   totalFastMovingHoses: number;
@@ -141,7 +142,7 @@ export function computeInventoryAnalytics(items: StockItemRecord[]): InventoryAn
     if (requiresReplenishmentAlert(item)) catEntry.criticalOrReorderCount++;
     categoryMap.set(catKey, catEntry);
 
-    const brandKey = item.brand.trim() || '(Unbranded / Blank)';
+    const brandKey = normalizeBrandName(item.brand) || '(Unbranded / Blank)';
     const brandEntry = brandMap.get(brandKey) || {
       label: brandKey,
       itemCount: 0,

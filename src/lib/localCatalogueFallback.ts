@@ -6,11 +6,14 @@ import {
   HazmatStockRecord,
   StockItemRecord,
 } from '../types/fitting';
+import { compactCode } from './codeNormalization';
+import { isGenericBrandLabel, normalizeBrandName } from './brandNormalization';
 import {
   applyHazmatMatchToFitting,
   buildHazmatMasterList,
   createHazmatIndex,
   hazmatStockItemToFittingInput,
+  isGenericHazmatLabel,
   isHazmatItemRepresentedInCatalogue,
   matchFittingToHazmatEntry,
 } from './hazmatMatcher';
@@ -41,30 +44,44 @@ function makeFallbackId(prefix: string, raw: string): string {
   return `${prefix}_${slug || 'rec'}_${shortHash(raw)}`;
 }
 
-function fittingDedupKey(f: Pick<FittingInput, 'jachrisCode' | 'gatesCode' | 'regularCode' | 'supplierItemCode' | 'stockItemCode'>): string {
-  const j = (f.jachrisCode || '').trim().toUpperCase();
-  const r = (f.regularCode || '').trim().toUpperCase();
-  const g = (f.gatesCode || '').trim().toUpperCase();
-  const s = (f.supplierItemCode || '').trim().toUpperCase();
-  const st = (f.stockItemCode || '').trim().toUpperCase();
+function fittingDedupKey(
+  f: Pick<FittingInput, 'jachrisCode' | 'gatesCode' | 'regularCode' | 'supplierItemCode' | 'stockItemCode'>
+): string {
+  const j = compactCode(f.jachrisCode);
+  const r = compactCode(f.regularCode);
+  const g = compactCode(f.gatesCode);
+  const s = compactCode(f.supplierItemCode);
+  const st = compactCode(f.stockItemCode);
   if (j && !r && !g && !s && !st) return `J:${j}`;
   return `C:${j}|${g}|${r}|${s}|${st}`;
 }
 
+function mergeNote(existingNotes: string, extraNote: string): string {
+  const a = existingNotes.trim();
+  const b = extraNote.trim();
+  if (!b) return a;
+  if (!a) return b.slice(0, 1500);
+  if (a.toUpperCase().includes(b.toUpperCase())) return a;
+  return `${a} · ${b}`.slice(0, 1500);
+}
+
 /**
  * Builds a complete, deduplicated read-only workspace snapshot directly from local attached datasets
- * (Softr Fittings CSV, Hazmat STOCK, Gates abbreviations, Aeroquip, Manuli, and Mining Stock CSV).
+ * (Softr Fittings CSV, Hazmat STOCK, Gates abbreviations, Aeroquip, Manuli, HAW/Intertraco/Weatherhead,
+ * Fluiconnecto/Parker/Alfagomma/CAT/Komatsu, and Mining Stock CSV).
  * Used automatically whenever Cloud Firestore daily quota is exhausted and no prior IndexedDB snapshot exists.
  */
 export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspaceSnapshot, 'version'>> {
   const [
     aeroquipMod,
     hawMod,
+    oemPeerMod,
     manuliMod,
     spreadsheetMod,
   ] = await Promise.all([
     import('../data/aeroquipCatalogue'),
     import('../data/hawIntertracoWeatherheadCatalogue'),
+    import('../data/oemAndPeerBrandsCatalogue'),
     import('./manuliCatalogue'),
     import('./spreadsheet'),
   ]);
@@ -74,6 +91,10 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     buildHazmatCrossRefEnrichment,
     isGenericHazmatStubDescription,
   } = hawMod;
+  const {
+    buildOemAndPeerBrandsCatalogueInputs,
+    buildPeerOemHazmatCrossRefEnrichment,
+  } = oemPeerMod;
   const { loadAndBuildManuliCatalogueInputs } = manuliMod;
   const {
     buildStockImportPreview,
@@ -118,60 +139,189 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
   const hazmatIndex = masterHazmat.length > 0 ? createHazmatIndex(masterHazmat) : undefined;
   const combinedInputs: FittingInput[] = [];
   const seenKeys = new Set<string>();
-  const seenSupplierBrand = new Set<string>();
+  const byStockCode = new Map<string, FittingInput>();
+  const byBrandCompact = new Map<string, FittingInput>();
+  const byPrimaryCompact = new Map<string, FittingInput>();
 
-  const pushUniqueInput = (input: FittingInput) => {
+  const indexEntry = (entry: FittingInput) => {
+    const st = compactCode(entry.stockItemCode);
+    if (st && !byStockCode.has(st)) byStockCode.set(st, entry);
+    const bUp = normalizeBrandName(entry.brand).toUpperCase();
+    for (const raw of [entry.regularCode, entry.gatesCode, entry.supplierItemCode]) {
+      const cmp = compactCode(raw);
+      if (!cmp) continue;
+      if (bUp && !isGenericBrandLabel(bUp) && !byBrandCompact.has(`${bUp}|${cmp}`)) {
+        byBrandCompact.set(`${bUp}|${cmp}`, entry);
+      }
+      if (!byPrimaryCompact.has(cmp)) {
+        byPrimaryCompact.set(cmp, entry);
+      }
+    }
+  };
+
+  const mergeEntryInto = (target: FittingInput, incoming: FittingInput) => {
+    const tBrand = normalizeBrandName(target.brand);
+    const iBrand = normalizeBrandName(incoming.brand);
+    if (isGenericBrandLabel(tBrand) && !isGenericBrandLabel(iBrand)) {
+      target.brand = iBrand;
+    } else if (tBrand) {
+      target.brand = tBrand;
+    }
+    if (!target.jachrisCode?.trim() && incoming.jachrisCode?.trim()) {
+      target.jachrisCode = incoming.jachrisCode;
+    }
+    if (!target.regularCode?.trim() && incoming.regularCode?.trim()) {
+      target.regularCode = incoming.regularCode;
+    }
+    if (!target.gatesCode?.trim() && incoming.gatesCode?.trim()) {
+      target.gatesCode = incoming.gatesCode;
+    }
+    if (!target.stockItemCode?.trim() && incoming.stockItemCode?.trim()) {
+      target.stockItemCode = incoming.stockItemCode;
+    }
+    if (
+      (!target.supplierItemCode?.trim() || isGenericHazmatLabel(target.supplierItemCode)) &&
+      incoming.supplierItemCode?.trim() &&
+      !isGenericHazmatLabel(incoming.supplierItemCode)
+    ) {
+      target.supplierItemCode = incoming.supplierItemCode;
+    }
+    if ((!target.category || target.category === 'Other') && incoming.category) {
+      target.category = incoming.category;
+    }
+    if (!target.mainCategory && incoming.mainCategory) target.mainCategory = incoming.mainCategory;
+    if (!target.subcategory?.trim() && incoming.subcategory?.trim()) {
+      target.subcategory = incoming.subcategory;
+    }
+    if (!target.description?.trim() && incoming.description?.trim()) {
+      target.description = incoming.description;
+    }
+    if (!target.size?.trim() && incoming.size?.trim()) target.size = incoming.size;
+    if (!target.angle?.trim() && incoming.angle?.trim()) target.angle = incoming.angle;
+    if (!target.hoseType?.trim() && incoming.hoseType?.trim()) target.hoseType = incoming.hoseType;
+    if (!target.threadType?.trim() && incoming.threadType?.trim()) {
+      target.threadType = incoming.threadType;
+    }
+    if (!target.connectionType?.trim() && incoming.connectionType?.trim()) {
+      target.connectionType = incoming.connectionType;
+    }
+    if (incoming.technicalNotes?.trim()) {
+      target.technicalNotes = mergeNote(target.technicalNotes || '', incoming.technicalNotes);
+    }
+    indexEntry(target);
+  };
+
+  const upsertUniqueInput = (rawInput: FittingInput, allowCrossMerge = false) => {
+    const input: FittingInput = {
+      ...rawInput,
+      brand: normalizeBrandName(rawInput.brand),
+    };
+    if (isGenericHazmatLabel(input.supplierItemCode)) {
+      input.supplierItemCode = (
+        input.regularCode ||
+        input.gatesCode ||
+        input.stockItemCode ||
+        input.jachrisCode ||
+        ''
+      ).trim();
+    }
+
     const key = fittingDedupKey(input);
-    const sup = (input.supplierItemCode || '').trim().toUpperCase();
-    const reg = (input.regularCode || '').trim().toUpperCase();
-    const brand = (input.brand || '').trim().toUpperCase();
     if (seenKeys.has(key)) return;
-    if (sup && brand && !reg && seenSupplierBrand.has(`${brand}|${sup}`)) return;
+
+    if (allowCrossMerge) {
+      const bUp = normalizeBrandName(input.brand).toUpperCase();
+      const cmpReg = compactCode(input.regularCode);
+      const cmpGates = compactCode(input.gatesCode);
+      const cmpSup = compactCode(input.supplierItemCode);
+      const cmpStock = compactCode(input.stockItemCode);
+
+      let match: FittingInput | undefined =
+        (cmpStock ? byStockCode.get(cmpStock) : undefined) ||
+        (cmpReg && bUp ? byBrandCompact.get(`${bUp}|${cmpReg}`) : undefined) ||
+        (cmpSup && bUp ? byBrandCompact.get(`${bUp}|${cmpSup}`) : undefined);
+
+      if (!match) {
+        const candidate =
+          (cmpReg ? byPrimaryCompact.get(cmpReg) : undefined) ||
+          (cmpGates && cmpGates === cmpReg ? byPrimaryCompact.get(cmpGates) : undefined);
+        if (candidate) {
+          const candBrandUp = normalizeBrandName(candidate.brand).toUpperCase();
+          if (isGenericBrandLabel(candBrandUp) || candBrandUp === bUp) {
+            match = candidate;
+          }
+        }
+      }
+
+      if (match) {
+        mergeEntryInto(match, input);
+        seenKeys.add(key);
+        return;
+      }
+    }
+
     seenKeys.add(key);
-    if (sup && brand && !reg) seenSupplierBrand.add(`${brand}|${sup}`);
     combinedInputs.push(input);
+    indexEntry(input);
   };
 
   if (hazmatIndex) {
     for (const fit of parsedFittings) {
       const match = matchFittingToHazmatEntry(fit, hazmatIndex);
-      pushUniqueInput(match ? applyHazmatMatchToFitting(fit, match).updated : fit);
+      upsertUniqueInput(match ? applyHazmatMatchToFitting(fit, match).updated : fit, false);
     }
     for (const st of masterHazmat) {
       if (!isHazmatItemRepresentedInCatalogue(st, combinedInputs)) {
-        pushUniqueInput(hazmatStockItemToFittingInput(st));
+        upsertUniqueInput(hazmatStockItemToFittingInput(st), false);
       }
     }
   } else {
     for (const fit of parsedFittings) {
-      pushUniqueInput(fit);
+      upsertUniqueInput(fit, false);
     }
   }
 
   for (const item of combinedInputs) {
-    const hazCode = (item.supplierItemCode || item.regularCode || '').trim();
-    if (!hazCode) continue;
-    const enrichment = buildHazmatCrossRefEnrichment(hazCode);
-    if (!enrichment) continue;
-    if (isGenericHazmatStubDescription(item.description)) {
-      item.description = enrichment.description;
+    const hazCode = (item.supplierItemCode || item.regularCode || item.jachrisCode || '').trim();
+    if (hazCode) {
+      const enrichment = buildHazmatCrossRefEnrichment(hazCode);
+      if (enrichment) {
+        if (isGenericHazmatStubDescription(item.description)) {
+          item.description = enrichment.description;
+        }
+        item.technicalNotes = mergeNote(
+          item.technicalNotes || '',
+          `Cross-Ref: ${enrichment.crossRefNote}`
+        );
+      }
     }
-    const existingNotes = (item.technicalNotes || '').trim();
-    if (!existingNotes.toUpperCase().includes(enrichment.crossRefNote.toUpperCase())) {
-      item.technicalNotes = existingNotes
-        ? `${existingNotes} · Cross-Ref: ${enrichment.crossRefNote}`.slice(0, 1500)
-        : `Cross-Ref: ${enrichment.crossRefNote}`.slice(0, 1500);
+
+    const peerEnrichment = buildPeerOemHazmatCrossRefEnrichment(
+      hazCode,
+      item.stockItemCode || ''
+    );
+    if (peerEnrichment) {
+      item.technicalNotes = mergeNote(
+        item.technicalNotes || '',
+        `Cross-Ref: ${peerEnrichment.crossRefNote}`
+      );
+      if (peerEnrichment.preferredBrand && isGenericBrandLabel(item.brand)) {
+        item.brand = peerEnrichment.preferredBrand;
+      }
     }
   }
 
   for (const aero of buildAeroquipCatalogueInputs()) {
-    pushUniqueInput(aero);
+    upsertUniqueInput(aero, true);
   }
   for (const man of manuliResult.items) {
-    pushUniqueInput(man);
+    upsertUniqueInput(man, true);
   }
   for (const brandItem of buildHawIntertracoWeatherheadCatalogueInputs(masterHazmat)) {
-    pushUniqueInput(brandItem);
+    upsertUniqueInput(brandItem, true);
+  }
+  for (const oemItem of buildOemAndPeerBrandsCatalogueInputs(masterHazmat)) {
+    upsertUniqueInput(oemItem, true);
   }
 
   const catalogue: FittingRecord[] = combinedInputs.map((input, idx) => ({
@@ -203,27 +353,35 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     stockItems = preview.previewItems.map((op) => ({
       id: op.docId,
       ...op.record,
+      brand: normalizeBrandName(op.record.brand),
       createdBy: 'local-fallback',
     }));
 
-    // Include eligible hydraulic mining stock items not already represented in Fittings Catalogue
-    const existingStockCodes = new Set(
-      catalogue.map((c) => (c.stockItemCode || '').trim().toUpperCase()).filter(Boolean)
-    );
+    const existingByStockCode = new Map<string, FittingRecord>();
+    for (const c of catalogue) {
+      const sc = compactCode(c.stockItemCode);
+      if (sc && !existingByStockCode.has(sc)) existingByStockCode.set(sc, c);
+    }
+
     for (const st of stockItems) {
       if (!isStockEligibleForFittingsCatalogue(st)) continue;
       if (st.fittingId) continue;
-      const ic = st.itemCode.trim().toUpperCase();
-      if (ic && existingStockCodes.has(ic)) continue;
+      const sc = compactCode(st.itemCode);
+      const linked = sc ? existingByStockCode.get(sc) : undefined;
+      if (linked) {
+        st.fittingId = linked.id;
+        continue;
+      }
       const fInput = stockItemToFittingInput(st, hazmatIndex);
       const id = makeFallbackId('fit_st', `${st.itemCode}|${st.apn}`);
       st.fittingId = id;
-      if (ic) existingStockCodes.add(ic);
-      catalogue.push({
+      const newRec: FittingRecord = {
         id,
         ...fInput,
         createdBy: 'local-fallback',
-      });
+      };
+      if (sc) existingByStockCode.set(sc, newRec);
+      catalogue.push(newRec);
     }
   }
 

@@ -21,7 +21,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: 'R1AT04, R1AT-08, R1AT-12, R1AT16, R1AT-20, R1AT-24, R1AT-32',
     jachrisCodes: 'HHWA0006–0025 (1SC) · HHWC0006–0051 (1SN)',
-    gatesManuliCrossRef: 'Gates G1 / 1EX1SC · Manuli TRACTOR/1SN · ROCKMASTER/1SC · LYTE-FLEX',
+    gatesManuliCrossRef: 'Gates G1 / 1EX1SC · Parker 421SN · Alfagomma T1AT · Manuli TRACTOR/1SN · ROCKMASTER/1SC',
     selectionWarning:
       'Do NOT use 1-wire R1AT on high-impulse pump discharge or boom lift circuits—pressure spikes will fatigue single-braid wire. Verify whether your ferrule requires skiving (old R1A) vs no-skive (R1AT/1SN).',
     diagramVariant: 'braid_1',
@@ -57,7 +57,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: 'R2AT04, R2AT06, R2AT08, R2AT10, R2AT12, R2AT16, R2AT20, R2AT24, R2AT32',
     jachrisCodes: 'HHWB0006–0025 (2SC) · HHWD0006–0051 (2SN)',
-    gatesManuliCrossRef: 'Gates G2 / 2EX2SC / CR2 · Manuli ROCKMASTER/2SN · ROCKMASTER/2SC · TRACTOR/2SN',
+    gatesManuliCrossRef: 'Gates G2 / 2EX2SC / CR2 · Parker 301SN / 462 / 471TC · Alfagomma T2SN / T2SC · Manuli ROCKMASTER/2SN',
     selectionWarning:
       'Most common hydraulic workshop hose, but avoid on severe cyclic high-impulse hydrostatic drives above 280 bar in -12 and larger—upgrade to 4SP / 4SH / R12 multi-spiral.',
     diagramVariant: 'braid_2',
@@ -128,7 +128,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: '4SP06, 4SP08, 4SP10, 4SP12, 4SP16, 4SP20, 4SP24, 4SP32',
     jachrisCodes: 'HHS640010 · HHS640013 · HHS640016 · HHS640019 · HHS640025',
-    gatesManuliCrossRef: 'Manuli ROCKMASTER/4SP · DIAMONDSPIR/4SP · Gates EFG4K (in matching WP sizes)',
+    gatesManuliCrossRef: 'Manuli ROCKMASTER/4SP · Alfagomma T4SP · Gates EFG4K (in matching WP sizes)',
     selectionWarning:
       'NEVER crimp 2-wire braid ferrules onto 4SP spiral hose—spiral hose requires heavy-duty interlock or multi-spiral ferrules with exact skive dimensions and crimp OD.',
     diagramVariant: 'spiral_4',
@@ -163,7 +163,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: '4SH16, 4SH20, 4SH24, 4SH32',
     jachrisCodes: 'HHS4M0019–0051 (R12/XT3) · HHS34* / HHS44* (EFG3K / EFG4K)',
-    gatesManuliCrossRef: 'Gates EFG3K / EFG4K / XT3 · Manuli ROCKMASTER/12 · ROCKMASTER/4SH · DIAMONDSPIR',
+    gatesManuliCrossRef: 'CAT XT-3 / XT3 · Parker 721TC · Alfagomma T4SH / T50 · Gates EFG3K / EFG4K · Manuli ROCKMASTER/12 / 4SH',
     selectionWarning:
       '4SH handles significantly higher working pressure in -12 through -32 than SAE 100R12 (e.g., 4SH -20 = 325 bar vs R12 -20 = 210 bar). Check system relief pressure and always match 4SH fittings specifically to 4SH hose.',
     diagramVariant: 'spiral_4',
@@ -198,7 +198,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: 'R1516, R1520, R1524, R1532',
     jachrisCodes: 'HHS5M0032–0051 (R13/XT5) · HHS66* (EFG6K)',
-    gatesManuliCrossRef: 'Gates EFG5K / EFG6K / XT5 · Manuli ROCKMASTER/13 · ROCKMASTER/15 · DIAMONDSPIR/15',
+    gatesManuliCrossRef: 'CAT XT-5 / XT-6 · Parker 787TC / 797TC · Alfagomma T60 / T62 · Gates EFG5K / EFG6K · Manuli ROCKMASTER/13 / 15',
     selectionWarning:
       'Isobaric hoses run at 350 bar (R13) or 420 bar (R15) even at 1-1/2" and 2" bores—NEVER terminate R13/R15 with SAE Code 61 flanges or light-series fittings; use Code 62 or CAT 14.2 mm heavy flanges only.',
     diagramVariant: 'spiral_6',
@@ -234,7 +234,7 @@ export const HOSE_GUIDES: HoseTypeGuide[] = [
     ],
     hazmatCodes: 'R4-16, R4-20, R4-24, R4-32, R4-40, R4-42, R4-48 (3"), R4-64 (4")',
     jachrisCodes: 'Gates GMV / G4H Suction · Jachris Suction R4 Series',
-    gatesManuliCrossRef: 'Manuli SAE 100 R4 / XTRAFLOW · Gates GMV / MegaVac',
+    gatesManuliCrossRef: 'Alfagomma 505 · Manuli SAE 100 R4 / XTRAFLOW · Gates GMV / MegaVac',
     selectionWarning:
       'NEVER substitute standard braid hose or unreinforced hose on a pump suction line—vacuum will collapse the inner tube and destroy the hydraulic pump via cavitation. Also never exceed R4 low positive pressure limits.',
     diagramVariant: 'suction_helix',

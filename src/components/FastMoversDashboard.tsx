@@ -34,6 +34,7 @@ import {
   exportFastMoversToExcel,
 } from '../lib/spreadsheet';
 import { STOCK_MAIN_CATEGORIES } from '../lib/stockClassifier';
+import { normalizeBrandName } from '../lib/brandNormalization';
 import {
   analyzeClientStockRows,
   ClientStockAnalysisResult,
@@ -180,7 +181,7 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
                     </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-200">
-                    {item.brand || <span className="text-slate-600">—</span>}
+                    {normalizeBrandName(item.brand) || <span className="text-slate-600">—</span>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-white">
                     {item.avgMonthlyDemand.toLocaleString(undefined, {
@@ -331,12 +332,16 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
 
   const kpis = useMemo(() => computeFastMoversKpis(activeStockList), [activeStockList]);
 
-  const brands = useMemo(() => {
-    const set = new Set<string>();
+  const { brands, brandCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
     for (const item of activeStockList) {
-      if (item.brand.trim()) set.add(item.brand.trim());
+      const nb = normalizeBrandName(item.brand);
+      if (nb) counts.set(nb, (counts.get(nb) || 0) + 1);
     }
-    return Array.from(set).sort();
+    return {
+      brands: Array.from(counts.keys()).sort((a, b) => a.localeCompare(b)),
+      brandCounts: counts,
+    };
   }, [activeStockList]);
 
   const filteredSorted = useMemo(() => {
@@ -350,7 +355,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
         }
         if (showFastMoversOnly && item.fastMoverStatus !== 'FAST MOVER') return false;
         if (categoryFilter !== 'ALL' && item.mainCategory !== categoryFilter) return false;
-        if (brandFilter !== 'ALL' && item.brand !== brandFilter) return false;
+        if (brandFilter !== 'ALL' && normalizeBrandName(item.brand) !== brandFilter) return false;
         if (alertFilter === 'NEEDS_REPLENISHMENT') {
           if (
             item.stockAlertStatus !== 'CRITICAL' &&
@@ -856,7 +861,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
             <option value="ALL">All brands ({brands.length})</option>
             {brands.map((b) => (
               <option key={b} value={b}>
-                {b}
+                {b} ({(brandCounts.get(b) || 0).toLocaleString()})
               </option>
             ))}
           </select>

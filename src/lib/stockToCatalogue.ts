@@ -6,6 +6,7 @@ import {
   isGenericHazmatLabel,
   matchFittingToHazmatEntry,
 } from './hazmatMatcher';
+import { isGenericBrandLabel, normalizeBrandName } from './brandNormalization';
 
 const CATALOGUE_ELIGIBLE_MAIN_CATEGORIES = new Set<StockMainCategory>([
   'Hydraulic hoses',
@@ -136,12 +137,14 @@ export function stockItemToFittingInput(
     .trim()
     .slice(0, 80);
 
+  const normalizedBrand = normalizeBrandName(item.brand);
+
   const noteParts = [
     'Synced from Stock Catalogue upload',
     cleanItemCode ? `Item Code: ${cleanItemCode}` : '',
     apnTrim ? `APN: ${apnTrim}` : '',
     hazmatMatch ? `Hazmat Ref: ${hazmatMatch.hazmatCode} (${hazmatMatch.matchReason})` : '',
-    item.brand && item.brand.toUpperCase() !== 'UNSPECIFIED' ? `Brand: ${item.brand}` : '',
+    normalizedBrand && !isGenericBrandLabel(normalizedBrand) ? `Brand: ${normalizedBrand}` : '',
     item.subcategory ? `Stock Subcategory: ${item.subcategory}` : '',
   ].filter(Boolean);
 
@@ -174,7 +177,7 @@ export function stockItemToFittingInput(
     stockItemCode: cleanItemCode.slice(0, 120),
     mainCategory: item.mainCategory,
     subcategory: item.subcategory.slice(0, 100),
-    brand: item.brand.slice(0, 100),
+    brand: normalizedBrand.slice(0, 100),
     uom: item.uomCode.slice(0, 40),
     avgMonthlyDemand: item.avgMonthlyDemand,
     averageCost: item.averageCost,

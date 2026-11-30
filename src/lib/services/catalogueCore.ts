@@ -18,6 +18,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { clearCachedWorkspaceSnapshot } from '../localCache';
 import { compactCode } from '../codeNormalization';
+import { normalizeBrandName } from '../brandNormalization';
 import { buildHazmatMasterList } from '../hazmatMatcher';
 import { DEFAULT_FAST_MOVER_SETTINGS } from '../stockClassifier';
 import {
@@ -121,7 +122,7 @@ export function sanitizeFittingInput(input: Partial<FittingInput>): FittingInput
   if (input.stockItemCode !== undefined) base.stockItemCode = cleanStr(input.stockItemCode, 120);
   if (input.mainCategory !== undefined) base.mainCategory = input.mainCategory;
   if (input.subcategory !== undefined) base.subcategory = cleanStr(input.subcategory, 100);
-  if (input.brand !== undefined) base.brand = cleanStr(input.brand, 100);
+  if (input.brand !== undefined) base.brand = normalizeBrandName(cleanStr(input.brand, 100));
   if (input.uom !== undefined) base.uom = cleanStr(input.uom, 40);
   if (typeof input.avgMonthlyDemand === 'number') base.avgMonthlyDemand = input.avgMonthlyDemand;
   if (typeof input.averageCost === 'number') base.averageCost = input.averageCost;
@@ -297,11 +298,11 @@ function makeFittingDedupKey(input: {
   supplierItemCode: string;
   stockItemCode?: string;
 }): string {
-  const j = input.jachrisCode.trim().toUpperCase();
-  const r = input.regularCode.trim().toUpperCase();
-  const g = input.gatesCode.trim().toUpperCase();
-  const s = input.supplierItemCode.trim().toUpperCase();
-  const st = (input.stockItemCode || '').trim().toUpperCase();
+  const j = compactCode(input.jachrisCode);
+  const r = compactCode(input.regularCode);
+  const g = compactCode(input.gatesCode);
+  const s = compactCode(input.supplierItemCode);
+  const st = compactCode(input.stockItemCode);
   if (j && !r && !g && !s && !st) return `J:${j}`;
   return `C:${j}|${g}|${r}|${s}|${st}`;
 }

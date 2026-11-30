@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FastMoverSettings, FittingRecord, StockItemRecord } from '../types/fitting';
 import { CANONICAL_CATEGORIES, inferFittingCategory } from '../lib/fittingClassifier';
+import { normalizeBrandName } from '../lib/brandNormalization';
 import { analyzeJumpSize } from '../lib/jumpSize';
 import { StockItemEditModal } from './StockItemEditModal';
 import { ScrollableContainer } from './ScrollableContainer';
@@ -234,7 +235,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       rowKey: `fit-${f.id}`,
       primaryCode,
       description: f.description || linked?.description || '',
-      brand: (f.brand || linked?.brand || '').trim(),
+      brand: normalizeBrandName(f.brand || linked?.brand || ''),
       jachrisCode: f.jachrisCode || linked?.jachrisCode || '',
       regularCode: f.regularCode || linked?.regularCode || '',
       gatesCode: f.gatesCode || linked?.gatesCode || '',
@@ -263,7 +264,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       rowKey: `stk-${s.id}`,
       primaryCode,
       description: s.description || linkedFitting?.description || '',
-      brand: (s.brand || linkedFitting?.brand || '').trim(),
+      brand: normalizeBrandName(s.brand || linkedFitting?.brand || ''),
       jachrisCode: s.jachrisCode || linkedFitting?.jachrisCode || '',
       regularCode: s.regularCode || linkedFitting?.regularCode || '',
       gatesCode: s.gatesCode || linkedFitting?.gatesCode || '',
@@ -310,12 +311,14 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   }, [scopeTab, catalogue, stockItems, unlinkedStockItems, getLinkedStock, getLinkedFitting]);
 
   // Distinct categories and brands for current scope
-  const { categories, brands } = useMemo(() => {
+  const { categories, brands, brandCounts } = useMemo(() => {
     const catSet = new Set<string>();
-    const brandSet = new Set<string>();
+    const counts = new Map<string, number>();
     for (const row of scopeRows) {
       if (row.category) catSet.add(row.category);
-      if (row.brand) brandSet.add(row.brand);
+      if (row.brand) {
+        counts.set(row.brand, (counts.get(row.brand) || 0) + 1);
+      }
     }
     const sortedCats = Array.from(catSet).sort((a, b) => {
       const ia = PREFERRED_CATEGORY_ORDER.indexOf(a);
@@ -327,7 +330,8 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     });
     return {
       categories: sortedCats,
-      brands: Array.from(brandSet).sort((a, b) => a.localeCompare(b)),
+      brands: Array.from(counts.keys()).sort((a, b) => a.localeCompare(b)),
+      brandCounts: counts,
     };
   }, [scopeRows]);
 
@@ -578,7 +582,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
             <option value="ALL">All brands ({brands.length})</option>
             {brands.map((br) => (
               <option key={br} value={br}>
-                {br}
+                {br} ({(brandCounts.get(br) || 0).toLocaleString()})
               </option>
             ))}
           </select>

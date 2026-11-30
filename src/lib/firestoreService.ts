@@ -81,7 +81,7 @@ export * from './services/catalogueMigrations';
 export * from './services/workspaceReconcile';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
-export const CURRENT_CATALOGUE_SEED_VERSION = 2;
+export const CURRENT_CATALOGUE_SEED_VERSION = 4;
 
 // --- User Profiles & RBAC ---
 

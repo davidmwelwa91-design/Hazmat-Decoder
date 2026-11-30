@@ -3,6 +3,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { clearCachedWorkspaceSnapshot } from '../localCache';
 import { parseApiJsonResponse } from '../apiResponse';
 import { compactCode } from '../codeNormalization';
+import { isGenericBrandLabel, normalizeBrandName } from '../brandNormalization';
 import {
   CANONICAL_CATEGORIES,
   inferBestCategoryFromDescription,
@@ -14,6 +15,7 @@ import {
   createHazmatIndex,
   extractHazmatAttributes,
   hazmatStockItemToFittingInput,
+  isGenericHazmatLabel,
   isHazmatItemRepresentedInCatalogue,
   matchFittingToHazmatEntry,
 } from '../hazmatMatcher';
@@ -22,6 +24,7 @@ import {
   FittingRecord,
   HazmatStockInput,
   HazmatStockRecord,
+  StockItemRecord,
 } from '../../types/fitting';
 import {
   bulkImportFittings,
@@ -1161,12 +1164,21 @@ export async function syncCatalogueOnUpload(
     existingHazmatStock,
     (stage, processed, total) => onProgress?.(stage, processed, total)
   );
+  if (brandRes.inserted > 0 || brandRes.updatedExisting > 0) {
+    freshCatalogue = await fetchCatalogueSearchIndex();
+  }
+
+  const peerRes = await syncOemAndPeerBrandsCatalog(
+    freshCatalogue,
+    existingHazmatStock,
+    (stage, processed, total) => onProgress?.(stage, processed, total)
+  );
 
   return {
     hazmatUpdated,
     jicFixed,
-    crossRefsEnriched: brandRes.enrichedHazmatCount,
-    brandInserted: brandRes.inserted,
+    crossRefsEnriched: brandRes.enrichedHazmatCount + peerRes.enrichedExistingCount,
+    brandInserted: brandRes.inserted + peerRes.inserted,
   };
 }
 
@@ -1694,4 +1706,531 @@ export async function syncGates24G1CatalogEntry(
   );
   return { updated: summary.updated > 0, inserted: summary.inserted > 0 };
 }
+
+export interface OemPeerBrandsSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  enrichedExistingCount: number;
+  mergedDuplicatesCount: number;
+  deletedDuplicatesCount: number;
+  skippedDuplicates: number;
+  fluiconnectoCount: number;
+  parkerCount: number;
+  alfagommaCount: number;
+  catKomatsuCount: number;
+  totalCatalogItems: number;
+}
+
+const PEER_OEM_BRANDS = new Set([
+  'FLUICONNECTO',
+  'PARKER',
+  'ALFAGOMMA',
+  'CATERPILLAR (CAT)',
+  'KOMATSU',
+]);
+
+const STALE_ERRONEOUS_OEM_CODES = new Set(['8T6870', '1P3706', '0737111240']);
+
+function mergeTechnicalNotesText(existingNotes: string, extraNote: string): string {
+  const a = existingNotes.trim();
+  const b = extraNote.trim();
+  if (!b) return a;
+  if (!a) return b.slice(0, 1500);
+  if (a.toUpperCase().includes(b.toUpperCase())) return a;
+  return `${a} · ${b}`.slice(0, 1500);
+}
+
+function scoreCanonicalSurvivor(rec: FittingRecord, linkedIds: Set<string>): number {
+  let score = 0;
+  if (linkedIds.has(rec.id)) score += 1000;
+  if (rec.stockItemCode?.trim()) score += 250;
+  if (rec.jachrisCode?.trim()) score += 120;
+  if (rec.supplierItemCode?.trim() && !isGenericHazmatLabel(rec.supplierItemCode)) score += 80;
+  if (rec.gatesCode?.trim()) score += 40;
+  if (rec.brand?.trim() && !isGenericBrandLabel(rec.brand)) score += 30;
+  if (rec.description?.trim()) score += 15;
+  if (rec.technicalNotes?.trim()) score += 10;
+  return score;
+}
+
+function mergeFittingFields(
+  base: FittingRecord,
+  incoming: Partial<FittingInput>,
+  options?: { overwriteAuthoritativeSpecs?: boolean }
+): FittingInput {
+  const baseBrand = normalizeBrandName(base.brand);
+  const incomingBrand = normalizeBrandName(incoming.brand);
+  const nextBrand =
+    isGenericBrandLabel(baseBrand) && !isGenericBrandLabel(incomingBrand)
+      ? incomingBrand
+      : baseBrand || incomingBrand;
+
+  const baseSup = (base.supplierItemCode || '').trim();
+  const incSup = (incoming.supplierItemCode || '').trim();
+  const nextSupplier =
+    baseSup && !isGenericHazmatLabel(baseSup)
+      ? baseSup
+      : !isGenericHazmatLabel(incSup)
+        ? incSup
+        : (base.regularCode || incoming.regularCode || base.gatesCode || incoming.gatesCode || '').trim();
+
+  const overwriteSpecs = Boolean(options?.overwriteAuthoritativeSpecs);
+  const nextNotes = incoming.technicalNotes
+    ? overwriteSpecs && base.technicalNotes?.trim()
+      ? incoming.technicalNotes
+      : mergeTechnicalNotesText(base.technicalNotes || '', incoming.technicalNotes)
+    : base.technicalNotes || '';
+
+  return sanitizeFittingInput({
+    ...base,
+    jachrisCode: base.jachrisCode?.trim() ? base.jachrisCode : incoming.jachrisCode || '',
+    regularCode: base.regularCode?.trim() ? base.regularCode : incoming.regularCode || '',
+    stockItemCode: base.stockItemCode?.trim() ? base.stockItemCode : incoming.stockItemCode || '',
+    gatesCode:
+      overwriteSpecs && incoming.gatesCode
+        ? incoming.gatesCode
+        : base.gatesCode?.trim()
+          ? base.gatesCode
+          : incoming.gatesCode || '',
+    supplierItemCode: nextSupplier,
+    brand: nextBrand,
+    category:
+      overwriteSpecs && incoming.category
+        ? incoming.category
+        : base.category && base.category !== 'Other'
+          ? base.category
+          : incoming.category || base.category,
+    mainCategory:
+      overwriteSpecs && incoming.mainCategory
+        ? incoming.mainCategory
+        : base.mainCategory || incoming.mainCategory,
+    subcategory:
+      overwriteSpecs && incoming.subcategory
+        ? incoming.subcategory
+        : base.subcategory?.trim()
+          ? base.subcategory
+          : incoming.subcategory || '',
+    description:
+      overwriteSpecs && incoming.description
+        ? incoming.description
+        : base.description?.trim()
+          ? base.description
+          : incoming.description || '',
+    size:
+      overwriteSpecs && incoming.size
+        ? incoming.size
+        : base.size?.trim()
+          ? base.size
+          : incoming.size || '',
+    angle:
+      overwriteSpecs && incoming.angle
+        ? incoming.angle
+        : base.angle?.trim()
+          ? base.angle
+          : incoming.angle || '',
+    hoseType:
+      overwriteSpecs && incoming.hoseType
+        ? incoming.hoseType
+        : base.hoseType?.trim()
+          ? base.hoseType
+          : incoming.hoseType || '',
+    threadType:
+      overwriteSpecs && incoming.threadType
+        ? incoming.threadType
+        : base.threadType?.trim()
+          ? base.threadType
+          : incoming.threadType || '',
+    connectionType:
+      overwriteSpecs && incoming.connectionType
+        ? incoming.connectionType
+        : base.connectionType?.trim()
+          ? base.connectionType
+          : incoming.connectionType || '',
+    technicalNotes: nextNotes,
+    isSample: false,
+  });
+}
+
+function fittingInputSignature(f: FittingInput): string {
+  return JSON.stringify([
+    f.jachrisCode || '',
+    f.regularCode || '',
+    f.category || '',
+    f.description || '',
+    f.size || '',
+    f.angle || '',
+    f.hoseType || '',
+    f.gatesCode || '',
+    f.supplierItemCode || '',
+    f.threadType || '',
+    f.connectionType || '',
+    f.technicalNotes || '',
+    f.stockItemCode || '',
+    f.mainCategory || '',
+    f.subcategory || '',
+    f.brand || '',
+    Boolean(f.isSample),
+  ]);
+}
+
+/**
+ * Idempotently merges Fluiconnecto, Parker Hannifin, Alfagomma, and CAT/Komatsu OEM
+ * catalogues & cross-references into `fittings` WITHOUT overwriting existing Hazmat
+ * `supplierItemCode` values, while normalizing brand categories and deduplicating/merging
+ * overlapping records across CSV, Hazmat STOCK, HAW, and Mining Stock datasets.
+ */
+export async function syncOemAndPeerBrandsCatalog(
+  existingCatalogue: FittingRecord[],
+  existingHazmatStock: HazmatStockRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void,
+  existingStockItems: StockItemRecord[] = []
+): Promise<OemPeerBrandsSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.(
+    'Loading Fluiconnecto, Parker, Alfagomma & CAT/Komatsu OEM catalogues...',
+    0,
+    1
+  );
+
+  const [masterStockRaw, peerModule] = await Promise.all([
+    loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
+    import('../../data/oemAndPeerBrandsCatalogue'),
+  ]);
+
+  let masterStock = masterStockRaw;
+  if (masterStock.length === 0 && existingHazmatStock.length > 0) {
+    masterStock = buildHazmatMasterList(existingHazmatStock);
+  }
+
+  const {
+    buildOemAndPeerBrandsCatalogueInputs,
+    buildPeerOemHazmatCrossRefEnrichment,
+  } = peerModule;
+
+  const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
+  const brandItems = buildOemAndPeerBrandsCatalogueInputs(masterStock);
+  const brandItemByKey = new Map<string, FittingInput>();
+  for (const bi of brandItems) {
+    const bUp = normalizeBrandName(bi.brand).toUpperCase();
+    const cmp = compactCode(bi.regularCode || bi.supplierItemCode || bi.gatesCode);
+    if (bUp && cmp) brandItemByKey.set(`${bUp}|${cmp}`, bi);
+  }
+
+  const linkedStockFittingIds = new Set(
+    existingStockItems.map((s) => s.fittingId).filter((id): id is string => Boolean(id))
+  );
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const updatesById = new Map<string, FittingInput>();
+  const deleteIds = new Set<string>();
+  const survivingById = new Map<string, FittingRecord>(nonSample.map((r) => [r.id, { ...r }]));
+
+  let enrichedExistingCount = 0;
+  let mergedDuplicatesCount = 0;
+
+  // Step 1: Clean up stale erroneous Turn-1 CAT/Komatsu hardware records (if unlinked) & deduplicate overlapping docs
+  for (const rec of nonSample) {
+    const normBrandUp = normalizeBrandName(rec.brand).toUpperCase();
+    const cmpReg = compactCode(rec.regularCode);
+    if (
+      (normBrandUp === 'CATERPILLAR (CAT)' || normBrandUp === 'KOMATSU') &&
+      STALE_ERRONEOUS_OEM_CODES.has(cmpReg) &&
+      !linkedStockFittingIds.has(rec.id) &&
+      !rec.stockItemCode?.trim() &&
+      !rec.jachrisCode?.trim()
+    ) {
+      deleteIds.add(rec.id);
+      survivingById.delete(rec.id);
+    }
+  }
+
+  // Deduplicate existing docs sharing same stockItemCode, same (brand + compactCode), or Turn-1 KOMF* collision
+  const activeRecords = Array.from(survivingById.values());
+  const byDedupGroup = new Map<string, FittingRecord[]>();
+  const assignToGroup = (groupKey: string, rec: FittingRecord) => {
+    const list = byDedupGroup.get(groupKey) || [];
+    if (!list.some((x) => x.id === rec.id)) list.push(rec);
+    byDedupGroup.set(groupKey, list);
+  };
+
+  for (const rec of activeRecords) {
+    const stCmp = compactCode(rec.stockItemCode);
+    if (stCmp) assignToGroup(`STK:${stCmp}`, rec);
+
+    const normBrandUp = normalizeBrandName(rec.brand).toUpperCase();
+    const primaryCmp = compactCode(rec.regularCode || rec.gatesCode || rec.supplierItemCode);
+    if (primaryCmp && normBrandUp && !isGenericBrandLabel(normBrandUp)) {
+      assignToGroup(`BR:${normBrandUp}|${primaryCmp}`, rec);
+    }
+    if (/^KOMF(90|45)?\d{4}$/.test(primaryCmp)) {
+      assignToGroup(`KOMF:${primaryCmp}`, rec);
+    }
+  }
+
+  for (const group of byDedupGroup.values()) {
+    const alive = group.filter((g) => survivingById.has(g.id));
+    if (alive.length <= 1) continue;
+    alive.sort((a, b) => scoreCanonicalSurvivor(b, linkedStockFittingIds) - scoreCanonicalSurvivor(a, linkedStockFittingIds));
+    const survivor = alive[0];
+    let mergedRec: FittingRecord = { ...survivor };
+    for (let i = 1; i < alive.length; i++) {
+      const dup = alive[i];
+      if (linkedStockFittingIds.has(dup.id)) continue;
+      const mergedInput = mergeFittingFields(mergedRec, dup);
+      mergedRec = { ...mergedRec, ...mergedInput };
+      deleteIds.add(dup.id);
+      survivingById.delete(dup.id);
+      mergedDuplicatesCount++;
+    }
+    survivingById.set(survivor.id, mergedRec);
+    updatesById.set(survivor.id, sanitizeFittingInput(mergedRec));
+  }
+
+  // Step 2: Normalize brands, repair generic Hazmat supplierItemCodes, apply cross-ref enrichments & correct OEM specs on surviving docs
+  for (const rec of Array.from(survivingById.values())) {
+    let working: FittingRecord = { ...rec };
+    let modified = false;
+
+    const normBrand = normalizeBrandName(working.brand);
+    if (normBrand !== (working.brand || '')) {
+      working.brand = normBrand;
+      modified = true;
+    }
+
+    // Repair generic Hazmat labels such as "JIC/SAE REDUCER" that previously leaked into supplierItemCode
+    if (isGenericHazmatLabel(working.supplierItemCode)) {
+      const fallbackCode = (
+        working.regularCode ||
+        working.gatesCode ||
+        working.stockItemCode ||
+        working.jachrisCode ||
+        ''
+      ).trim();
+      const hazHit =
+        hazmatIndex && fallbackCode ? hazmatIndex.byCode.get(compactCode(fallbackCode))?.[0] : undefined;
+      const cleanHaz =
+        hazHit && !isGenericHazmatLabel(hazHit.hazmatCode)
+          ? hazHit.hazmatCode.trim()
+          : hazHit && !isGenericHazmatLabel(hazHit.stockCode)
+            ? hazHit.stockCode.trim()
+            : fallbackCode;
+      working.supplierItemCode = cleanHaz.slice(0, 80);
+      modified = true;
+    }
+
+    const normBrandUp = normBrand.toUpperCase();
+    const cmpReg = compactCode(working.regularCode);
+    const matchedBrandItem = brandItemByKey.get(`${normBrandUp}|${cmpReg}`);
+    if (matchedBrandItem) {
+      const merged = mergeFittingFields(working, matchedBrandItem, {
+        overwriteAuthoritativeSpecs: true,
+      });
+      if (fittingInputSignature(merged) !== fittingInputSignature(sanitizeFittingInput(working))) {
+        working = { ...working, ...merged };
+        modified = true;
+      }
+    } else if (!PEER_OEM_BRANDS.has(normBrandUp)) {
+      const primaryCode = (
+        working.supplierItemCode ||
+        working.regularCode ||
+        working.gatesCode ||
+        working.jachrisCode ||
+        ''
+      ).trim();
+      const stockCode = (working.stockItemCode || '').trim();
+      const enrichment = buildPeerOemHazmatCrossRefEnrichment(primaryCode, stockCode);
+      if (enrichment) {
+        const nextNotes = mergeTechnicalNotesText(
+          working.technicalNotes || '',
+          `Cross-Ref: ${enrichment.crossRefNote}`
+        );
+        const nextBrand =
+          enrichment.preferredBrand && isGenericBrandLabel(working.brand)
+            ? enrichment.preferredBrand
+            : working.brand || '';
+        if (nextNotes !== (working.technicalNotes || '') || nextBrand !== (working.brand || '')) {
+          working.technicalNotes = nextNotes;
+          working.brand = nextBrand;
+          enrichedExistingCount++;
+          modified = true;
+        }
+      }
+    }
+
+    if (modified || updatesById.has(working.id)) {
+      const sanitized = sanitizeFittingInput({ ...working, isSample: false });
+      if (fittingInputSignature(sanitized) !== fittingInputSignature(sanitizeFittingInput(rec))) {
+        updatesById.set(working.id, sanitized);
+        survivingById.set(working.id, { ...working, ...sanitized });
+      }
+    }
+  }
+
+  // Step 3: Build lookup maps across ALL surviving docs and merge/insert every Fluiconnecto, Parker, Alfagomma, CAT/Komatsu item
+  const survivors = Array.from(survivingById.values());
+  const byStockCode = new Map<string, FittingRecord>();
+  const byBrandCompact = new Map<string, FittingRecord>();
+  const byPrimaryCompact = new Map<string, FittingRecord>();
+
+  const registerSurvivor = (rec: FittingRecord) => {
+    const stCmp = compactCode(rec.stockItemCode);
+    if (stCmp && !byStockCode.has(stCmp)) byStockCode.set(stCmp, rec);
+    const brandUp = normalizeBrandName(rec.brand).toUpperCase();
+    for (const raw of [rec.regularCode, rec.gatesCode, rec.supplierItemCode]) {
+      const cmp = compactCode(raw);
+      if (!cmp) continue;
+      if (brandUp && !isGenericBrandLabel(brandUp) && !byBrandCompact.has(`${brandUp}|${cmp}`)) {
+        byBrandCompact.set(`${brandUp}|${cmp}`, rec);
+      }
+      if (!byPrimaryCompact.has(cmp)) {
+        byPrimaryCompact.set(cmp, rec);
+      }
+    }
+  };
+  for (const rec of survivors) {
+    registerSurvivor(rec);
+  }
+
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of brandItems) {
+    const brandUp = normalizeBrandName(item.brand).toUpperCase();
+    const cmpReg = compactCode(item.regularCode);
+    const cmpGates = compactCode(item.gatesCode);
+    const cmpSup = compactCode(item.supplierItemCode);
+    const cmpStock = compactCode(item.stockItemCode);
+
+    let existing: FittingRecord | undefined =
+      (cmpStock ? byStockCode.get(cmpStock) : undefined) ||
+      (cmpReg ? byBrandCompact.get(`${brandUp}|${cmpReg}`) : undefined) ||
+      (cmpSup ? byBrandCompact.get(`${brandUp}|${cmpSup}`) : undefined);
+
+    if (!existing) {
+      const candidate =
+        (cmpReg ? byPrimaryCompact.get(cmpReg) : undefined) ||
+        (cmpGates && cmpGates === cmpReg ? byPrimaryCompact.get(cmpGates) : undefined);
+      if (candidate) {
+        const candBrandUp = normalizeBrandName(candidate.brand).toUpperCase();
+        if (isGenericBrandLabel(candBrandUp) || candBrandUp === brandUp) {
+          existing = candidate;
+        }
+      }
+    }
+
+    if (existing) {
+      const merged = mergeFittingFields(existing, item, {
+        overwriteAuthoritativeSpecs:
+          normalizeBrandName(existing.brand).toUpperCase() === brandUp ||
+          isGenericBrandLabel(existing.brand),
+      });
+      if (fittingInputSignature(merged) !== fittingInputSignature(sanitizeFittingInput(existing))) {
+        updatesById.set(existing.id, merged);
+        const updatedRec: FittingRecord = { ...existing, ...merged };
+        survivingById.set(existing.id, updatedRec);
+        registerSurvivor(updatedRec);
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    if (!item.supplierItemCode && hazmatIndex && cmpReg) {
+      const hit = hazmatIndex.byCode.get(cmpReg)?.[0];
+      const rawHaz = (hit?.hazmatCode || '').trim();
+      const rawStk = (hit?.stockCode || '').trim();
+      const resolvedHaz = !isGenericHazmatLabel(rawHaz) ? rawHaz : rawStk;
+      if (resolvedHaz && !isGenericHazmatLabel(resolvedHaz)) {
+        item.supplierItemCode = resolvedHaz.slice(0, 80);
+      }
+    }
+
+    toInsert.push(item);
+  }
+
+  const CHUNK_SIZE = 380;
+
+  // Commit duplicate/stale deletions first
+  const deleteList = Array.from(deleteIds);
+  for (let i = 0; i < deleteList.length; i += CHUNK_SIZE) {
+    const chunk = deleteList.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const delId of chunk) {
+      batch.delete(doc(db, 'fittings', delId));
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Removing merged duplicate & outdated OEM records',
+        Math.min(i + chunk.length, deleteList.length),
+        deleteList.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'fittings');
+    }
+  }
+
+  // Commit merged updates
+  const updates = Array.from(updatesById.entries())
+    .filter(([id]) => !deleteIds.has(id))
+    .map(([id, data]) => ({ id, data }));
+
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Enriching Hazmat, Brand & OEM cross-reference records',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  // Insert remaining net-new records
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      Array.from(survivingById.values()),
+      (processed, total) =>
+        onProgress?.('Adding verified Fluiconnecto, Parker, Alfagomma & CAT/Komatsu codes', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  if (deleteList.length > 0 || updates.length > 0 || inserted > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    enrichedExistingCount,
+    mergedDuplicatesCount,
+    deletedDuplicatesCount: deleteList.length,
+    skippedDuplicates,
+    fluiconnectoCount: brandItems.filter((i) => i.brand === 'Fluiconnecto').length,
+    parkerCount: brandItems.filter((i) => i.brand === 'Parker').length,
+    alfagommaCount: brandItems.filter((i) => i.brand === 'Alfagomma').length,
+    catKomatsuCount: brandItems.filter(
+      (i) => i.brand === 'Caterpillar (CAT)' || i.brand === 'Komatsu'
+    ).length,
+    totalCatalogItems: brandItems.length,
+  };
+}
+
 

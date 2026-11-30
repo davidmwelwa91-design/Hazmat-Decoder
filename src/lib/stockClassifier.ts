@@ -222,28 +222,30 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   }
 
   let hoseType = '';
-  if (/\b4SH\b/.test(combined)) hoseType = '4SH (4-Wire Spiral)';
-  else if (/\b4SP\b/.test(combined)) hoseType = '4SP (4-Wire Spiral)';
-  else if (/\bEFG6K\b/.test(combined)) hoseType = 'EFG6K (6000 PSI)';
-  else if (/\bEFG5K\b/.test(combined)) hoseType = 'EFG5K (5000 PSI)';
-  else if (/\bEFG4K\b/.test(combined)) hoseType = 'EFG4K (4000 PSI)';
-  else if (/\b2SC\b|\bR2AT\b|\b2SN\b|\bHHWB/.test(combined)) hoseType = '2-Wire Braid (2SC/R2AT)';
-  else if (/\b1SC\b|\bR1AT\b|\b1SN\b|\bHHWA/.test(combined)) hoseType = '1-Wire Braid (1SC/R1AT)';
-  else if (/\bR4\b|\bSUCTION\b/.test(combined)) hoseType = 'SAE 100R4 Suction';
+  if (/\b4SH\b|\bT4SH\b/.test(combined)) hoseType = '4SH (4-Wire Spiral)';
+  else if (/\b4SP\b|\bT4SP\b/.test(combined)) hoseType = '4SP (4-Wire Spiral)';
+  else if (/\bEFG6K\b|\b797TC\b|\bXT-?6\b|\bT62\b/.test(combined)) hoseType = '6-Spiral (6000 PSI)';
+  else if (/\bEFG5K\b|\b787TC\b|\bXT-?5\b|\bT60\b/.test(combined)) hoseType = '4/6-Spiral (5000 PSI)';
+  else if (/\bEFG4K\b|\b721TC\b|\bXT-?3\b/.test(combined)) hoseType = '4-Spiral (4000 PSI)';
+  else if (/\b857\b|\bXC2\b/.test(combined)) hoseType = 'Flame Resistant (857 / XC2)';
+  else if (/\b2SC\b|\bR2AT\b|\b2SN\b|\bHHWB\b|\b301SN\b|\b462-\b|\b471TC\b|\bT2SN\b|\bT2SC\b/.test(combined)) hoseType = '2-Wire Braid (2SC/R2AT)';
+  else if (/\b1SC\b|\bR1AT\b|\b1SN\b|\bHHWA\b|\b421SN\b|\bT1AT\b/.test(combined)) hoseType = '1-Wire Braid (1SC/R1AT)';
+  else if (/\bR4\b|\b505-|\bSUCTION\b/.test(combined)) hoseType = 'SAE 100R4 Suction';
   else if (/\bPTFE\b|\bTEFLON\b/.test(combined)) hoseType = 'PTFE';
   else if (/\bGS\b/.test(combined) && uom !== 'MT') hoseType = 'GS GlobalSpiral';
 
   let threadType = '';
-  if (/\bORFS\b|\bORS\b|\bFF0?R\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b/.test(combined)) threadType = 'ORFS';
-  else if (/\bJIC\b|\bFJX\b|\bMJ\b/.test(combined)) threadType = 'JIC 37°';
+  if (/\bORFS\b|\bORS\b|\bFF0?R\b|\bFFOR|\bFF0R|\bFLAT[- ]FACE\b|\bSEAL-LOK\b/.test(combined)) threadType = 'ORFS';
+  else if (/\bJIC\b|\bFJX\b|\bMJ\b|\b2TJ\//.test(combined)) threadType = 'JIC 37°';
   else if (/\bBSPP\b/.test(combined)) threadType = 'BSPP';
   else if (/\bBSPT\b/.test(combined)) threadType = 'BSPT';
-  else if (/\bBSP\b|\bFBSP\b|\bMBSP\b/.test(combined)) threadType = 'BSP';
+  else if (/\bBSP\b|\bFBSP\b|\bMBSP\b|\b5TB\//.test(combined)) threadType = 'BSP';
   else if (/\bNPTF?\b/.test(combined)) threadType = 'NPT';
   else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b/.test(combined)) threadType = 'DIN 24° Cone';
-  else if (/\bC62\b|\bCODE\s*62\b/.test(combined)) threadType = 'SAE Code 62';
-  else if (/\bC61\b|\bCODE\s*61\b|\bSAE FLANGE\b|\bFL\b/.test(combined)) threadType = 'SAE Code 61';
-  else if (/\bKOMATSU\b/.test(combined)) threadType = 'Komatsu 30°';
+  else if (/\bC62\b|\bCODE\s*62\b|\bFLC\b/.test(combined)) threadType = 'SAE Code 62';
+  else if (/\bC61\b|\bCODE\s*61\b|\bSAE FLANGE\b|\bFL\b|\b1P-45(?:7[6789]|82)\b/.test(combined)) threadType = 'SAE Code 61';
+  else if (/\b1P-370[0-9]\b/.test(combined)) threadType = 'SAE Code 61 / Code 62';
+  else if (/\bKOMATSU\b|\bFKX\b|\bKOMF\b/.test(combined)) threadType = 'Komatsu 30°';
   else if (/\bMETRIC\b|\bM\d{2}X\d/.test(combined)) threadType = 'Metric';
 
   let connectionType = '';
@@ -568,7 +570,7 @@ export function classifyStockItem(row: {
     );
   const isMeterUom = uom === 'MT' || uom === 'M' || uom === 'MTR' || uom === 'RL' || uom === 'FT';
   const hasBulkHoseCode =
-    /\b(HHWA|HHWB|HHWH|HHPL|HMS-?LT|EFG[3456]K|G1XH|G2XH|G4H|G6H|100R\d+|EN\s*85[367]|1SC|2SC|1SN|2SN|4SP|4SH|M2T|M3K|M4K|M5K|GMV|CHBN|CR1|CR2|MEGAFLEX|MEGATUFF|TUFF COAT)\b/.test(
+    /\b(HHWA|HHWB|HHWH|HHPL|HMS-?LT|EFG[3456]K|G1XH|G2XH|G4H|G6H|100R\d+|EN\s*85[367]|1SC|2SC|1SN|2SN|4SP|4SH|M2T|M3K|M4K|M5K|GMV|CHBN|CR1|CR2|MEGAFLEX|MEGATUFF|TUFF COAT|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356])\b/.test(
       combined
     );
   const isHoseBin = bin.startsWith('HR');
@@ -584,17 +586,17 @@ export function classifyStockItem(row: {
     let subcategory = 'Other hydraulic hose types';
     if (/\b(LOW[- ]?TEMP|HIGH[- ]?TEMP|PTFE|TEFLON|LTJOB|POLAR)\b/.test(combined)) {
       subcategory = 'Low-temperature and high-temperature hoses';
-    } else if (/\b(SUCTION|RETURN|100R4|R4\b|GMV)\b/.test(combined)) {
+    } else if (/\b(SUCTION|RETURN|100R4|R4\b|GMV|505-)\b/.test(combined)) {
       subcategory = 'Suction and return hoses';
-    } else if (/\b(4-?WIRE|4 WIRE|4SH|4SP|SPIRAL|EFG4K|EFG5K|EFG6K|R12|R13|R15|HHWH)\b/.test(combined)) {
+    } else if (/\b(4-?WIRE|4 WIRE|4SH|4SP|SPIRAL|EFG4K|EFG5K|EFG6K|R12|R13|R15|HHWH|721TC|787TC|797TC|T4SP|T4SH|T50|T60|T62|XT-?[356])\b/.test(combined)) {
       subcategory = '4-wire spiral hoses';
-    } else if (/\b(2-?WIRE|2 WIRE|2SC|2SN|R2|R2AT|G2XH|HHWB|M2T|2W\b)\b/.test(combined)) {
+    } else if (/\b(2-?WIRE|2 WIRE|2SC|2SN|R2|R2AT|G2XH|HHWB|M2T|2W\b|301SN|462|471TC|T2SN|T2SC)\b/.test(combined)) {
       subcategory = '2-wire braid hoses';
-    } else if (/\b(1-?WIRE|1 WIRE|1SC|1SN|R1|R1AT|G1XH|HHWA|1W\b)\b/.test(combined)) {
+    } else if (/\b(1-?WIRE|1 WIRE|1SC|1SN|R1|R1AT|G1XH|HHWA|1W\b|421SN|T1AT)\b/.test(combined)) {
       subcategory = '1-wire braid hoses';
     } else if (/\b(HIGH[- ]?PRESSURE|WATERBLAST|JACKING|THERMOPLASTIC|100R7|100R8)\b/.test(combined)) {
       subcategory = 'High-pressure hydraulic hoses';
-    } else if (/\b(PUSH[- ]?LOCK|HHPL|LOLA|LOL\b|AIR HOSE|GREASE HOSE|FUEL|WATER HOSE)\b/.test(combined)) {
+    } else if (/\b(PUSH[- ]?LOCK|HHPL|LOLA|LOL\b|AIR HOSE|GREASE HOSE|FUEL|WATER HOSE|857-|XC2)\b/.test(combined)) {
       subcategory = 'Special application hoses';
     }
     return {

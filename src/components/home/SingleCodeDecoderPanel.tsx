@@ -71,7 +71,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           Decode an item code
         </label>
         <p className="text-sm text-slate-400 mt-0.5">
-          Priority lookup across Jachris, Regular, Gates, Aeroquip, Manuli, Hazmat, and Mining Stock codes with cross-brand equivalence matching.
+          Priority lookup across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, Hazmat, and Mining Stock codes.
         </p>
       </div>
 
@@ -89,7 +89,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
             type="text"
             value={singleQuery}
             onChange={(e) => onSingleQueryChange(e.target.value)}
-            placeholder="Type or paste any brand code, e.g. CDGMSLH9S25025, 12GS12FLH90M, M20512-08, or FCM4432"
+            placeholder="Type or paste any brand code, e.g. CDGMSLH9S25025, 10643-8-8, 2TJ/16, T2SN-08, or XT3-16"
             className="w-full pl-10 pr-9 py-2.5 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40"
           />
           {singleQuery && (

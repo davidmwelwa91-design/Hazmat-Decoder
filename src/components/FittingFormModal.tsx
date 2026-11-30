@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, AlertCircle, Save } from 'lucide-react';
 import { CURRENCY_OPTIONS, FittingInput, FittingRecord, HazmatPriceInput, HazmatPriceRecord } from '../types/fitting';
 import { CANONICAL_CATEGORIES } from '../lib/fittingClassifier';
+import { CANONICAL_BRANDS, normalizeBrandName } from '../lib/brandNormalization';
 
 interface FittingFormModalProps {
   isOpen: boolean;
@@ -28,6 +29,9 @@ const EMPTY_FORM: FittingInput = {
   threadType: '',
   connectionType: '',
   technicalNotes: '',
+  brand: '',
+  stockItemCode: '',
+  subcategory: '',
   isSample: false,
 };
 
@@ -83,12 +87,17 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
         threadType: initialRecord.threadType,
         connectionType: initialRecord.connectionType,
         technicalNotes: initialRecord.technicalNotes,
+        brand: normalizeBrandName(initialRecord.brand),
+        stockItemCode: initialRecord.stockItemCode || '',
+        mainCategory: initialRecord.mainCategory,
+        subcategory: initialRecord.subcategory || '',
         isSample: initialRecord.isSample,
       });
     } else {
       setForm({
         ...EMPTY_FORM,
         ...prefill,
+        brand: normalizeBrandName(prefill?.brand),
         isSample: false,
       });
     }
@@ -249,6 +258,24 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
                 placeholder="e.g. R2AT16 or BSPF1212"
                 className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
               />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Brand</label>
+              <input
+                type="text"
+                list="fitting-brands"
+                maxLength={100}
+                value={form.brand || ''}
+                onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                placeholder="Parker, Fluiconnecto, Alfagomma, Gates, CAT..."
+                className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+              />
+              <datalist id="fitting-brands">
+                {CANONICAL_BRANDS.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
             </div>
 
             <div>

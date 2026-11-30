@@ -1,5 +1,5 @@
 import { FittingInput, HazmatStockInput } from '../types/fitting';
-import { compactCode, createHazmatIndex, HazmatIndex } from '../lib/hazmatMatcher';
+import { compactCode, createHazmatIndex, HazmatIndex, isGenericHazmatLabel } from '../lib/hazmatMatcher';
 
 const DASH_INCH: Record<string, string> = {
   '02': '1/8"',
@@ -108,9 +108,12 @@ function findStockedHazmatCode(
     const hits = hazmatIndex.byCode.get(cmp);
     if (hits && hits.length > 0) {
       const hit = hits[0];
-      const hazmatCode = (hit.hazmatCode || hit.stockCode || '').trim();
-      const cust = (hit.customerStockCode || '').trim();
-      if (hazmatCode) {
+      const rawHazmat = (hit.hazmatCode || '').trim();
+      const rawStock = (hit.stockCode || '').trim();
+      const hazmatCode = !isGenericHazmatLabel(rawHazmat) ? rawHazmat : rawStock;
+      const rawCust = (hit.customerStockCode || '').trim();
+      const cust = !isGenericHazmatLabel(rawCust) ? rawCust : '';
+      if (hazmatCode && !isGenericHazmatLabel(hazmatCode)) {
         return { hazmatCode, jachrisCode: cust };
       }
     }

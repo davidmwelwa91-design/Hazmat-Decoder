@@ -172,6 +172,78 @@ export function expandCodeAliases(raw: string): string[] {
       out.add('R1AT24');
       out.add('R1AT-24');
     }
+
+    // Fluiconnecto adapters & bush codes (2TJ/16 <-> 2TJ16, 5TB/48-32 <-> 5TB4832)
+    const flui2tj = c.match(/^2TJ(\d{2})$/);
+    if (flui2tj) {
+      out.add(`2TJ/${flui2tj[1]}`);
+    }
+    const flui5tb = c.match(/^5TB(\d{2})(\d{2})$/);
+    if (flui5tb) {
+      out.add(`5TB/${flui5tb[1]}-${flui5tb[2]}`);
+    }
+
+    // Parker Ermeto EO DIN unions (G06L..G42L, G06S..G38S)
+    const parkerEo = c.match(/^(?:EO)?G(\d{1,2})([LS])$/);
+    if (parkerEo) {
+      const mmPad = parkerEo[1].padStart(2, '0');
+      out.add(`G${mmPad}${parkerEo[2]}`);
+      out.add(`EO-G${mmPad}${parkerEo[2]}`);
+    }
+
+    // Parker 43 / 77 / 79 series crimp fittings (padded & unpadded dashes: 10643-8-8 <-> 10643-08-08 <-> 106430808)
+    const parkerCrimp = n.replace(/\s+/g, '').match(/^(1[0-9A-Z]{2}(?:43|77|79))-?(\d{1,2})-?(\d{1,2})$/);
+    if (parkerCrimp) {
+      const [, ser, p1, p2] = parkerCrimp;
+      const aNum = String(Number(p1));
+      const bNum = String(Number(p2));
+      const aPad = p1.padStart(2, '0');
+      const bPad = p2.padStart(2, '0');
+      out.add(`${ser}-${aNum}-${bNum}`);
+      out.add(`${ser}-${aPad}-${bPad}`);
+      out.add(`${ser}${aPad}${bPad}`);
+    }
+
+    // Parker hoses (421SN-8 <-> 421SN-08 <-> 421SN08) & Alfagomma hoses (T2SN-08 <-> T2SN-8, 857-04 <-> XC2-04)
+    const peerHose = n.replace(/\s+/g, '').match(/^(421SN|462|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|T50|T60|T62|857|505|XT-?[356])-?(\d{1,2})$/);
+    if (peerHose) {
+      const serRaw = peerHose[1];
+      const dNum = String(Number(peerHose[2]));
+      const dPad = peerHose[2].padStart(2, '0');
+      if (serRaw.startsWith('XT')) {
+        const xtNum = serRaw.replace(/[^0-9]/g, '');
+        out.add(`XT${xtNum}-${dPad}`);
+        out.add(`XT-${xtNum}-${dPad}`);
+        out.add(`XT${xtNum}-${dNum}`);
+      } else {
+        out.add(`${serRaw}-${dPad}`);
+        out.add(`${serRaw}-${dNum}`);
+        out.add(`${serRaw}${dPad}`);
+        if (serRaw === '857') {
+          out.add(`XC2-${dPad}`);
+          out.add(`XC2${dPad}`);
+          out.add(`ALFAGOMMA857-${dPad}`);
+        }
+      }
+    }
+
+    // Alfagomma 857 <-> Hazmat XC2
+    const xc2Match = c.match(/^(?:XC2|ALFAGOMMA857)(\d{2})$/);
+    if (xc2Match) {
+      out.add(`857-${xc2Match[1]}`);
+      out.add(`XC2-${xc2Match[1]}`);
+      out.add(`XC2${xc2Match[1]}`);
+    }
+
+    // Komatsu KOMF dash padding (KOMF-8-8 <-> KOMF0808) & Gates FKX
+    const komfMatch = n.replace(/\s+/g, '').match(/^KOMF-?(45|90)?-?(\d{1,2})-?(\d{1,2})$/);
+    if (komfMatch) {
+      const ang = komfMatch[1] || '';
+      const aPad = komfMatch[2].padStart(2, '0');
+      const bPad = komfMatch[3].padStart(2, '0');
+      out.add(`KOMF${ang}${aPad}${bPad}`);
+      if (ang) out.add(`KOMF${ang}-${aPad}${bPad}`);
+    }
   }
 
   return Array.from(out);
@@ -467,6 +539,259 @@ export function interpretFittingPattern(
     }
   }
 
+  // --- 1B. Parker Hannifin Nomenclature (checked before Aeroquip so 1CA43- does not collide with 1CA) ---
+  if (!detectedBrand) {
+    const pCrimp = upper.match(
+      /^(1[0-9A-Z]{2})(43|77|79)[-\s]?(\d{1,2})[-\s]?(\d{1,2})?$/
+    );
+    const pEo = upper.match(/^(?:EO[-\s]?)?G(\d{1,2})([LS])$/);
+    const pHose = upper.match(
+      /^(421SN|462|471TC|301SN|721TC|787TC|797TC)[-\s]?(\d{1,2})$/
+    );
+    const pTriple = upper.match(/^(\d{1,2})-(\d{1,2})\s*(CTX|VTX|F5OX|F6X|C5OX|V5OX)$/);
+
+    if (pCrimp) {
+      detectedBrand = 'Parker';
+      const [, endCode, series, endRaw, hoseRaw] = pCrimp;
+      const seriesLabel =
+        series === '43'
+          ? 'Parker 43 Series No-Skive'
+          : series === '77'
+            ? 'Parker 77 Series Spiral Interlock'
+            : 'Parker 79 Series 6000 PSI 6-Spiral';
+      tokens.push({ token: `${endCode}${series}`, meaning: seriesLabel });
+      detectedHoseType = seriesLabel;
+
+      const isDinEnd = /^1C[AF349]$/.test(endCode);
+      if (isDinEnd) {
+        const heavy = endCode === '1C9' || endCode === '1C3' || endCode === '1C4';
+        detectedStandard = heavy ? 'DIN Heavy Series' : 'DIN Light Series';
+        detectedAngle = endCode === '1CF' || endCode === '1C4' ? '90°' : 'Straight';
+        detectedConnectionType = 'Female 24° Cone O-Ring';
+        if (endRaw && hoseRaw && DASH_INCH_MAP[hoseRaw.padStart(2, '0')]) {
+          detectedSize = `${endRaw}mm × -${hoseRaw.padStart(2, '0')}`;
+        }
+      } else {
+        const endPad = endRaw ? endRaw.padStart(2, '0') : '';
+        const hosePad = hoseRaw ? hoseRaw.padStart(2, '0') : endPad;
+        if (hosePad && endPad) {
+          detectedSize =
+            hosePad === endPad
+              ? DASH_INCH_MAP[hosePad] || `-${hosePad}`
+              : `-${hosePad} × -${endPad}`;
+        }
+        if (endCode === '106' || endCode === '137' || endCode === '139') {
+          detectedStandard = 'JIC 37°';
+          detectedConnectionType = 'Female JIC 37° Swivel';
+          detectedAngle = endCode === '137' ? '45°' : endCode === '139' ? '90°' : 'Straight';
+        } else if (endCode === '101') {
+          detectedStandard = 'NPT';
+          detectedConnectionType = 'Male NPTF Taper Pipe';
+          detectedAngle = 'Straight';
+        } else if (endCode === '192' || endCode === '1B1' || endCode === '1B2' || endCode === '1D9') {
+          detectedStandard = 'BSPP';
+          detectedConnectionType = endCode === '1D9' ? 'Male BSPP Rigid' : 'Female BSPP 60° Cone Swivel';
+          detectedAngle = endCode === '1B1' ? '45°' : endCode === '1B2' ? '90°' : 'Straight';
+        } else if (endCode === '1JC' || endCode === '1J7' || endCode === '1J9') {
+          detectedStandard = 'ORFS';
+          detectedConnectionType = 'Female ORFS Swivel (Seal-Lok)';
+          detectedAngle = endCode === '1J7' ? '45°' : endCode === '1J9' ? '90°' : 'Straight';
+        } else if (endCode === '115' || endCode === '117' || endCode === '119') {
+          detectedStandard = 'SAE Code 61';
+          detectedConnectionType = '4-Bolt Flange (3000 PSI)';
+          detectedAngle = endCode === '117' ? '45°' : endCode === '119' ? '90°' : 'Straight';
+        } else if (/^1[6X][AFN]$/.test(endCode)) {
+          detectedStandard = endCode.startsWith('1X') ? 'SAE Code 62 (CAT Heavy Lip)' : 'SAE Code 62';
+          detectedConnectionType = endCode.startsWith('1X')
+            ? 'CAT-Style Heavy 4-Bolt Flange'
+            : '4-Bolt Heavy Flange (6000 PSI)';
+          detectedAngle = endCode.endsWith('F') ? '45°' : endCode.endsWith('N') ? '90°' : 'Straight';
+        }
+      }
+    } else if (pEo) {
+      detectedBrand = 'Parker';
+      const mmPad = pEo[1].padStart(2, '0');
+      const isHeavy = pEo[2] === 'S';
+      detectedStandard = isHeavy ? 'DIN Heavy Series' : 'DIN Light Series';
+      detectedAngle = 'Straight';
+      detectedConnectionType = `DIN 24° Bite-Type Tube Union (${pEo[2]})`;
+      detectedSize = `${Number(mmPad)}mm`;
+      tokens.push({
+        token: upper,
+        meaning: `Parker Ermeto EO DIN 24° ${isHeavy ? 'Heavy (S)' : 'Light (L)'} Union (${Number(mmPad)}mm OD)`,
+      });
+    } else if (pHose) {
+      detectedBrand = 'Parker';
+      const [, ser, dRaw] = pHose;
+      const dPad = dRaw.padStart(2, '0');
+      const hoseDesc: Record<string, string> = {
+        '421SN': '1-Wire (SAE 100R1AT / EN 853 1SN)',
+        '462': '2-Wire Compact (EN 857 2SC)',
+        '471TC': '2-Wire ToughCover (EN 857 2SC / R16)',
+        '301SN': '2-Wire (SAE 100R2AT / EN 853 2SN)',
+        '721TC': '4-Spiral 4000 PSI (SAE 100R12)',
+        '787TC': '4/6-Spiral 5000 PSI Compact (R13)',
+        '797TC': '6-Spiral 6000 PSI Isobaric (R15)',
+      };
+      detectedHoseType = hoseDesc[ser] || `Parker ${ser}`;
+      detectedStandard = 'Hydraulic hose';
+      detectedSize = DASH_INCH_MAP[dPad] || `-${dPad}`;
+      tokens.push({ token: ser, meaning: `Parker ${ser} ${detectedHoseType}` });
+    } else if (pTriple) {
+      detectedBrand = 'Parker';
+      const aPad = pTriple[1].padStart(2, '0');
+      const bPad = pTriple[2].padStart(2, '0');
+      const style = pTriple[3];
+      detectedSize = aPad === bPad ? DASH_INCH_MAP[aPad] || `-${aPad}` : `-${aPad} × -${bPad}`;
+      detectedStandard = style === 'F5OX' || style === 'C5OX' || style === 'V5OX' ? 'JIC 37° / SAE ORB' : 'JIC 37° / NPT';
+      detectedAngle = style === 'CTX' || style === 'C5OX' ? '90°' : style === 'VTX' || style === 'V5OX' ? '45°' : 'Straight';
+      detectedConnectionType = `Parker Triple-Lok ${style} Adaptor`;
+      tokens.push({ token: style, meaning: `Parker Triple-Lok ${detectedStandard} ${detectedAngle} Adaptor` });
+    }
+  }
+
+  // --- 1C. Fluiconnecto, Alfagomma, Caterpillar (CAT) & Komatsu Nomenclature ---
+  if (!detectedBrand) {
+    const flui2tj = upper.match(/^2TJ\/?(\d{2})$/);
+    const flui5tb = upper.match(/^5TB\/?(\d{2})-(\d{2})$/);
+    const fluiCpxp = upper.match(/^CPXP(\d{2})(\d{2})([A-Z0-9]+)$/);
+    const fluiA56 = upper.match(/^A562409-?(\d{2})(\d{2})$/);
+    const alfaHose = upper.match(/^(857|T1AT|T2SN|T2SC|T4SP|T4SH|T50|T60|T62|505)-(\d{2})$/);
+    const alfaFer = upper.match(/^(F1A|F2A|F4S)-(\d{2})$/);
+    const catHose = upper.match(/^XT-?([356])-?(\d{2})$/);
+    const catSplitFlange = upper.match(/^1P-?(457[6789]|4582)$/);
+    const catSeal = upper.match(/^(1P-?370[0-9]|4J-052[0247]|6V-839[78]|6V-9746|6V-8400|7J-9108)$/);
+    const komatsuOem = upper.match(/^(07000|07102|07097|07114|07371|07372)-(\d{5})$/);
+
+    if (flui2tj) {
+      detectedBrand = 'Fluiconnecto';
+      detectedStandard = 'JIC 37°';
+      detectedAngle = '90°';
+      detectedConnectionType = 'All-Male JIC 37° Union Tee';
+      detectedSize = DASH_INCH_MAP[flui2tj[1]] || `-${flui2tj[1]}`;
+      tokens.push({ token: '2TJ', meaning: 'Fluiconnecto Steel JIC 37° Tee Adaptor' });
+    } else if (flui5tb) {
+      detectedBrand = 'Fluiconnecto';
+      detectedStandard = 'BSP / BSPT';
+      detectedAngle = 'Straight';
+      detectedConnectionType = 'Male × Female Reducing Bush (Jump Size)';
+      detectedSize = `-${flui5tb[1]} × -${flui5tb[2]}`;
+      tokens.push({ token: '5TB', meaning: 'Fluiconnecto Steel BSP Reducing Bush' });
+    } else if (fluiCpxp) {
+      detectedBrand = 'Fluiconnecto';
+      detectedStandard = 'BSPP / Female Swivel';
+      detectedSize = fluiCpxp[1] === fluiCpxp[2] ? DASH_INCH_MAP[fluiCpxp[1]] || `-${fluiCpxp[1]}` : `-${fluiCpxp[1]} × -${fluiCpxp[2]}`;
+      detectedAngle = fluiCpxp[3].includes('90L') ? '90° (Long Drop)' : fluiCpxp[3].includes('90') ? '90°' : fluiCpxp[3].includes('45') ? '45°' : 'Straight';
+      detectedConnectionType = 'One-Piece Wire Braid Crimp Fitting';
+      tokens.push({ token: 'CPXP', meaning: 'Fluiconnecto CPXP One-Piece Crimp Fitting' });
+    } else if (fluiA56) {
+      detectedBrand = 'Fluiconnecto';
+      detectedStandard = 'Hydraulic Adapter';
+      detectedAngle = 'Straight';
+      detectedConnectionType = 'Steel Hydraulic Adaptor';
+      detectedSize = fluiA56[1] === fluiA56[2] ? DASH_INCH_MAP[fluiA56[1]] || `-${fluiA56[1]}` : `-${fluiA56[1]} × -${fluiA56[2]}`;
+      tokens.push({ token: 'A562409', meaning: 'Fluiconnecto Steel Hydraulic Adaptor' });
+    } else if (alfaHose) {
+      detectedBrand = 'Alfagomma';
+      detectedStandard = 'Hydraulic hose';
+      const ser = alfaHose[1];
+      const d = alfaHose[2];
+      detectedSize = DASH_INCH_MAP[d] || `-${d}`;
+      const map: Record<string, string> = {
+        '857': 'Flame Resistant MSHA Mining Hose (XC2)',
+        T1AT: '1-Wire Braid (SAE 100R1AT / 1SN)',
+        T2SC: '2-Wire Compact (EN 857 2SC)',
+        T2SN: '2-Wire Braid (SAE 100R2AT / 2SN)',
+        T4SP: '4-Spiral (EN 856 4SP)',
+        T4SH: '4-Spiral (EN 856 4SH)',
+        T50: '4-Spiral (SAE 100R12)',
+        T60: '4/6-Spiral 5000 PSI (SAE 100R13)',
+        T62: '6-Spiral 6000 PSI (SAE 100R15)',
+        '505': 'Suction & Return (SAE 100R4)',
+      };
+      detectedHoseType = map[ser] || `Alfagomma ${ser}`;
+      tokens.push({ token: ser, meaning: `Alfagomma ${ser} ${detectedHoseType}` });
+    } else if (alfaFer) {
+      detectedBrand = 'Alfagomma';
+      detectedStandard = 'Crimp Ferrule';
+      detectedSize = DASH_INCH_MAP[alfaFer[2]] || `-${alfaFer[2]}`;
+      detectedConnectionType = 'Hose Ferrule / Interlock Collar';
+      tokens.push({ token: alfaFer[1], meaning: 'Alfagomma AlfaCrimp Hose Ferrule' });
+    } else if (catHose) {
+      detectedBrand = 'Caterpillar (CAT)';
+      detectedStandard = 'Hydraulic hose';
+      const xt = catHose[1];
+      const d = catHose[2];
+      detectedSize = DASH_INCH_MAP[d] || `-${d}`;
+      detectedHoseType =
+        xt === '3'
+          ? 'CAT XT-3 ES 4-Spiral (4000 PSI / R12 equiv)'
+          : xt === '5'
+            ? 'CAT XT-5 5000 PSI Spiral (R13 equiv)'
+            : 'CAT XT-6 6000 PSI 6-Spiral (R15 equiv)';
+      tokens.push({ token: `XT-${xt}`, meaning: detectedHoseType });
+    } else if (catSplitFlange) {
+      detectedBrand = 'Caterpillar (CAT)';
+      detectedStandard = 'SAE Code 61';
+      detectedAngle = 'Straight';
+      detectedConnectionType = 'CAT Split Flange Clamp Half';
+      const szMap: Record<string, string> = {
+        '4576': '-12 (3/4")',
+        '4577': '-16 (1")',
+        '4578': '-20 (1-1/4")',
+        '4579': '-24 (1-1/2")',
+        '4582': '-32 (2")',
+      };
+      detectedSize = szMap[catSplitFlange[1]] || detectedSize;
+      tokens.push({ token: `1P-${catSplitFlange[1]}`, meaning: 'Caterpillar SAE Code 61 Split Flange Clamp Half' });
+    } else if (catSeal) {
+      detectedBrand = 'Caterpillar (CAT)';
+      const sealToken = catSeal[1];
+      const isFlangeSeal = sealToken.startsWith('1P') || sealToken.startsWith('4J');
+      detectedStandard = isFlangeSeal ? 'SAE Code 61 / Code 62' : 'ORFS';
+      detectedConnectionType = sealToken.startsWith('1P')
+        ? 'CAT Rectangular Flange D-Ring Seal'
+        : 'CAT OEM Seal / O-Ring';
+      const dRingSizeMap: Record<string, string> = {
+        '1P-3702': '-12 (3/4")',
+        '1P-3703': '-16 (1")',
+        '1P-3704': '-20 (1-1/4")',
+        '1P-3705': '-24 (1-1/2")',
+        '1P-3709': '-32 (2")',
+        '1P3702': '-12 (3/4")',
+        '1P3703': '-16 (1")',
+        '1P3704': '-20 (1-1/4")',
+        '1P3705': '-24 (1-1/2")',
+        '1P3709': '-32 (2")',
+      };
+      detectedSize = dRingSizeMap[sealToken] || detectedSize;
+      tokens.push({ token: sealToken, meaning: 'Caterpillar Hydraulic O-Ring / Rectangular D-Ring Seal' });
+    } else if (komatsuOem) {
+      detectedBrand = 'Komatsu';
+      const [, pfx, tail] = komatsuOem;
+      if (pfx === '07000') {
+        detectedStandard = 'Komatsu metric';
+        detectedConnectionType = 'Komatsu OEM O-Ring Seal';
+        tokens.push({ token: '07000', meaning: 'Komatsu 07000-Series Hydraulic O-Ring Seal' });
+      } else if (pfx === '07371') {
+        detectedStandard = 'SAE Code 61 / Komatsu';
+        detectedConnectionType = 'Komatsu Split Flange Clamp';
+        tokens.push({ token: pfx, meaning: 'Komatsu 07371 Split Flange Clamp' });
+      } else if (pfx === '07372') {
+        detectedStandard = 'SAE Code 62 / Metric Flange Bolt';
+        detectedConnectionType = 'Komatsu Split Flange Clamp Bolt';
+        tokens.push({ token: pfx, meaning: 'Komatsu 07372 High-Pressure Split Flange Mounting Bolt' });
+      } else {
+        detectedStandard = 'Komatsu metric 30°';
+        detectedHoseType = pfx === '07102' ? '2-Wire High Pressure Hose Assembly' : '4-Spiral Heavy Hose Assembly';
+        detectedConnectionType = 'Komatsu OEM Hydraulic Hose Assembly';
+        const dashCandidate = tail.slice(1, 3);
+        if (DASH_INCH_MAP[dashCandidate]) detectedSize = DASH_INCH_MAP[dashCandidate];
+        tokens.push({ token: pfx, meaning: `Komatsu ${pfx} Hydraulic Hose Series (pair with FKX / KOMF)` });
+      }
+    }
+  }
+
   // --- 2. Aeroquip / Danfoss Nomenclature ---
   if (!detectedBrand) {
     if (/^(?:FC\d{3}|GH\d{3}|EC\d{3}|2661|2781)(?:-\d{1,2})?/.test(upper)) {
@@ -574,6 +899,10 @@ export function interpretFittingPattern(
   } else if (/^G(?:25|45|60|63|64|65|73)\d{3}/.test(upper)) {
     detectedBrand = detectedBrand || 'Gates';
     tokens.push({ token: upper.slice(0, 6), meaning: 'Gates Coupling / Hydraulic Adapter Part Prefix' });
+  } else if (upper.includes('FLC')) {
+    detectedBrand = detectedBrand || 'Gates / CAT OEM';
+  } else if (upper.includes('FKX')) {
+    detectedBrand = detectedBrand || 'Gates / Komatsu OEM';
   }
 
   // Hose series (Gates + Hazmat PDF nomenclature)
@@ -612,7 +941,7 @@ export function interpretFittingPattern(
       detectedHoseType = 'GP / Solvent (GST)';
     } else if (upper.startsWith('XC2') || upper.startsWith('XC-')) {
       detectedBrand = detectedBrand || 'Hazmat';
-      tokens.push({ token: 'XC2', meaning: 'Hazmat Flame Resistant Hose' });
+      tokens.push({ token: 'XC2', meaning: 'Hazmat Flame Resistant Hose (Alfagomma 857 equiv)' });
       detectedHoseType = 'Flame Resistant (XC2)';
     } else if (/\b\d{1,2}GS/.test(upper) || upper.includes('GSP')) {
       detectedBrand = detectedBrand || 'Gates';
@@ -859,7 +1188,14 @@ export function interpretFittingPattern(
 
   // Thread / End Standard tokens (never conflated)
   if (!detectedStandard) {
-    if (upper.includes('FLH') || upper.startsWith('FL6') || upper.startsWith('FL9')) {
+    if (upper.includes('FLC')) {
+      detectedStandard = 'SAE Code 62 (CAT Heavy Lip)';
+      detectedConnectionType = detectedConnectionType || 'CAT-Style Heavy 4-Bolt Flange (6000 PSI)';
+      tokens.push({
+        token: 'FLC',
+        meaning: 'Caterpillar-Style Code 62 Heavy Lip 4-Bolt Flange Head (14.2mm)',
+      });
+    } else if (upper.includes('FLH') || upper.startsWith('FL6') || upper.startsWith('FL9')) {
       detectedStandard = 'SAE Code 62';
       detectedConnectionType = detectedConnectionType || '4-Bolt Heavy Flange (6000 PSI)';
       tokens.push({
@@ -903,10 +1239,13 @@ export function interpretFittingPattern(
       detectedStandard = 'BSPT';
       detectedConnectionType = detectedConnectionType || 'British Standard Pipe Taper';
       tokens.push({ token: 'BSPT', meaning: 'British Standard Pipe Taper (ISO 7-1)' });
-    } else if (upper.includes('FKM') || upper.includes('KMT') || upper.startsWith('KOMF')) {
+    } else if (upper.includes('FKM') || upper.includes('FKX') || upper.includes('KMT') || upper.startsWith('KOMF')) {
       detectedStandard = 'Komatsu metric 30°';
       detectedConnectionType = detectedConnectionType || 'Komatsu 30° Metric Flare';
-      tokens.push({ token: upper.startsWith('KOMF') ? 'KOMF' : upper.includes('FKM') ? 'FKM' : 'KMT', meaning: 'Komatsu Metric 30° Flare (JIS B 8363)' });
+      tokens.push({
+        token: upper.startsWith('KOMF') ? 'KOMF' : upper.includes('FKX') ? 'FKX' : upper.includes('FKM') ? 'FKM' : 'KMT',
+        meaning: 'Komatsu Metric 30° Flare (JIS B 8363)',
+      });
     } else if (
       /\b\d+MP\b/.test(upper) ||
       /(?:^|[-\s])\d{2}N\b/.test(upper) ||
@@ -992,7 +1331,7 @@ export function interpretFittingPattern(
     tokenBreakdown: tokens,
     reasoning: jumpAnalysis.isJumpSize
       ? `Detected unequal jump-size configuration (${jumpAnalysis.formattedSize}) classified under ${recommendedCategory}. Cross-reference codes are never fabricated when absent from the catalogue.`
-      : 'Multi-brand hydraulic nomenclature breakdown across Jachris, Gates, Aeroquip, Manuli, and Hazmat conventions. Cross-reference codes are never fabricated when absent from the catalogue.',
+      : 'Multi-brand hydraulic nomenclature breakdown across Jachris, Gates, Aeroquip, Manuli, Fluiconnecto, Parker, Alfagomma, CAT, Komatsu, and Hazmat conventions. Cross-reference codes are never fabricated when absent from the catalogue.',
   };
 }
 
