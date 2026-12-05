@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
-import { HoseAssemblyDesign } from '../../types/designer';
+import { HoseAssemblyDesign, ScenarioRecommendationReport } from '../../types/designer';
+import { analyzeFailureDescription } from './fittingIdentifier';
 
 const APP_LOGO_ASSET_URL = '/assets/aistudio/1001578713_096a57aa.png';
 
@@ -92,7 +93,10 @@ async function svgElementToPngDataUrl(svgEl: SVGSVGElement | null): Promise<{ da
   }
 }
 
-export async function exportDesignBomToExcel(design: HoseAssemblyDesign): Promise<void> {
+export async function exportDesignBomToExcel(
+  design: HoseAssemblyDesign,
+  recommendations?: ScenarioRecommendationReport
+): Promise<void> {
   const { default: ExcelJS } = await import('exceljs');
   const logo = await loadLogoPngDataUrl();
   const wb = new ExcelJS.Workbook();
@@ -239,6 +243,27 @@ export async function exportDesignBomToExcel(design: HoseAssemblyDesign): Promis
   ws2.addRow(['13. Crimp End B', `${design.crimpEndB.statusMessage} | OD ${design.crimpEndB.crimpDiameterDisplay} | Die ${design.crimpEndB.dieSet}`, design.crimpEndB.verified ? 'VERIFIED' : 'UNVERIFIED']);
   ws2.addRow(['14. Cut Length', `Overall ${design.cutCalculation.overallLengthMm} mm | Cut Hose ${design.cutCalculation.cutHoseLengthMm} mm`, '']);
   ws2.addRow(['20. Approval Status', design.validation.approvedForWorkshop ? 'APPROVED FOR WORKSHOP' : `HOLD / REJECTED (${design.validation.overallOutcome})`, design.validation.overallOutcome]);
+
+  const failureReport =
+    recommendations?.failureAnalysis ||
+    analyzeFailureDescription(design.requirements.plainLanguageInput || '', {
+      requiredPsi: design.requirements.operatingPressure,
+      assemblyMaxPsi: design.validation.effectiveAssemblyMaxPsi,
+      dashSize: design.selectedHose.dashSize,
+    });
+  if (failureReport.hasFailureDescription) {
+    ws2.addRow(['', '', '']);
+    ws2.addRow(['Failure Root-Cause & Prevention', failureReport.symptomSummary || 'Failure symptom analyzed', 'DIAGNOSIS']).font = { bold: true };
+    failureReport.findings.forEach((f) => {
+      ws2.addRow([f.label, `${f.evidence} | Action: ${f.preventiveActions.join(' ')}`, f.certainty]);
+    });
+  }
+  if (recommendations) {
+    ws2.addRow(['', '', '']);
+    ws2.addRow(['Stock-First Priority & Inventory', recommendations.stockPriorityLabel, recommendations.inventoryConnected ? 'CONNECTED' : 'UNCONNECTED']).font = { bold: true };
+    ws2.addRow(['Inventory Status Note', recommendations.inventoryStatusNote, '']);
+  }
+
   ws2.addRow(['', '', '']);
   ws2.addRow(['16. 15-Point Engineering Validation Checks', 'Rule Detail', 'Outcome']).font = { bold: true };
   design.validation.checks.forEach((chk) => {
@@ -254,7 +279,8 @@ export async function exportDesignBomToExcel(design: HoseAssemblyDesign): Promis
 
 export async function exportDesignReportToPdf(
   design: HoseAssemblyDesign,
-  svgElement: SVGSVGElement | null
+  svgElement: SVGSVGElement | null,
+  recommendations?: ScenarioRecommendationReport
 ): Promise<void> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const logo = await loadLogoPngDataUrl();
@@ -658,6 +684,64 @@ export async function exportDesignReportToPdf(
     doc.text(wrapped, margin, y);
     y += wrapped.length * 4 + 1;
   });
+
+  // Failure Analysis & Data Provenance Disclosure
+  const pdfFailure =
+    recommendations?.failureAnalysis ||
+    analyzeFailureDescription(design.requirements.plainLanguageInput || '', {
+      requiredPsi: design.requirements.operatingPressure,
+      assemblyMaxPsi: design.validation.effectiveAssemblyMaxPsi,
+      dashSize: design.selectedHose.dashSize,
+    });
+
+  if (pdfFailure.hasFailureDescription && pdfFailure.findings.length > 0) {
+    ensureSpace(22);
+    y += 4;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('20. Root-Cause Failure Analysis & Preventive Actions', margin, y);
+    y += 5;
+    doc.setFontSize(8);
+    pdfFailure.findings.forEach((f) => {
+      ensureSpace(10);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(180, 83, 9);
+      doc.text(`${f.label} [${f.certainty === 'CONFIRMED_SYMPTOM' ? 'Confirmed Symptom' : 'Suspected Cause'}]`, margin, y);
+      y += 4;
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(51, 65, 85);
+      const wrapped = doc.splitTextToSize(`${f.evidence} Preventive actions: ${f.preventiveActions.join(' ')}`, contentWidth);
+      doc.text(wrapped, margin, y);
+      y += wrapped.length * 3.8 + 1.5;
+    });
+  }
+
+  if (recommendations) {
+    ensureSpace(18);
+    y += 3;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('21. Stock-First Verification & Data Provenance', margin, y);
+    y += 4.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(51, 65, 85);
+    const invWrapped = doc.splitTextToSize(
+      `${recommendations.stockPriorityLabel} — ${recommendations.inventoryStatusNote}`,
+      contentWidth
+    );
+    doc.text(invWrapped, margin, y);
+    y += invWrapped.length * 3.8 + 1.5;
+    recommendations.provenance.slice(0, 6).forEach((p) => {
+      ensureSpace(6);
+      const line = `${p.field}: ${p.value} [${p.provenance.replace(/_/g, ' ')}]`;
+      const wrapped = doc.splitTextToSize(line, contentWidth);
+      doc.text(wrapped, margin, y);
+      y += wrapped.length * 3.6 + 0.8;
+    });
+  }
 
   doc.save(`${design.designId}_HydraForge_Engineering_Report.pdf`);
 }

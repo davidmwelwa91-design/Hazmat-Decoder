@@ -1202,7 +1202,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
 
       {/* Explicit Schematic Verification Disclaimer */}
       <div className="px-4 py-1.5 bg-[#090D14] border-b border-[#1E2534] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-amber-300/90">
-        <span>ENGINEERING SCHEMATIC — VERIFY AGAINST MANUFACTURER CAD DRAWING BEFORE PRODUCTION</span>
+        <span>ILLUSTRATIVE SCHEMATIC (NOT TO SCALE) — VERIFY DIMENSIONS AGAINST MANUFACTURER CAD DRAWING BEFORE PRODUCTION</span>
         <span className="text-slate-400">
           DWG: {design.designId} · WP CAP: {design.validation.effectiveAssemblyMaxPsi} PSI ({design.validation.effectiveAssemblyMaxBar} BAR)
         </span>
@@ -1316,9 +1316,9 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
               </text>
 
               {/* Flow Direction & Phase Clocking Callout */}
-              <line x1="435" y1="146" x2="585" y2="146" stroke={p.accentFlow} strokeWidth="1.5" markerEnd={`url(#flowArrow-${uid})`} />
+              <line x1="425" y1="146" x2="595" y2="146" stroke={p.accentFlow} strokeWidth="1.5" markerEnd={`url(#flowArrow-${uid})`} />
               <text x="510" y="139" textAnchor="middle" fill={p.accentFlow} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                MEDIUM: {design.requirements.hydraulicMedium.replace(/_/g, ' ')}
+                HYDRAULIC FLOW → · MEDIUM: {design.requirements.hydraulicMedium.replace(/_/g, ' ')}
               </text>
               {design.cutCalculation.orientationClockingDeg !== undefined && (
                 <g>

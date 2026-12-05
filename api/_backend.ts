@@ -753,16 +753,18 @@ export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse)
     const ai = getGeminiClient();
 
     const systemInstruction = [
-      'You are a senior Hydraulic Hose & Fittings Engineer interpreting customer workshop descriptions into structured engineering requirements.',
+      'You are a senior Hydraulic Hose & Fittings Engineer in the HydraForge Workbench interpreting a client scenario and requirements description into structured engineering specifications and parts recommendations.',
       'NON-NEGOTIABLE ENGINEERING SAFETY RULES:',
       '1. NEVER invent, guess, or assume thread standards on unspecified block/manifold ports (e.g. "a hydraulic block with a -12 port"). If a port standard or sealing geometry is missing, set threadStandard to "UNSPECIFIED", portConfirmed to false, and add targeted clarificationQuestions asking whether the port is SAE ORB, JIC Male, BSPP, NPT, Metric ISO 6149, DIN 24° L/S, or SAE Code 61/62 Flange.',
       '2. NEVER treat JIC 37° as interchangeable with SAE ORFS; NEVER treat BSP (BSPP/BSPT) as interchangeable with NPT; ALWAYS distinguish BSPP (parallel G-thread) from BSPT (tapered R-thread) and DIN Light (L) from DIN Heavy (S). If user writes "BSP or NPT", set threadStandard to "UNSPECIFIED", portConfirmed to false, and ask them to verify pitch & taper.',
-      '3. NEVER fabricate crimp diameters, die sizes, insertion depths, or Hazmat stock quantities — deterministic engineering & crimp tables handle those.',
+      '3. NEVER fabricate crimp diameters, die sizes, insertion depths, or stock quantities — deterministic engineering & crimp tables handle those.',
       '4. Allowed threadStandard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, JIS_30_BSPP, BANJO_BSP, BANJO_METRIC, QUICK_COUPLING_ISO_A, QUICK_COUPLING_FLAT_FACE, UNSPECIFIED.',
       '5. Allowed standard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, BANJO, QUICK_COUPLING, ADAPTER_STRAIGHT, ELBOW_45, ELBOW_90, TEE_CROSS, REDUCER_ENLARGER, BULKHEAD, UNSPECIFIED.',
-      '6. Format dash sizes strictly with leading hyphen and two digits (e.g. -04, -06, -08, -10, -12, -16, -20, -24).',
+      '6. Format dash sizes strictly with leading hyphen and two digits (e.g. -04, -06, -08, -10, -12, -16, -20, -24, -32). Convert fractional inches like 3/4" -> -12, 1" -> -16, 1/2" -> -08, 3/8" -> -06, 1/4" -> -04, 2" -> -32. Convert MPa to BAR (1 MPa = 10 BAR).',
       '7. Allowed geometry values: Straight, 45°, 90°, Tee, Cross, Reducer, Bulkhead, Banjo. Allowed gender: FEMALE, MALE, FLANGE_HEAD, UNSPECIFIED.',
       '8. Allowed hydraulicMedium values: HYDRAULIC_OIL, WATER_GLYCOL, SYNTHETIC_ESTER, PHOSPHATE_ESTER, DIESEL_FUEL, COMPRESSED_AIR, WATER_EMULSION.',
+      '9. Allowed abrasionEnvironment values: STANDARD, HIGH_ABRASION_MINING, UNDERGROUND_MSHA, NON_CONDUCTIVE_ELECTRICAL, HIGH_HEAT_EXHAUST. Infer from client scenario (e.g., excavator/mining/rock/quarry/crusher -> HIGH_ABRASION_MINING + highImpulseDuty=true; underground/shaft/coal/tunnel -> UNDERGROUND_MSHA + highImpulseDuty=true; exhaust/turbo/furnace/kiln/hot -> HIGH_HEAT_EXHAUST + operatingTempMaxC=125; cherry picker/bucket truck/high-voltage/aerial -> NON_CONDUCTIVE_ELECTRICAL; pump intake/suction -> vacuumRequired=true).',
+      '10. Identify failureSymptom if the hose burst/ruptured/rubbed/kinked/overheated/vibrated, populate missingCriticalFields (from OPERATING_PRESSURE, HOSE_LENGTH, END_A_STANDARD, END_B_STANDARD, HYDRAULIC_MEDIUM, HOSE_SIZE) ONLY when omitted by the customer (never turn an assumption into a confirmed fact), list assumptions clearly, provide scenarioCategory, 2-4 practical scenarioInsights, and recommendedAccessories (SPIRAL_GUARD, SPRING_GUARD, FIRE_SLEEVE, FLANGE_CLAMP_KIT, SEAL_OR_ORING_KIT, THREAD_SEALANT, PROTECTION_SLEEVE).',
     ].join('\n');
 
     const response = await generateContentWithRetry(
@@ -796,6 +798,20 @@ export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse)
               operatingPressure: { type: Type.NUMBER },
               pressureUnit: { type: Type.STRING, enum: ['PSI', 'BAR'] },
               maxSpikePressure: { type: Type.NUMBER },
+              operatingTempMinC: { type: Type.NUMBER },
+              operatingTempMaxC: { type: Type.NUMBER },
+              abrasionEnvironment: {
+                type: Type.STRING,
+                enum: [
+                  'STANDARD',
+                  'HIGH_ABRASION_MINING',
+                  'UNDERGROUND_MSHA',
+                  'NON_CONDUCTIVE_ELECTRICAL',
+                  'HIGH_HEAT_EXHAUST',
+                ],
+              },
+              highImpulseDuty: { type: Type.BOOLEAN },
+              vacuumRequired: { type: Type.BOOLEAN },
               hoseLengthValue: { type: Type.NUMBER },
               hoseLengthUnit: { type: Type.STRING, enum: ['MM', 'M', 'IN', 'FT'] },
               preferredHoseDash: { type: Type.STRING },
@@ -826,6 +842,57 @@ export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse)
                   adapterRequiredNote: { type: Type.STRING },
                   portConfirmed: { type: Type.BOOLEAN },
                 },
+              },
+              scenarioCategory: { type: Type.STRING },
+              scenarioInsights: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              recommendedAccessories: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: {
+                      type: Type.STRING,
+                      enum: [
+                        'SPIRAL_GUARD',
+                        'SPRING_GUARD',
+                        'FIRE_SLEEVE',
+                        'FLANGE_CLAMP_KIT',
+                        'SEAL_OR_ORING_KIT',
+                        'THREAD_SEALANT',
+                        'QUICK_COUPLING',
+                        'PROTECTION_SLEEVE',
+                      ],
+                    },
+                    title: { type: Type.STRING },
+                    reason: { type: Type.STRING },
+                    searchKeywords: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                  },
+                },
+              },
+              failureSymptom: { type: Type.STRING },
+              missingCriticalFields: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.STRING,
+                  enum: [
+                    'OPERATING_PRESSURE',
+                    'HOSE_LENGTH',
+                    'END_A_STANDARD',
+                    'END_B_STANDARD',
+                    'HYDRAULIC_MEDIUM',
+                    'HOSE_SIZE',
+                  ],
+                },
+              },
+              assumptions: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
               },
               clarificationQuestions: {
                 type: Type.ARRAY,

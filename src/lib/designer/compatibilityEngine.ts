@@ -179,11 +179,13 @@ export function validateHoseAssemblyDesign(params: {
   // Check 12: Hose length & routing
   const overallMm = convertLengthToMm(requirements.hoseLengthValue, requirements.hoseLengthUnit);
   const lengthOutcome: ValidationOutcome =
-    overallMm <= 0 || cutCalculation.cutHoseLengthMm < 80
-      ? 'RED'
-      : cutCalculation.cutHoseLengthMm < 180
-        ? 'AMBER'
-        : 'GREEN';
+    overallMm <= 0
+      ? 'AMBER'
+      : cutCalculation.cutHoseLengthMm < 80
+        ? 'RED'
+        : cutCalculation.cutHoseLengthMm < 180
+          ? 'AMBER'
+          : 'GREEN';
 
   // Check 13: Crimp specification availability
   const crimpOutcome: ValidationOutcome =
@@ -330,8 +332,11 @@ export function validateHoseAssemblyDesign(params: {
       id: 'chk-12-length',
       title: '12. Overall & Cut Hose Length',
       outcome: lengthOutcome,
-      ruleDetail: `Overall ${cutCalculation.overallLengthMm} mm minus Cut-Offs (${cutCalculation.endACutOffMm} + ${cutCalculation.endBCutOffMm} mm) = Cut Hose ${cutCalculation.cutHoseLengthMm} mm.`,
-      measuredValue: `Cut ${cutCalculation.cutHoseLengthMm} mm ± ${cutCalculation.toleranceMm} mm`,
+      ruleDetail:
+        overallMm <= 0
+          ? 'Overall assembly length not specified — measure face-to-face OAL (or pin-to-pin) before cutting hose.'
+          : `Overall ${cutCalculation.overallLengthMm} mm minus Cut-Offs (${cutCalculation.endACutOffMm} + ${cutCalculation.endBCutOffMm} mm) = Cut Hose ${cutCalculation.cutHoseLengthMm} mm.`,
+      measuredValue: overallMm <= 0 ? 'UNCONFIRMED' : `Cut ${cutCalculation.cutHoseLengthMm} mm ± ${cutCalculation.toleranceMm} mm`,
       requiredLimit: '>= 80 mm live flex length',
     },
     {

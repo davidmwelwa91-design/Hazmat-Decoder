@@ -122,6 +122,15 @@ export const THREAD_PROFILES: ThreadProfileSpec[] = [
     maxRecommendedPsi: 2500, maxRecommendedBar: 172,
     incompatibleLookalikes: [],
   },
+  {
+    standard: 'JIC_37', dashSize: '-32', nominalLabel: '2"', threadDesignation: '2-1/2-12 UN',
+    threadForm: '60° UN/UNF Straight', pitchOrTpi: '12 TPI', maleOdMm: 63.5, femaleIdMm: 61.3,
+    seatAngleDeg: 37, sealingMethod: '37° metal-to-metal flare cone', taperRatio: null,
+    maxRecommendedPsi: 1500, maxRecommendedBar: 103,
+    incompatibleLookalikes: [
+      { otherStandard: 'SAE_FLANGE_62', reason: 'At -32 (2"), high-pressure circuits above 2,500–6,000 PSI require SAE Code 62 4-bolt flanges, NOT JIC 37° flare.' },
+    ],
+  },
 
   // SAE ORB
   {
@@ -311,6 +320,15 @@ export const THREAD_PROFILES: ThreadProfileSpec[] = [
     incompatibleLookalikes: [
       { otherStandard: 'NPT', reason: '1" BSPP is 11 TPI vs 1" NPT 11.5 TPI.' },
       { otherStandard: 'JIC_37', reason: '1" BSPP OD (33.25 mm) vs JIC -16 OD (33.3 mm) look identical by caliper — check pitch (11 vs 12 TPI) and cone direction!' },
+    ],
+  },
+  {
+    standard: 'BSPP', dashSize: '-32', nominalLabel: '2" BSPP', threadDesignation: 'G 2" (BSPP)',
+    threadForm: '55° Whitworth Parallel', pitchOrTpi: '11 TPI', maleOdMm: 59.61, femaleIdMm: 56.66,
+    seatAngleDeg: 60, sealingMethod: '60° internal cone (hose) or Dowty/ED seal (port)', taperRatio: null,
+    maxRecommendedPsi: 1500, maxRecommendedBar: 103,
+    incompatibleLookalikes: [
+      { otherStandard: 'NPT', reason: '2" BSPP (11 TPI parallel 55°) vs 2" NPT (11.5 TPI tapered 60°).' },
     ],
   },
 
@@ -978,6 +996,26 @@ export const MANUFACTURER_HOSE_DATABASE: ManufacturerHoseSpec[] = [
     compatibleFittingSeries: ['43 Series'], ferruleSeries: ['43-SERIES-INTEGRAL'], skiveRequirement: 'NO-SKIVE',
     sourceReference: 'Parker 4400 Catalogue · 421SN', isDemoCatalogue: true,
   },
+  {
+    id: 'hazmat-4sh-32', manufacturer: 'Gates / Hazmat Stock', family: 'T4SH (EN 856 4SH)', partNumber: '4SH32',
+    standard: 'EN 856', constructionType: '4-Wire Spiral', dashSize: '-32', idInches: '2"', idMm: 50.8, odMm: 68.1,
+    maxWorkingPressureBar: 250, maxWorkingPressurePsi: 3625, minBurstPressurePsi: 14500, minTempC: -40, maxTempC: 121,
+    minBendRadiusMm: 700, impulseCycles: 1000000, vacuumInHg: 0, abrasionCover: 'MegaTuff Abrasion Cover',
+    flameResistantMsha: true, nonConductive: false,
+    compatibleMedia: ['HYDRAULIC_OIL', 'WATER_GLYCOL', 'SYNTHETIC_ESTER'],
+    compatibleFittingSeries: ['GlobalSpiral (GS)'], ferruleSeries: ['D560000-32'], skiveRequirement: 'INTERNAL & EXTERNAL SKIVE',
+    sourceReference: 'Hazmat Stock List (4SH32) / EN 856 4SH', isDemoCatalogue: false,
+  },
+  {
+    id: 'gates-g2-32', manufacturer: 'Gates / Hazmat Stock', family: 'G2 / R2AT (EN 853 2SN)', partNumber: 'R2AT32',
+    standard: 'SAE 100R2', constructionType: '2-Wire Braid', dashSize: '-32', idInches: '2"', idMm: 50.8, odMm: 63.5,
+    maxWorkingPressureBar: 80, maxWorkingPressurePsi: 1160, minBurstPressurePsi: 4640, minTempC: -40, maxTempC: 100,
+    minBendRadiusMm: 630, impulseCycles: 200000, vacuumInHg: 0, abrasionCover: 'MSHA Oil & Weather Nitrile',
+    flameResistantMsha: true, nonConductive: false,
+    compatibleMedia: ['HYDRAULIC_OIL', 'WATER_GLYCOL', 'DIESEL_FUEL'],
+    compatibleFittingSeries: ['MegaCrimp / GlobalSpiral'], ferruleSeries: ['D220000-32'], skiveRequirement: 'NO-SKIVE',
+    sourceReference: 'Hazmat Stock List (R2AT32) / EN 853 2SN', isDemoCatalogue: false,
+  },
 ];
 
 export const MANUFACTURER_FITTING_DATABASE: ManufacturerFittingSpec[] = [
@@ -989,6 +1027,22 @@ export const MANUFACTURER_FITTING_DATABASE: ManufacturerFittingSpec[] = [
     maxWorkingPressureBar: 380, maxWorkingPressurePsi: 5500, cutOffFactorMm: 34, role: 'HOSE_END',
     compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/2SN', 'ROCKMASTER/4SP', 'EFG4K'], requiredFerruleSeries: 'D560000-08 / D220000-08',
     sourceReference: 'Hazmat Stock / Gates 8GS8FJX', isDemoCatalogue: false,
+  },
+  {
+    id: 'fit-jicf-08-90', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral / MegaCrimp', partNumber: 'JICF900808',
+    description: 'Female JIC 37° Flare Swivel 90° Swept Elbow (-08)', threadStandard: 'JIC_37', geometry: '90°', gender: 'FEMALE',
+    dashSize: '-08', hoseDashSize: '-08', threadSpec: '3/4-16 UNF', seatAngleDeg: 37, sealingMethod: '37° Flare Metal Seat',
+    maxWorkingPressureBar: 345, maxWorkingPressurePsi: 5000, cutOffFactorMm: 56, role: 'HOSE_END',
+    compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/2SN', 'ROCKMASTER/4SP', 'EFG4K'], requiredFerruleSeries: 'D560000-08 / D220000-08',
+    sourceReference: 'Hazmat Stock (JICF900808) / Gates 8GS8FJX90', isDemoCatalogue: false,
+  },
+  {
+    id: 'fit-jicf-08-45', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral / MegaCrimp', partNumber: 'JICF450808',
+    description: 'Female JIC 37° Flare Swivel 45° Elbow (-08)', threadStandard: 'JIC_37', geometry: '45°', gender: 'FEMALE',
+    dashSize: '-08', hoseDashSize: '-08', threadSpec: '3/4-16 UNF', seatAngleDeg: 37, sealingMethod: '37° Flare Metal Seat',
+    maxWorkingPressureBar: 345, maxWorkingPressurePsi: 5000, cutOffFactorMm: 49, role: 'HOSE_END',
+    compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/2SN', 'ROCKMASTER/4SP', 'EFG4K'], requiredFerruleSeries: 'D560000-08 / D220000-08',
+    sourceReference: 'Hazmat Stock (JICF450808) / Gates 8GS8FJX45', isDemoCatalogue: false,
   },
   {
     id: 'fit-jicf-10-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral / MegaCrimp', partNumber: 'JICF1010',
@@ -1061,8 +1115,25 @@ export const MANUFACTURER_FITTING_DATABASE: ManufacturerFittingSpec[] = [
     requiredFerruleSeries: 'D560000-12',
     sourceReference: 'Gates GlobalSpiral Jump-Size 12GS16FJX', isDemoCatalogue: false,
   },
+  {
+    id: 'fit-jicf-32-str', manufacturer: 'Gates / Hazmat Catalogue', series: 'GlobalSpiral (GS)', partNumber: 'JICF3232',
+    description: 'Female JIC 37° Flare Swivel Straight (-32 / 2")', threadStandard: 'JIC_37', geometry: 'Straight', gender: 'FEMALE',
+    dashSize: '-32', hoseDashSize: '-32', threadSpec: '2-1/2-12 UN', seatAngleDeg: 37, sealingMethod: '37° Flare Metal Seat',
+    maxWorkingPressureBar: 138, maxWorkingPressurePsi: 2000, cutOffFactorMm: 62, role: 'HOSE_END',
+    compatibleHoseSeries: ['T4SH (EN 856 4SH)', 'G2 / R2AT'],
+    requiredFerruleSeries: 'D560000-32 / D220000-32',
+    sourceReference: 'Gates GlobalSpiral 32GS32FJX (Verify WP for -32 JIC)', isDemoCatalogue: true,
+  },
 
   // --- HOSE ENDS: BSPP, ORFS, NPT, DIN 24° L/S, SAE CODE 61/62, KOMATSU 30° ---
+  {
+    id: 'fit-bspf-08-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral / MegaCrimp', partNumber: 'BSPF0808',
+    description: 'Female BSPP 60° Cone Swivel Straight (-08)', threadStandard: 'BSPP', geometry: 'Straight', gender: 'FEMALE',
+    dashSize: '-08', hoseDashSize: '-08', threadSpec: 'G 1/2"', seatAngleDeg: 60, sealingMethod: '60° Metal Cone (+ O-Ring option)',
+    maxWorkingPressureBar: 310, maxWorkingPressurePsi: 4500, cutOffFactorMm: 34, role: 'HOSE_END',
+    compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/2SN', 'ROCKMASTER/4SP', 'EFG4K'], requiredFerruleSeries: 'D560000-08 / D220000-08',
+    sourceReference: 'Hazmat Stock (BSPF0808)', isDemoCatalogue: false,
+  },
   {
     id: 'fit-bspf-12-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral (GS)', partNumber: 'BSPF1212',
     description: 'Female BSPP 60° Cone Swivel Straight (-12)', threadStandard: 'BSPP', geometry: 'Straight', gender: 'FEMALE',
@@ -1070,6 +1141,22 @@ export const MANUFACTURER_FITTING_DATABASE: ManufacturerFittingSpec[] = [
     maxWorkingPressureBar: 250, maxWorkingPressurePsi: 3625, cutOffFactorMm: 39, role: 'HOSE_END',
     compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/2SN', 'T4SP (EN 856 4SP)'], requiredFerruleSeries: 'D560000-12 / D220000-12',
     sourceReference: 'Hazmat Stock (BSPF1212)', isDemoCatalogue: false,
+  },
+  {
+    id: 'fit-bspf-32-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral (GS)', partNumber: 'BSPF3232',
+    description: 'Female BSPP 60° Cone Swivel Straight (-32)', threadStandard: 'BSPP', geometry: 'Straight', gender: 'FEMALE',
+    dashSize: '-32', hoseDashSize: '-32', threadSpec: 'G 2"', seatAngleDeg: 60, sealingMethod: '60° Metal Cone',
+    maxWorkingPressureBar: 103, maxWorkingPressurePsi: 1500, cutOffFactorMm: 60, role: 'HOSE_END',
+    compatibleHoseSeries: ['T4SH (EN 856 4SH)', 'G2 / R2AT'], requiredFerruleSeries: 'D560000-32 / D220000-32',
+    sourceReference: 'Hazmat / Gates 32GS32FBSPX', isDemoCatalogue: true,
+  },
+  {
+    id: 'fit-orfsf-08-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral / MegaCrimp', partNumber: 'ORFSF0808',
+    description: 'Female ORFS Flat-Face Swivel Straight (-08)', threadStandard: 'SAE_ORFS', geometry: 'Straight', gender: 'FEMALE',
+    dashSize: '-08', hoseDashSize: '-08', threadSpec: '13/16-16 UN', seatAngleDeg: 0, sealingMethod: '0° Flat Face + Groove O-Ring',
+    maxWorkingPressureBar: 414, maxWorkingPressurePsi: 6000, cutOffFactorMm: 36, role: 'HOSE_END',
+    compatibleHoseSeries: ['G2 / R2AT', 'ROCKMASTER/4SP', 'EFG4K'], requiredFerruleSeries: 'D560000-08',
+    sourceReference: 'Hazmat Stock (ORFSF0808)', isDemoCatalogue: false,
   },
   {
     id: 'fit-orfsf-12-str', manufacturer: 'Hazmat / Gates', series: 'GlobalSpiral (GS)', partNumber: 'ORFSF1212',
@@ -1180,6 +1267,30 @@ export const MANUFACTURER_FITTING_DATABASE: ManufacturerFittingSpec[] = [
     threadSpec: 'G 3/4" Male × 1-1/16-12 JIC Male', seatAngleDeg: 37, sealingMethod: 'BSPP Bonded Washer × 37° JIC Cone',
     maxWorkingPressureBar: 250, maxWorkingPressurePsi: 3625, cutOffFactorMm: 35, role: 'ADAPTER',
     compatibleHoseSeries: [], sourceReference: 'Hazmat Stock (D1BJ1212) / Gates G62300-1212', isDemoCatalogue: false,
+  },
+  {
+    id: 'adp-bsp08-to-jic08', manufacturer: 'Hazmat / Gates', series: 'D1BJ / G62300', partNumber: 'D1BJ0808',
+    description: 'Male BSPP (G 1/2") w/ Bonded Seal to Male JIC 37° (-08) Straight Adapter', threadStandard: 'BSPP', secondaryThreadStandard: 'JIC_37',
+    geometry: 'Straight', gender: 'MALE', secondaryGender: 'MALE', dashSize: '-08', secondaryDashSize: '-08',
+    threadSpec: 'G 1/2" Male × 3/4-16 JIC Male', seatAngleDeg: 37, sealingMethod: 'BSPP Bonded Washer × 37° JIC Cone',
+    maxWorkingPressureBar: 310, maxWorkingPressurePsi: 4500, cutOffFactorMm: 31, role: 'ADAPTER',
+    compatibleHoseSeries: [], sourceReference: 'Hazmat Stock (D1BJ0808) / Gates G62300-0808', isDemoCatalogue: false,
+  },
+  {
+    id: 'adp-bspt12-to-jic12', manufacturer: 'Hazmat / Gates', series: 'D1BJM / BSPT-JIC', partNumber: 'D1BJM1212',
+    description: 'Male BSPT Tapered (R 3/4") to Male JIC 37° (-12) Straight Adapter', threadStandard: 'BSPT', secondaryThreadStandard: 'JIC_37',
+    geometry: 'Straight', gender: 'MALE', secondaryGender: 'MALE', dashSize: '-12', secondaryDashSize: '-12',
+    threadSpec: 'R 3/4" Tapered Male × 1-1/16-12 JIC Male', seatAngleDeg: 37, sealingMethod: '1:16 BSPT Taper Flank × 37° JIC Cone',
+    maxWorkingPressureBar: 240, maxWorkingPressurePsi: 3500, cutOffFactorMm: 34, role: 'ADAPTER',
+    compatibleHoseSeries: [], sourceReference: 'Hazmat Stock (D1BJM1212)', isDemoCatalogue: false,
+  },
+  {
+    id: 'adp-orb08-to-jic08', manufacturer: 'Hazmat / Gates', series: 'WC5315 / G6400', partNumber: 'WC5315X08X08',
+    description: 'Male SAE ORB (-08) to Male JIC 37° (-08) Port Adapter', threadStandard: 'SAE_ORB', secondaryThreadStandard: 'JIC_37',
+    geometry: 'Straight', gender: 'MALE', secondaryGender: 'MALE', dashSize: '-08', secondaryDashSize: '-08',
+    threadSpec: '3/4-16 ORB × 3/4-16 JIC', seatAngleDeg: 37, sealingMethod: 'AS568-908 O-Ring Boss × 37° Flare',
+    maxWorkingPressureBar: 345, maxWorkingPressurePsi: 5000, cutOffFactorMm: 31, role: 'ADAPTER',
+    compatibleHoseSeries: [], sourceReference: 'Hazmat Stock (WC5315X08X08)', isDemoCatalogue: false,
   },
   {
     id: 'adp-jic-bulkhead-12', manufacturer: 'Hazmat / Weatherhead', series: 'WC5325 Bulkhead', partNumber: 'WC5325X12',

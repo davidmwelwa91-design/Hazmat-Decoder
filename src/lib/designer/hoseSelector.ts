@@ -7,6 +7,7 @@ import {
   PressureUnit,
 } from '../../types/designer';
 import { MANUFACTURER_HOSE_DATABASE } from '../../data/designerTechnicalDb';
+import { MANUFACTURER_CRIMP_DATABASE } from '../../data/designerCrimpDb';
 
 export function convertPressureToPsi(value: number, unit: PressureUnit): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -155,7 +156,17 @@ export function evaluateHoseSelection(
       score -= 10;
     }
 
-    // Prefer Hazmat/Gates/Manuli stock families over demo/external catalogue entries
+    // Prefer hoses with verified manufacturer crimp charts & Hazmat/Gates/Manuli stock families
+    const hasVerifiedCrimpChart = MANUFACTURER_CRIMP_DATABASE.some(
+      (c) =>
+        c.dashSize === hose.dashSize &&
+        (c.hoseFamily.toUpperCase() === hose.family.toUpperCase() ||
+          hose.family.toUpperCase().includes(c.hoseFamily.toUpperCase().split(' ')[0]))
+    );
+    if (hasVerifiedCrimpChart) {
+      score += 6;
+      passReasons.push('Verified manufacturer crimp chart available');
+    }
     if (!hose.isDemoCatalogue) score += 20;
     if (/Hazmat|Gates|Manuli/i.test(hose.manufacturer)) score += 8;
 
@@ -194,10 +205,17 @@ export function calculateHoseCutLength(
   fittingB: ManufacturerFittingSpec,
   clockingDeg?: number
 ): HoseCutCalculation {
-  const overallLengthMm = Math.max(150, convertLengthToMm(req.hoseLengthValue || 1.5, req.hoseLengthUnit));
+  const rawLengthMm =
+    req.hoseLengthValue && req.hoseLengthValue > 0
+      ? convertLengthToMm(req.hoseLengthValue, req.hoseLengthUnit)
+      : 0;
   const endACutOffMm = fittingA.cutOffFactorMm || 38;
   const endBCutOffMm = fittingB.cutOffFactorMm || 38;
-  const cutHoseLengthMm = Math.max(50, overallLengthMm - endACutOffMm - endBCutOffMm);
+  const overallLengthMm = rawLengthMm;
+  const cutHoseLengthMm =
+    overallLengthMm > 0
+      ? Math.max(50, overallLengthMm - endACutOffMm - endBCutOffMm)
+      : 0;
 
   const toleranceMm = overallLengthMm <= 600 ? 3 : overallLengthMm <= 1500 ? 6 : 12;
   const effectiveClocking =

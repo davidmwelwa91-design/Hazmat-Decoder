@@ -381,6 +381,94 @@ export interface HoseAssemblyDesign {
   clarificationQuestions: string[];
 }
 
+export interface RecommendedAccessorySpec {
+  category:
+    | 'SPIRAL_GUARD'
+    | 'SPRING_GUARD'
+    | 'FIRE_SLEEVE'
+    | 'FLANGE_CLAMP_KIT'
+    | 'SEAL_OR_ORING_KIT'
+    | 'THREAD_SEALANT'
+    | 'QUICK_COUPLING'
+    | 'PROTECTION_SLEEVE';
+  title: string;
+  reason: string;
+  searchKeywords: string[];
+}
+
+export type FailureMechanism =
+  | 'ABRASION'
+  | 'EXCESSIVE_PRESSURE'
+  | 'PRESSURE_SPIKES'
+  | 'EXCESSIVE_BENDING_KINKING'
+  | 'TWISTING'
+  | 'HEAT_DAMAGE'
+  | 'CHEMICAL_DETERIORATION'
+  | 'EXTERNAL_IMPACT'
+  | 'VIBRATION_FATIGUE'
+  | 'CORROSION'
+  | 'IMPROPER_INSTALLATION';
+
+export interface FailureAnalysisFinding {
+  mechanism: FailureMechanism;
+  label: string;
+  certainty: 'CONFIRMED_SYMPTOM' | 'SUSPECTED_CAUSE';
+  evidence: string;
+  preventiveActions: string[];
+}
+
+export interface FailureAnalysisReport {
+  hasFailureDescription: boolean;
+  symptomSummary: string;
+  findings: FailureAnalysisFinding[];
+  recommendedPreventiveActions: string[];
+}
+
+export type ProvenanceTag =
+  | 'CUSTOMER_PROVIDED'
+  | 'TECHNICIAN_CONFIRMED'
+  | 'AI_INTERPRETED'
+  | 'ENGINEERING_ASSUMPTION'
+  | 'INVENTORY_VERIFIED'
+  | 'MANUFACTURER_VERIFIED';
+
+export interface ProvenanceEntry {
+  field: string;
+  value: string;
+  provenance: ProvenanceTag;
+  note?: string;
+}
+
+export type AssemblyBuildOptionKind =
+  | 'BEST_RECOMMENDED'
+  | 'ALTERNATIVE'
+  | 'EXTERNAL_PROCUREMENT';
+
+export interface AssemblyBuildOption {
+  kind: AssemblyBuildOptionKind;
+  title: string;
+  priorityTier: 1 | 2 | 3 | 4 | 5;
+  badge: string;
+  hoseId?: string;
+  hoseSummary: string;
+  endASummary: string;
+  endBSummary: string;
+  adaptersSummary: string;
+  whySelected: string;
+  advantages: string[];
+  disadvantages: string[];
+  stockStatusLabel: string;
+  safetyOutcome: ValidationOutcome;
+}
+
+export type MissingCriticalField =
+  | 'OPERATING_PRESSURE'
+  | 'HOSE_LENGTH'
+  | 'END_A_STANDARD'
+  | 'END_B_STANDARD'
+  | 'HYDRAULIC_MEDIUM'
+  | 'HOSE_SIZE';
+
 export interface AiParsedRequirementsResponse {
   customerName?: string;
   machineModel?: string;
@@ -389,6 +477,11 @@ export interface AiParsedRequirementsResponse {
   operatingPressure?: number;
   pressureUnit?: PressureUnit;
   maxSpikePressure?: number | null;
+  operatingTempMinC?: number;
+  operatingTempMaxC?: number;
+  abrasionEnvironment?: AbrasionEnvironment;
+  highImpulseDuty?: boolean;
+  vacuumRequired?: boolean;
   hoseLengthValue?: number;
   hoseLengthUnit?: LengthUnit;
   preferredHoseDash?: string;
@@ -396,7 +489,75 @@ export interface AiParsedRequirementsResponse {
   quantity?: number;
   endA?: Partial<EndRequirementSpec>;
   endB?: Partial<EndRequirementSpec>;
+  scenarioCategory?: string;
+  scenarioInsights?: string[];
+  recommendedAccessories?: RecommendedAccessorySpec[];
+  failureSymptom?: string;
+  failureAnalysis?: FailureAnalysisReport;
+  missingCriticalFields?: MissingCriticalField[];
+  assumptions?: string[];
   clarificationQuestions: string[];
   engineeringSummary: string;
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
 }
+
+export interface RecommendedHoseOption {
+  hose: ManufacturerHoseSpec;
+  rank: number;
+  badge: string;
+  safetyMarginPct: number;
+  reasonSummary: string;
+  passReasons: string[];
+  advisoryNotes: string[];
+  stockMatch: StockMatchResult;
+  isSelected: boolean;
+}
+
+export interface RecommendedFittingOption {
+  end: 'A' | 'B';
+  primary: ManufacturerFittingSpec;
+  primaryStock: StockMatchResult;
+  ferrulePartNumber: string;
+  ferruleStock: StockMatchResult;
+  adapterChain: ChainNode[];
+  alternatives: Array<{
+    fitting: ManufacturerFittingSpec;
+    stock: StockMatchResult;
+    reason: string;
+  }>;
+}
+
+export interface RecommendedAccessoryOption {
+  category: RecommendedAccessorySpec['category'];
+  title: string;
+  reason: string;
+  priority: 'ESSENTIAL' | 'RECOMMENDED';
+  matchedStock?: {
+    itemCode: string;
+    supplierCode: string;
+    description: string;
+    qtyOnHand: number | null;
+    uom: string;
+    warehouseBin: string;
+    source: string;
+  } | null;
+}
+
+export interface ScenarioRecommendationReport {
+  scenarioCategory: string;
+  readinessLabel: string;
+  inventoryConnected: boolean;
+  inventoryStatusNote: string;
+  stockPriorityTier: 1 | 2 | 3 | 4 | 5;
+  stockPriorityLabel: string;
+  insights: string[];
+  failureAnalysis: FailureAnalysisReport;
+  buildOptions: AssemblyBuildOption[];
+  provenance: ProvenanceEntry[];
+  topHoses: RecommendedHoseOption[];
+  endA: RecommendedFittingOption;
+  endB: RecommendedFittingOption;
+  accessories: RecommendedAccessoryOption[];
+}
+
+

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeFailureDescription,
   assembleHoseDesign,
   buildEndConnectionChain,
+  buildScenarioRecommendations,
   evaluateChainInterface,
   evaluateHoseSelection,
   lookupCrimpSpecification,
@@ -270,4 +272,237 @@ describe('Hazmat Hydraulic Hose & Fittings Designer Engines', () => {
     expect(outOfStockFit.confirmedHazmatStock).toBe(true);
     expect(outOfStockFit.availabilityStatus).toBe('OUT OF STOCK');
   });
+
+  it('Scenario Interpreter: parses MPa, fractional sizes, OEM model, mining/MSHA/heat/non-conductive/suction scenarios', () => {
+    const miningParsed = parsePlainLanguageRequirements(
+      'CAT 777G excavator boom cylinder line, 3/4" JIC female 90-deg to straight JIC female, 35 MPa, 2.4m, heavy mining abrasion.'
+    );
+    expect(miningParsed.operatingPressure).toBe(350);
+    expect(miningParsed.pressureUnit).toBe('BAR');
+    expect(miningParsed.machineModel).toContain('CAT 777G');
+    expect(miningParsed.endA?.dashSize).toBe('-12');
+    expect(miningParsed.endA?.geometry).toBe('90°');
+    expect(miningParsed.endB?.threadStandard).toBe('JIC_37');
+    expect(miningParsed.abrasionEnvironment).toBe('HIGH_ABRASION_MINING');
+    expect(miningParsed.highImpulseDuty).toBe(true);
+    expect(miningParsed.recommendedAccessories?.some((a) => a.category === 'SPIRAL_GUARD')).toBe(true);
+    expect(miningParsed.recommendedAccessories?.some((a) => a.category === 'SPRING_GUARD')).toBe(true);
+
+    const mshaParsed = parsePlainLanguageRequirements(
+      'Underground coal tunnel jumbo drill, -12 ORFS both ends, 300 BAR, flame resistant MSHA cover.'
+    );
+    expect(mshaParsed.abrasionEnvironment).toBe('UNDERGROUND_MSHA');
+    expect(mshaParsed.recommendedAccessories?.some((a) => a.category === 'SPIRAL_GUARD')).toBe(true);
+
+    const heatParsed = parsePlainLanguageRequirements(
+      'Turbo exhaust proximity line, 1/2" BSPP, 200 BAR, 125C ambient.'
+    );
+    expect(heatParsed.abrasionEnvironment).toBe('HIGH_HEAT_EXHAUST');
+    expect(heatParsed.operatingTempMaxC).toBe(125);
+    expect(heatParsed.recommendedAccessories?.some((a) => a.category === 'PROTECTION_SLEEVE')).toBe(true);
+
+    const aerialParsed = parsePlainLanguageRequirements(
+      'Bucket truck aerial lift non-conductive 100R8 -08 line, 3000 PSI, JIC -08.'
+    );
+    expect(aerialParsed.abrasionEnvironment).toBe('NON_CONDUCTIVE_ELECTRICAL');
+
+    const suctionParsed = parsePlainLanguageRequirements(
+      'Pump intake suction 100R4 line, 1" (-16), vacuum duty, Code 61 flange -16.'
+    );
+    expect(suctionParsed.vacuumRequired).toBe(true);
+    expect(suctionParsed.recommendedAccessories?.some((a) => a.category === 'FLANGE_CLAMP_KIT')).toBe(true);
+  });
+
+  it('Scenario Recommender: ranks stocked hoses first and matches spiral/spring/sleeve accessories from client stock', () => {
+    const req = structuredClone(DEFAULT_DESIGN_REQUIREMENTS);
+    req.abrasionEnvironment = 'HIGH_HEAT_EXHAUST';
+    req.operatingTempMaxC = 115;
+
+    const ctxWithAccessories: DesignerInventoryContext = {
+      stockItems: [
+        makeStockItem({
+          itemCode: '12EFG5K',
+          supplierItemCode: '12EFG5K',
+          description: 'Gates EFG5K 3/4 Hydraulic Hose',
+          qtyOnHand: 30,
+          minStock: 5,
+          uomCode: 'M',
+        }),
+      ],
+      catalogue: [],
+      hazmatStock: [
+        {
+          id: 'hz-sgx-32',
+          stockCode: 'SGX-32',
+          customerStockCode: 'CAHU0035',
+          hazmatCode: 'SGX-32',
+          itemDescription: 'Spiral Guards',
+          section: 'FIRE SLEEVES AND GAURDS',
+          createdBy: 'test',
+        },
+        {
+          id: 'hz-spr-12',
+          stockCode: '32.5MM ID-12',
+          customerStockCode: '',
+          hazmatCode: '32.5MM ID-12',
+          itemDescription: 'SPRING GUARD',
+          section: 'HOSE FITTINGS',
+          createdBy: 'test',
+        },
+        {
+          id: 'hz-slv',
+          stockCode: 'S-B100-66MM',
+          customerStockCode: 'SLEEVE NYLON',
+          hazmatCode: '',
+          itemDescription: 'SLEEVE NYLON',
+          section: 'FIRE SLEEVES AND GAURDS',
+          createdBy: 'test',
+        },
+      ],
+    };
+
+    const design = assembleHoseDesign(req, {}, ctxWithAccessories);
+    const report = buildScenarioRecommendations(design, ctxWithAccessories);
+
+    expect(report.topHoses.length).toBeGreaterThan(0);
+    expect(report.topHoses[0].hose.partNumber).toBe('12EFG5K');
+    expect(report.topHoses[0].badge).toBe('Best Stocked Match');
+    expect(report.endA.primary.partNumber).toBe('JICF901212');
+    expect(report.endA.alternatives.length).toBeGreaterThan(0);
+
+    const springAcc = report.accessories.find((a) => a.category === 'SPRING_GUARD');
+    expect(springAcc?.matchedStock?.itemCode).toBe('32.5MM ID-12');
+
+    const sleeveAcc = report.accessories.find((a) => a.category === 'PROTECTION_SLEEVE');
+    expect(sleeveAcc?.matchedStock?.itemCode).toBe('S-B100-66MM');
+  });
+
+  it('PDF Case A: -32 swing motor abrasion rupture at 8000 PSI detects failure causes, flags missing OAL, blocks unsafe build with RED & Tier 5', () => {
+    const parsed = parsePlainLanguageRequirements(
+      'A -32 hydraulic hose supplying an excavator swing motor has ruptured due to abrasion. Customer states 8,000 PSI and JIC female fittings at both ends.'
+    );
+    expect(parsed.endA?.dashSize).toBe('-32');
+    expect(parsed.endB?.dashSize).toBe('-32');
+    expect(parsed.operatingPressure).toBe(8000);
+    expect(parsed.missingCriticalFields).toContain('HOSE_LENGTH');
+    expect(parsed.failureAnalysis?.hasFailureDescription).toBe(true);
+    expect(
+      parsed.failureAnalysis?.findings.some(
+        (f) => f.mechanism === 'ABRASION' && f.certainty === 'CONFIRMED_SYMPTOM'
+      )
+    ).toBe(true);
+    expect(
+      parsed.failureAnalysis?.findings.some(
+        (f) => f.mechanism === 'EXCESSIVE_PRESSURE' && f.certainty === 'SUSPECTED_CAUSE'
+      )
+    ).toBe(true);
+
+    const caseA = structuredClone(
+      DESIGN_PRESET_EXAMPLES.find((p) => p.id === 'case-a-swing-motor-32')!.requirements
+    );
+    const design = assembleHoseDesign(caseA, {}, EMPTY_CTX);
+    expect(design.validation.overallOutcome).toBe('RED');
+    expect(design.validation.approvedForWorkshop).toBe(false);
+    expect(design.cutCalculation.overallLengthMm).toBe(0);
+
+    const report = buildScenarioRecommendations(design, EMPTY_CTX, parsed);
+    expect(report.inventoryConnected).toBe(false);
+    expect(report.stockPriorityTier).toBe(5);
+    expect(report.failureAnalysis.findings.some((f) => f.mechanism === 'ABRASION')).toBe(true);
+    expect(
+      report.failureAnalysis.findings.some(
+        (f) => f.mechanism === 'EXCESSIVE_PRESSURE' && f.certainty === 'CONFIRMED_SYMPTOM'
+      )
+    ).toBe(true);
+    // Must not fabricate an unsafe ALTERNATIVE hose option when none exists
+    expect(report.buildOptions.some((o) => o.kind === 'ALTERNATIVE')).toBe(false);
+  });
+
+  it('PDF Case B: mixed BSP port to JIC fitting demands BSPP vs BSPT clarification before building verified adapter chain', () => {
+    const parsed = parsePlainLanguageRequirements(
+      'A customer needs to connect a BSP hydraulic port to a JIC hose fitting.'
+    );
+    expect(parsed.endA?.standard).toBe('BSPP');
+    expect(parsed.endA?.threadStandard).toBe('UNSPECIFIED');
+    expect(parsed.endA?.portConfirmed).toBe(false);
+    expect(parsed.endB?.threadStandard).toBe('JIC_37');
+    expect(parsed.clarificationQuestions.some((q) => /BSPP.*BSPT/i.test(q))).toBe(true);
+
+    const caseB = structuredClone(
+      DESIGN_PRESET_EXAMPLES.find((p) => p.id === 'case-b-bsp-to-jic')!.requirements
+    );
+    const unconfirmed = assembleHoseDesign(caseB, {}, EMPTY_CTX);
+    expect(unconfirmed.validation.overallOutcome).toBe('AMBER');
+    expect(unconfirmed.validation.approvedForWorkshop).toBe(false);
+
+    caseB.endA.standard = 'BSPP';
+    caseB.endA.threadStandard = 'BSPP';
+    caseB.endA.portConfirmed = true;
+    const confirmed = assembleHoseDesign(caseB, {}, EMPTY_CTX);
+    expect(confirmed.endAChain.some((n) => n.partNumber === 'D1BJ0808')).toBe(true);
+    expect(confirmed.validation.overallOutcome).toBe('GREEN');
+    expect(confirmed.validation.approvedForWorkshop).toBe(true);
+  });
+
+  it('PDF Case C: loader lift cylinder with 90° one end & straight other flags missing pressure and OAL with AMBER hold', () => {
+    const parsed = parsePlainLanguageRequirements(
+      'A customer needs a replacement hose for a loader lift cylinder. The original hose has a 90-degree fitting at one end and a straight fitting at the other.'
+    );
+    expect(parsed.machineModel?.toLowerCase()).toContain('loader');
+    expect(parsed.applicationLocation?.toLowerCase()).toContain('lift cylinder');
+    expect(parsed.endA?.geometry).toBe('90°');
+    expect(parsed.endB?.geometry).toBe('Straight');
+    expect(parsed.missingCriticalFields).toContain('OPERATING_PRESSURE');
+    expect(parsed.missingCriticalFields).toContain('HOSE_LENGTH');
+
+    const caseC = structuredClone(
+      DESIGN_PRESET_EXAMPLES.find((p) => p.id === 'case-c-loader-lift-cylinder')!.requirements
+    );
+    const design = assembleHoseDesign(caseC, {}, EMPTY_CTX);
+    expect(design.validation.overallOutcome).toBe('AMBER');
+    expect(design.validation.approvedForWorkshop).toBe(false);
+    expect(design.cutCalculation.overallLengthMm).toBe(0);
+    const lengthChk = design.validation.checks.find((c) => c.id === 'chk-12-length');
+    expect(lengthChk?.outcome).toBe('AMBER');
+  });
+
+  it('PDF Case D: rock breaker high impulse, vibration & surges selects 1M-cycle spiral hose and protective accessories', () => {
+    const parsed = parsePlainLanguageRequirements(
+      'A customer needs a replacement hydraulic hose for an excavator rock breaker. High impulse, severe vibration, abrasion, and pressure surges, -12 5000 PSI, 2m, JIC female both ends.'
+    );
+    expect(parsed.highImpulseDuty).toBe(true);
+    expect(parsed.abrasionEnvironment).toBe('HIGH_ABRASION_MINING');
+    expect(parsed.recommendedAccessories?.some((a) => a.category === 'SPIRAL_GUARD')).toBe(true);
+    expect(parsed.recommendedAccessories?.some((a) => a.category === 'SPRING_GUARD')).toBe(true);
+
+    const failure = analyzeFailureDescription(
+      'Excavator rock breaker hose subjected to high impulse, vibration, abrasion, and pressure surges.'
+    );
+    expect(failure.findings.some((f) => f.mechanism === 'PRESSURE_SPIKES')).toBe(true);
+    expect(failure.findings.some((f) => f.mechanism === 'VIBRATION_FATIGUE')).toBe(true);
+    expect(failure.recommendedPreventiveActions.length).toBeGreaterThan(0);
+
+    const caseD = structuredClone(
+      DESIGN_PRESET_EXAMPLES.find((p) => p.id === 'case-d-rock-breaker')!.requirements
+    );
+    const design = assembleHoseDesign(caseD, {}, EMPTY_CTX);
+    expect(design.selectedHose.impulseCycles).toBeGreaterThanOrEqual(1000000);
+    expect(design.validation.overallOutcome).toBe('GREEN');
+  });
+
+  it('PDF Case E: searches compatible stock adapters first and surfaces honest External Procurement Option when stock is unverified', () => {
+    const caseE = structuredClone(
+      DESIGN_PRESET_EXAMPLES.find((p) => p.id === 'case-e-external-procurement')!.requirements
+    );
+    const design = assembleHoseDesign(caseE, {}, EMPTY_CTX);
+    expect(design.endAChain.some((n) => n.partNumber === 'WC5315X08X08')).toBe(true);
+    expect(design.endAChain.some((n) => n.partNumber === 'JICF0808')).toBe(true);
+    expect(design.validation.overallOutcome).toBe('GREEN');
+
+    const report = buildScenarioRecommendations(design, EMPTY_CTX);
+    expect(report.inventoryConnected).toBe(false);
+    expect(report.buildOptions.some((o) => o.kind === 'EXTERNAL_PROCUREMENT')).toBe(true);
+    expect(report.provenance.some((p) => p.field === 'Stock Verification' && p.provenance === 'ENGINEERING_ASSUMPTION')).toBe(true);
+  });
 });
+

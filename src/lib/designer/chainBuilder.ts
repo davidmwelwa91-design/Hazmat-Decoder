@@ -132,7 +132,9 @@ export function selectBestHoseFittingForEnd(
   hoseDash: string,
   hoseFamily: string
 ): ManufacturerFittingSpec {
-  const targetStd = spec.threadStandard === 'UNSPECIFIED' ? 'JIC_37' : spec.threadStandard;
+  const requestsJicAdapter = /\b(?:BSP|ORB)[- ]?to[- ]?JIC\b/i.test(spec.adapterRequiredNote || '');
+  const targetStd =
+    spec.threadStandard === 'UNSPECIFIED' || requestsJicAdapter ? 'JIC_37' : spec.threadStandard;
 
   const exactCandidates = MANUFACTURER_FITTING_DATABASE.filter(
     (f) =>
@@ -272,9 +274,18 @@ export function buildEndConnectionChain(
       } else if (spec.threadStandard === 'SAE_ORB' && hoseFitting.threadStandard === 'JIC_37' && spec.dashSize === '-12') {
         const orbStd = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-orb12-to-jic12');
         if (orbStd) intermediates.push(orbStd);
+      } else if (spec.threadStandard === 'SAE_ORB' && hoseFitting.threadStandard === 'JIC_37' && spec.dashSize === '-08') {
+        const orb08 = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-orb08-to-jic08');
+        if (orb08) intermediates.push(orb08);
       } else if (spec.threadStandard === 'BSPP' && hoseFitting.threadStandard === 'JIC_37' && spec.dashSize === '-12') {
         const bspJic = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-bsp12-to-jic12');
         if (bspJic) intermediates.push(bspJic);
+      } else if (spec.threadStandard === 'BSPP' && hoseFitting.threadStandard === 'JIC_37' && spec.dashSize === '-08') {
+        const bspJic08 = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-bsp08-to-jic08');
+        if (bspJic08) intermediates.push(bspJic08);
+      } else if (spec.threadStandard === 'BSPT' && hoseFitting.threadStandard === 'JIC_37' && spec.dashSize === '-12') {
+        const bsptJic = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-bspt12-to-jic12');
+        if (bsptJic) intermediates.push(bsptJic);
       } else if (spec.threadStandard === 'JIC_37' && spec.dashSize === '-12' && hoseFitting.threadStandard === 'JIC_37' && hoseFitting.dashSize === '-16') {
         const jicJump = MANUFACTURER_FITTING_DATABASE.find((f) => f.id === 'adp-jic12-to-jic16');
         if (jicJump) intermediates.push(jicJump);
