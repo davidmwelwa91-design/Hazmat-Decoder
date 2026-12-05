@@ -24,6 +24,7 @@ import { DEFAULT_FAST_MOVER_SETTINGS } from '../stockClassifier';
 import {
   AppSettings,
   FastMoverSettings,
+  FastMoverStatus,
   FittingInput,
   FittingRecord,
   GatesReferenceInput,
@@ -31,8 +32,10 @@ import {
   HazmatPriceRecord,
   HazmatStockInput,
   HazmatStockRecord,
+  StockAlertStatus,
   StockImportHistoryEntry,
   StockItemRecord,
+  StockMainCategory,
 } from '../../types/fitting';
 
 // Blueprint maxLength constants (Validation Synchronicity)
@@ -52,6 +55,40 @@ export const LIMITS = {
   technicalNotes: 1500,
 };
 
+export const VALID_STOCK_MAIN_CATEGORIES: ReadonlySet<StockMainCategory> = new Set<StockMainCategory>([
+  'Hydraulic hoses',
+  'Hydraulic fittings and adapters',
+  'Hydraulic couplings',
+  'Hydraulic accessories',
+  'Hydraulic components',
+  'Other workshop consumables',
+  'Unclassified',
+]);
+
+export const VALID_STOCK_ALERT_STATUSES: ReadonlySet<StockAlertStatus> = new Set<StockAlertStatus>([
+  'CRITICAL',
+  'REORDER',
+  'LOW STOCK',
+  'ADEQUATE',
+  'NO MIN',
+]);
+
+export function safeMainCategory(val: unknown): StockMainCategory {
+  return typeof val === 'string' && VALID_STOCK_MAIN_CATEGORIES.has(val as StockMainCategory)
+    ? (val as StockMainCategory)
+    : 'Unclassified';
+}
+
+export function safeFastMoverStatus(val: unknown): FastMoverStatus {
+  return val === 'FAST MOVER' ? 'FAST MOVER' : 'NON-FAST MOVER';
+}
+
+export function safeStockAlertStatus(val: unknown): StockAlertStatus {
+  return typeof val === 'string' && VALID_STOCK_ALERT_STATUSES.has(val as StockAlertStatus)
+    ? (val as StockAlertStatus)
+    : 'NO MIN';
+}
+
 export function cleanStr(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
   return val.trim().slice(0, maxLen);
@@ -68,6 +105,21 @@ export function shortHash(input: string): string {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(36);
+}
+
+export function isValidFirestoreDocId(id: unknown): id is string {
+  return (
+    typeof id === 'string' &&
+    id.length >= 1 &&
+    id.length <= LIMITS.id &&
+    /^[a-zA-Z0-9_-]+$/.test(id)
+  );
+}
+
+export function isFirestoreTimestampLike(val: unknown): boolean {
+  if (!val || typeof val !== 'object') return false;
+  const obj = val as { toMillis?: unknown; seconds?: unknown };
+  return typeof obj.toMillis === 'function' || typeof obj.seconds === 'number';
 }
 
 export function makeSafeDocId(raw: string): string {
@@ -120,19 +172,25 @@ export function sanitizeFittingInput(input: Partial<FittingInput>): FittingInput
     isSample: Boolean(input.isSample),
   };
   if (input.stockItemCode !== undefined) base.stockItemCode = cleanStr(input.stockItemCode, 120);
-  if (input.mainCategory !== undefined) base.mainCategory = input.mainCategory;
+  if (input.mainCategory !== undefined) {
+    base.mainCategory = safeMainCategory(input.mainCategory);
+  }
   if (input.subcategory !== undefined) base.subcategory = cleanStr(input.subcategory, 100);
-  if (input.brand !== undefined) base.brand = normalizeBrandName(cleanStr(input.brand, 100));
+  if (input.brand !== undefined) base.brand = cleanStr(normalizeBrandName(cleanStr(input.brand, 100)), 100);
   if (input.uom !== undefined) base.uom = cleanStr(input.uom, 40);
-  if (typeof input.avgMonthlyDemand === 'number') base.avgMonthlyDemand = input.avgMonthlyDemand;
-  if (typeof input.averageCost === 'number') base.averageCost = input.averageCost;
-  if (typeof input.qtyOnHand === 'number') base.qtyOnHand = input.qtyOnHand;
-  if (typeof input.minStock === 'number') base.minStock = input.minStock;
-  if (typeof input.maxStock === 'number') base.maxStock = input.maxStock;
+  if (typeof input.avgMonthlyDemand === 'number') base.avgMonthlyDemand = sanitizeNum(input.avgMonthlyDemand);
+  if (typeof input.averageCost === 'number') base.averageCost = sanitizeNum(input.averageCost);
+  if (typeof input.qtyOnHand === 'number') base.qtyOnHand = sanitizeNum(input.qtyOnHand);
+  if (typeof input.minStock === 'number') base.minStock = sanitizeNum(input.minStock);
+  if (typeof input.maxStock === 'number') base.maxStock = sanitizeNum(input.maxStock);
   if (input.binLocation !== undefined) base.binLocation = cleanStr(input.binLocation, 60);
   if (input.bulkLocation !== undefined) base.bulkLocation = cleanStr(input.bulkLocation, 60);
-  if (input.fastMoverStatus !== undefined) base.fastMoverStatus = input.fastMoverStatus;
-  if (input.stockAlertStatus !== undefined) base.stockAlertStatus = input.stockAlertStatus;
+  if (input.fastMoverStatus !== undefined) {
+    base.fastMoverStatus = safeFastMoverStatus(input.fastMoverStatus);
+  }
+  if (input.stockAlertStatus !== undefined) {
+    base.stockAlertStatus = safeStockAlertStatus(input.stockAlertStatus);
+  }
   return base;
 }
 
@@ -150,7 +208,7 @@ export async function fetchCatalogueSearchIndex(maxDocs = 25000): Promise<Fittin
         : query(collection(db, path), limit(batchLimit));
       const snap: QuerySnapshot<DocumentData> = await getDocs(batchQuery);
       for (const d of snap.docs) {
-        results.push(d.data() as FittingRecord);
+        results.push({ ...(d.data() as FittingRecord), id: d.id });
       }
       if (snap.docs.length < batchLimit) {
         break;
@@ -168,7 +226,7 @@ export async function fetchHazmatStockIndex(maxDocs = 5000): Promise<HazmatStock
   const path = 'hazmatStock';
   try {
     const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
-    return snap.docs.map((d) => d.data() as HazmatStockRecord);
+    return snap.docs.map((d) => ({ ...(d.data() as HazmatStockRecord), id: d.id }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -178,7 +236,7 @@ export async function fetchGatesReferencesIndex(maxDocs = 1000): Promise<GatesRe
   const path = 'gatesReferences';
   try {
     const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
-    return snap.docs.map((d) => d.data() as GatesReferenceRecord);
+    return snap.docs.map((d) => ({ ...(d.data() as GatesReferenceRecord), id: d.id }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -197,8 +255,10 @@ export async function fetchAppSettings(): Promise<AppSettings | null> {
 export async function fetchStockItemsIndex(): Promise<StockItemRecord[]> {
   const path = 'stockItems';
   try {
-    const snap = await getDocs(query(collection(db, path), orderBy('avgMonthlyDemand', 'desc')));
-    return snap.docs.map((d) => d.data() as StockItemRecord);
+    const snap = await getDocs(collection(db, path));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as StockItemRecord), id: d.id }))
+      .sort((a, b) => (b.avgMonthlyDemand || 0) - (a.avgMonthlyDemand || 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -307,18 +367,22 @@ function makeFittingDedupKey(input: {
   return `C:${j}|${g}|${r}|${s}|${st}`;
 }
 
-export async function bulkImportFittings(
+export interface BulkFittingOperation {
+  type: 'set' | 'update';
+  id: string;
+  data: FittingInput;
+}
+
+export function planBulkFittingOperations(
   rows: FittingInput[],
   mode: 'skip-duplicates' | 'update-duplicates',
-  existingCatalogue: FittingRecord[],
-  onProgress?: (processed: number, total: number) => void
-): Promise<BulkImportSummary> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
-
+  existingCatalogue: FittingRecord[]
+): { operations: BulkFittingOperation[]; summary: BulkImportSummary } {
+  const existingById = new Map<string, FittingRecord>();
   const existingByKey = new Map<string, FittingRecord>();
   const existingByJachris = new Map<string, FittingRecord[]>();
   for (const rec of existingCatalogue) {
+    existingById.set(rec.id, rec);
     existingByKey.set(makeFittingDedupKey(rec), rec);
     const j = rec.jachrisCode.trim().toUpperCase();
     if (j) {
@@ -329,13 +393,9 @@ export async function bulkImportFittings(
   }
 
   const seenInBatch = new Set<string>();
+  const seenDocIds = new Set<string>();
   const summary: BulkImportSummary = { inserted: 0, updated: 0, skipped: 0, errors: 0 };
-
-  const operations: Array<{
-    type: 'set' | 'update';
-    id: string;
-    data: FittingInput;
-  }> = [];
+  const operations: BulkFittingOperation[] = [];
 
   for (const rawRow of rows) {
     const clean = sanitizeFittingInput({ ...rawRow, isSample: false });
@@ -379,19 +439,43 @@ export async function bulkImportFittings(
       }
     }
 
+    const deterministicId = makeDeterministicFittingId(clean);
+    if (!existing) {
+      existing = existingById.get(deterministicId);
+    }
+
     if (existing) {
-      if (mode === 'skip-duplicates') {
+      if (mode === 'skip-duplicates' || seenDocIds.has(existing.id)) {
         summary.skipped++;
         continue;
       }
+      seenDocIds.add(existing.id);
       operations.push({ type: 'update', id: existing.id, data: clean });
       summary.updated++;
     } else {
-      const id = makeDeterministicFittingId(clean);
-      operations.push({ type: 'set', id, data: clean });
+      if (seenDocIds.has(deterministicId)) {
+        summary.skipped++;
+        continue;
+      }
+      seenDocIds.add(deterministicId);
+      operations.push({ type: 'set', id: deterministicId, data: clean });
       summary.inserted++;
     }
   }
+
+  return { operations, summary };
+}
+
+export async function bulkImportFittings(
+  rows: FittingInput[],
+  mode: 'skip-duplicates' | 'update-duplicates',
+  existingCatalogue: FittingRecord[],
+  onProgress?: (processed: number, total: number) => void
+): Promise<BulkImportSummary> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  const { operations, summary } = planBulkFittingOperations(rows, mode, existingCatalogue);
 
   const CHUNK_SIZE = 380;
   for (let i = 0; i < operations.length; i += CHUNK_SIZE) {

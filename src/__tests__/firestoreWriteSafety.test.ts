@@ -1,0 +1,397 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LIMITS,
+  makeDeterministicFittingId,
+  planBulkFittingOperations,
+  sanitizeFittingInput,
+} from '../lib/services/catalogueCore';
+import {
+  ALLOWED_STOCK_ITEM_KEYS,
+  canSafelyUpdateExistingFittingDoc,
+  canSafelyUpdateExistingStockDoc,
+  sanitizeStockItemInput,
+} from '../lib/firestoreService';
+import { buildStockImportPreview } from '../lib/spreadsheet';
+import { DEFAULT_FAST_MOVER_SETTINGS } from '../lib/stockClassifier';
+import { FittingInput, FittingRecord, StockItemInput } from '../types/fitting';
+
+function makeExistingRecord(overrides: Partial<FittingRecord>): FittingRecord {
+  const base: FittingInput = {
+    jachrisCode: '',
+    regularCode: '',
+    category: 'JIC',
+    description: 'Test hydraulic fitting',
+    size: '1/2" (-8)',
+    angle: 'Straight',
+    hoseType: '',
+    gatesCode: '',
+    supplierItemCode: '',
+    threadType: 'JIC 37° Flare',
+    connectionType: 'Female Swivel',
+    technicalNotes: '',
+    isSample: false,
+    ...overrides,
+  };
+  const id =
+    overrides.id ||
+    makeDeterministicFittingId({
+      jachrisCode: base.jachrisCode,
+      regularCode: base.regularCode,
+      gatesCode: base.gatesCode,
+      supplierItemCode: base.supplierItemCode,
+      stockItemCode: base.stockItemCode,
+    });
+  return {
+    id,
+    ...base,
+    createdBy: 'test-admin',
+  };
+}
+
+describe('Firestore write safety & deterministic ID collision guards', () => {
+  it('never emits batch.set for an existing document ID even when dedup keys differ', () => {
+    const existing = makeExistingRecord({
+      jachrisCode: '',
+      gatesCode: '',
+      regularCode: 'G14S',
+      supplierItemCode: 'HAZ-G14S',
+    });
+    // Incoming row lacks supplierItemCode, so makeFittingDedupKey differs (C:||G14S|| vs C:||G14S|HAZG14S|),
+    // wait: if supplierItemCode is blank, makeDeterministicFittingId differs too UNLESS the existing doc
+    // originally shared the same deterministic ID (e.g. from pre-enrichment creation).
+    const preEnrichedId = makeDeterministicFittingId({
+      jachrisCode: '',
+      regularCode: 'G14S',
+      gatesCode: '',
+      supplierItemCode: '',
+    });
+    const enrichedExistingWithSameId: FittingRecord = {
+      ...existing,
+      id: preEnrichedId,
+      supplierItemCode: 'HAZ-G14S',
+      brand: 'Parker',
+    };
+
+    const incoming: FittingInput = {
+      jachrisCode: '',
+      regularCode: 'G14S',
+      category: 'BSP / BSPP / BSPT',
+      description: '1/4" BSPP Swivel Female',
+      size: '1/4" (-4)',
+      angle: 'Straight',
+      hoseType: '',
+      gatesCode: '',
+      supplierItemCode: '',
+      threadType: 'BSPP',
+      connectionType: 'Female Swivel',
+      technicalNotes: '',
+      isSample: false,
+    };
+
+    const skipPlan = planBulkFittingOperations([incoming], 'skip-duplicates', [enrichedExistingWithSameId]);
+    expect(skipPlan.operations).toHaveLength(0);
+    expect(skipPlan.summary.inserted).toBe(0);
+    expect(skipPlan.summary.skipped).toBe(1);
+
+    const updatePlan = planBulkFittingOperations([incoming], 'update-duplicates', [enrichedExistingWithSameId]);
+    expect(updatePlan.operations).toHaveLength(1);
+    expect(updatePlan.operations[0].type).toBe('update');
+    expect(updatePlan.operations[0].id).toBe(preEnrichedId);
+    expect(updatePlan.summary.inserted).toBe(0);
+    expect(updatePlan.summary.updated).toBe(1);
+  });
+
+  it('guards cross-bundle colliding deterministic fitting IDs against duplicate batch writes', () => {
+    const collidingInputs: FittingInput[] = [
+      {
+        jachrisCode: '',
+        regularCode: 'CJXMSFSMR12L10',
+        category: 'DIN',
+        description: 'DIN Heavy/Light Male Stud',
+        size: '-10',
+        angle: 'Straight',
+        hoseType: '',
+        gatesCode: '',
+        supplierItemCode: 'G12L',
+        threadType: 'Metric DIN',
+        connectionType: 'Male',
+        technicalNotes: '',
+        isSample: false,
+      },
+      {
+        jachrisCode: '',
+        regularCode: '8T-4983',
+        category: 'CAT / OEM',
+        description: 'CAT O-Ring Face Seal Fitting',
+        size: '-12',
+        angle: 'Straight',
+        hoseType: '',
+        gatesCode: '',
+        supplierItemCode: '',
+        threadType: 'ORFS',
+        connectionType: 'Male',
+        technicalNotes: '',
+        isSample: false,
+      },
+      {
+        jachrisCode: '',
+        regularCode: 'A562409-1616',
+        category: 'Adapter / plug',
+        description: 'Mining / OEM Adapter',
+        size: '-16',
+        angle: 'Straight',
+        hoseType: '',
+        gatesCode: '',
+        supplierItemCode: '',
+        threadType: '',
+        connectionType: '',
+        technicalNotes: '',
+        isSample: false,
+      },
+      {
+        jachrisCode: '',
+        regularCode: '5TB-48-32',
+        category: 'Adapter / plug',
+        description: 'Mining / OEM Adapter',
+        size: '-32',
+        angle: 'Straight',
+        hoseType: '',
+        gatesCode: '',
+        supplierItemCode: '',
+        threadType: '',
+        connectionType: '',
+        technicalNotes: '',
+        isSample: false,
+      },
+      {
+        jachrisCode: '',
+        regularCode: 'CPXP2020FP90L180',
+        category: 'SAE flange (C62)',
+        description: 'Flange 90 deg Long',
+        size: '-20',
+        angle: '90°',
+        hoseType: '',
+        gatesCode: '',
+        supplierItemCode: '',
+        threadType: 'SAE Code 62',
+        connectionType: 'Flange',
+        technicalNotes: '',
+        isSample: false,
+      },
+    ];
+
+    const existingRecords = collidingInputs.map((item) => makeExistingRecord(item));
+    const reimportRows = collidingInputs.map((item, idx) => ({
+      ...item,
+      // Even if a later bundle supplies whitespace variants or sample docs with same deterministic ID:
+      regularCode: ` ${item.regularCode} `,
+      isSample: idx % 2 === 1,
+    }));
+
+    const plan = planBulkFittingOperations(reimportRows, 'skip-duplicates', existingRecords);
+    expect(plan.operations.filter((o) => o.type === 'set')).toHaveLength(0);
+    expect(plan.summary.skipped).toBe(collidingInputs.length);
+
+    // Also test intra-batch collision with whitespace/punctuation variants hashing to different dedup keys or same doc id
+    const duplicateBatchPlan = planBulkFittingOperations(
+      [collidingInputs[0], { ...collidingInputs[0], description: 'Updated desc' }],
+      'update-duplicates',
+      []
+    );
+    const seenIds = new Set<string>();
+    for (const op of duplicateBatchPlan.operations) {
+      expect(seenIds.has(op.id)).toBe(false);
+      seenIds.add(op.id);
+      expect(op.id.length).toBeLessThanOrEqual(LIMITS.id);
+      expect(op.id).toMatch(/^[a-zA-Z0-9_-]+$/);
+    }
+  });
+
+  it('links stock import rows to existing catalogue entries via stockItemCode', () => {
+    const existingFitting = makeExistingRecord({
+      id: 'fit_CUSTOM_STOCK_LINK_1',
+      jachrisCode: '',
+      regularCode: 'CUSTOM-UNUSUAL-REG',
+      stockItemCode: 'MIN-998877',
+    });
+
+    const preview = buildStockImportPreview(
+      'test_stock.csv',
+      [
+        {
+          rowNumber: 2,
+          itemCode: 'MIN-998877',
+          description: 'HYD HOSE FITTING 1/2" JIC FEM 90',
+          apn: '',
+          uomCode: 'EA',
+          itemTypeCode: 'S',
+          movementTypeCode: 'F',
+          buyerCode: '01',
+          brand: 'Gates',
+          conditionCode: 'N',
+          warehouseCode: 'MAIN',
+          avgMonthlyDemand: 10,
+          averageCost: 12.5,
+          binLocation: 'A1',
+          bulkLocation: '',
+          minStock: 4,
+          maxStock: 20,
+          qtyOnHand: 8,
+          missingFields: [],
+          rawWarnings: [],
+        },
+      ],
+      [],
+      [existingFitting],
+      DEFAULT_FAST_MOVER_SETTINGS
+    );
+
+    expect(preview.previewItems).toHaveLength(1);
+    expect(preview.previewItems[0].record.fittingId).toBe('fit_CUSTOM_STOCK_LINK_1');
+  });
+
+  it('enforces firestore.rules string and ID bounds in sanitizeFittingInput', () => {
+    const sanitized = sanitizeFittingInput({
+      jachrisCode: 'J'.repeat(200),
+      regularCode: 'R'.repeat(200),
+      gatesCode: 'G'.repeat(200),
+      supplierItemCode: 'S'.repeat(200),
+      description: 'D'.repeat(800),
+      technicalNotes: 'N'.repeat(2000),
+      category: 'C'.repeat(120),
+      size: 'Z'.repeat(100),
+      angle: 'A'.repeat(100),
+      hoseType: 'H'.repeat(120),
+      threadType: 'T'.repeat(120),
+      connectionType: 'K'.repeat(120),
+      stockItemCode: 'K'.repeat(200),
+      brand: 'Fluiconnecto',
+      qtyOnHand: Number.NaN,
+      avgMonthlyDemand: Number.POSITIVE_INFINITY,
+    });
+
+    expect(sanitized.jachrisCode.length).toBeLessThanOrEqual(LIMITS.jachrisCode);
+    expect(sanitized.regularCode.length).toBeLessThanOrEqual(LIMITS.regularCode);
+    expect(sanitized.gatesCode.length).toBeLessThanOrEqual(LIMITS.gatesCode);
+    expect(sanitized.supplierItemCode.length).toBeLessThanOrEqual(LIMITS.supplierItemCode);
+    expect(sanitized.description.length).toBeLessThanOrEqual(LIMITS.description);
+    expect(sanitized.technicalNotes.length).toBeLessThanOrEqual(LIMITS.technicalNotes);
+    expect(sanitized.qtyOnHand).toBe(0);
+    expect(sanitized.avgMonthlyDemand).toBe(0);
+  });
+
+  it('produces complete firestore.rules-compliant stockItems payloads from dirty/legacy input', () => {
+    const dirtyLegacy = {
+      itemCode: 'HHW-001',
+      description: 'X'.repeat(700),
+      apn: null,
+      uomCode: undefined,
+      itemTypeCode: '',
+      movementTypeCode: '',
+      buyerCode: '',
+      brand: 'GATES',
+      conditionCode: '',
+      warehouseCode: '',
+      avgMonthlyDemand: Number.NaN,
+      averageCost: Number.POSITIVE_INFINITY,
+      binLocation: '',
+      bulkLocation: '',
+      minStock: 0,
+      maxStock: 0,
+      qtyOnHand: 5,
+      mainCategory: 'LegacyUnknownCategory',
+      subcategory: '',
+      classificationConfidence: 'INVALID',
+      categoryOverridden: 0,
+      requiresReview: 1,
+      reviewReason: 'R'.repeat(450),
+      hasMissingInfo: null,
+      missingFields: 'not-an-array',
+      fastMoverStatus: 'UNKNOWN',
+      stockAlertStatus: 'WEIRD',
+      recommendedReplenishment: Number.NaN,
+      jachrisCode: '',
+      regularCode: '',
+      gatesCode: '',
+      supplierItemCode: '',
+      fittingId: '',
+      size: '',
+      angle: '',
+      hoseType: '',
+      threadType: '',
+      connectionType: '',
+      importBatchId: '',
+    } as unknown as StockItemInput;
+
+    const sanitized = sanitizeStockItemInput(dirtyLegacy);
+    const fullKeys = new Set([...Object.keys(sanitized), 'id', 'createdBy', 'createdAt', 'updatedAt']);
+
+    expect(fullKeys.size).toBe(ALLOWED_STOCK_ITEM_KEYS.size);
+    for (const k of ALLOWED_STOCK_ITEM_KEYS) {
+      expect(fullKeys.has(k)).toBe(true);
+    }
+
+    expect(sanitized.description.length).toBe(500);
+    expect(sanitized.reviewReason.length).toBe(300);
+    expect(sanitized.avgMonthlyDemand).toBe(0);
+    expect(sanitized.averageCost).toBe(0);
+    expect(sanitized.mainCategory).toBe('Unclassified');
+    expect(sanitized.subcategory).toBe('Unclassified');
+    expect(sanitized.classificationConfidence).toBe('LOW');
+    expect(sanitized.fastMoverStatus).toBe('NON-FAST MOVER');
+    expect(sanitized.stockAlertStatus).toBe('NO MIN');
+    expect(sanitized.recommendedReplenishment).toBeNull();
+    expect(sanitized.missingFields).toEqual([]);
+    expect(sanitized.importBatchId).toBe('batch_manual');
+    expect(typeof sanitized.categoryOverridden).toBe('boolean');
+    expect(typeof sanitized.requiresReview).toBe('boolean');
+    expect(typeof sanitized.hasMissingInfo).toBe('boolean');
+  });
+
+  it('guards stockItems and fittings updates against missing timestamps, mismatched IDs, or legacy extra keys', () => {
+    const validRawStock = {
+      id: 'stk_HHW_123',
+      createdBy: 'zKpLiHsACFWHdl6r9lNLR1CGYZF2',
+      createdAt: { seconds: 1700000000, nanoseconds: 0 },
+      itemCode: 'HHW-123',
+    };
+    expect(canSafelyUpdateExistingStockDoc('stk_HHW_123', validRawStock)).toBe(true);
+    expect(canSafelyUpdateExistingStockDoc('stk_OTHER', validRawStock)).toBe(false);
+    expect(
+      canSafelyUpdateExistingStockDoc('stk_HHW_123', {
+        ...validRawStock,
+        createdBy: 'david@gmail.com',
+      })
+    ).toBe(false);
+    expect(
+      canSafelyUpdateExistingStockDoc('stk_HHW_123', {
+        ...validRawStock,
+        createdAt: null,
+      })
+    ).toBe(false);
+    expect(
+      canSafelyUpdateExistingStockDoc('stk_HHW_123', {
+        ...validRawStock,
+        legacyExtraCol: 'ghost',
+      })
+    ).toBe(false);
+    expect(canSafelyUpdateExistingStockDoc('bad$id', { ...validRawStock, id: 'bad$id' })).toBe(
+      false
+    );
+
+    const validRawFitting = {
+      id: 'fit_12GS_abc',
+      createdBy: 'zKpLiHsACFWHdl6r9lNLR1CGYZF2',
+      createdAt: { toMillis: () => 1700000000000 },
+      gatesCode: '12GS',
+    };
+    expect(canSafelyUpdateExistingFittingDoc('fit_12GS_abc', validRawFitting)).toBe(true);
+    expect(
+      canSafelyUpdateExistingFittingDoc('fit_12GS_abc', {
+        ...validRawFitting,
+        extraLegacyField: true,
+      })
+    ).toBe(false);
+  });
+});
+

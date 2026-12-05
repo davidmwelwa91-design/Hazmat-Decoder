@@ -230,6 +230,7 @@ export async function reconcileCachedWorkspaceWithCloud(
       cachedItems: cached.catalogue,
       explicitWatermark: cached.watermarks?.fittings,
       cloudWatermark: fittingsWm,
+      includeDocId: true,
       fullFetcher: () => fetchCatalogueSearchIndex(),
     }),
     reconcileCollectionWithCloud<StockItemRecord>({
@@ -237,6 +238,7 @@ export async function reconcileCachedWorkspaceWithCloud(
       cachedItems: cached.stockItems || [],
       explicitWatermark: cached.watermarks?.stockItems,
       cloudWatermark: stockItemsWm,
+      includeDocId: true,
       fullFetcher: () => fetchStockItemsIndex().catch(() => cached.stockItems || []),
       postProcess: (items) =>
         [...items].sort((a, b) => (b.avgMonthlyDemand || 0) - (a.avgMonthlyDemand || 0)),
@@ -246,6 +248,7 @@ export async function reconcileCachedWorkspaceWithCloud(
       cachedItems: cached.hazmatStock || [],
       explicitWatermark: cached.watermarks?.hazmatStock,
       cloudWatermark: hazmatStockWm,
+      includeDocId: true,
       fullFetcher: () => fetchHazmatStockIndex().catch(() => cached.hazmatStock || []),
     }),
     gatesNeedFull

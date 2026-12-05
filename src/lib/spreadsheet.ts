@@ -109,7 +109,7 @@ export interface HazmatLogoImage {
   height: number;
 }
 
-const HAZMAT_LOGO_ASSET_URL = '/assets/aistudio/download__1__b52e4d97.webp';
+const HAZMAT_LOGO_ASSET_URL = '/assets/aistudio/1001578713_096a57aa.png';
 
 function sanitizeCsvTextCell(value: string): string {
   if (/^[=+\t\r@]/.test(value)) {
@@ -204,7 +204,7 @@ export function buildAiResultsExportRows(
 
 export function exportAiResultsToCsv(
   results: AiOrderLineResult[],
-  filename = 'hazmat_decoded_order.csv',
+  filename = 'hydraforge_decoded_order.csv',
   pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' }
 ) {
   const rows = buildAiResultsExportRows(results, pricingOptions).map((row) => {
@@ -305,7 +305,7 @@ export async function buildAiResultsWorkbook(
   const lastColLetter = String.fromCharCode(64 + colCount);
 
   const wb = new ExcelJSLib.Workbook();
-  wb.creator = 'Hazmat Hydraulics';
+  wb.creator = 'HydraForge';
   wb.created = new Date();
 
   const ws = wb.addWorksheet('Decoded Order', {
@@ -381,7 +381,7 @@ export async function buildAiResultsWorkbook(
     });
   } else {
     const fallbackBrandCell = ws.getCell('A1');
-    fallbackBrandCell.value = 'HAZMAT';
+    fallbackBrandCell.value = 'HYDRAFORGE';
     fallbackBrandCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FF0F172A' } };
     fallbackBrandCell.alignment = { horizontal: 'center', vertical: 'middle' };
   }
@@ -389,7 +389,7 @@ export async function buildAiResultsWorkbook(
   // Title & Metadata in C1:{lastCol}4
   ws.mergeCells(`C1:${lastColLetter}1`);
   const titleCell = ws.getCell('C1');
-  titleCell.value = 'HAZMAT HYDRAULICS — DECODED ORDER SCHEDULE';
+  titleCell.value = 'HYDRAFORGE — DECODED ORDER SCHEDULE';
   titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FF0F172A' } };
   titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
 
@@ -586,7 +586,7 @@ export async function buildAiResultsWorkbook(
 
 export async function exportAiResultsToExcel(
   results: AiOrderLineResult[],
-  filename = 'hazmat_decoded_order.xlsx',
+  filename = 'hydraforge_decoded_order.xlsx',
   pricingOptions: AiExportPricingOptions = { pricingSource: 'NONE' }
 ): Promise<void> {
   const logoImage = await loadHazmatLogoPng();
@@ -1116,7 +1116,7 @@ export function buildStockImportPreview(
   const fittingByExactCode = new Map<string, FittingRecord>();
   const fittingByCompactCode = new Map<string, FittingRecord>();
   for (const f of existingCatalogue) {
-    for (const c of [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]) {
+    for (const c of [f.stockItemCode || '', f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode]) {
       const trimmed = c.trim().toUpperCase();
       if (!trimmed) continue;
       if (!fittingByExactCode.has(trimmed)) fittingByExactCode.set(trimmed, f);

@@ -183,6 +183,14 @@ export function expandCodeAliases(raw: string): string[] {
       out.add(`5TB/${flui5tb[1]}-${flui5tb[2]}`);
     }
 
+    // Hazmat Metric DIN 24° METM / METF hyphen normalization (e.g. METM16-S08 -> METM16S08)
+    const metMatch = c.match(/^(MET[MF])(45|90)?(\d{2})([LS])(\d{2})$/);
+    if (metMatch) {
+      const [, prefix, ang = '', tube, series, hose] = metMatch;
+      out.add(`${prefix}${ang}${tube}${series}${hose}`);
+      out.add(`${prefix}${ang}${tube}-${series}${hose}`);
+    }
+
     // Parker Ermeto EO DIN unions (G06L..G42L, G06S..G38S)
     const parkerEo = c.match(/^(?:EO)?G(\d{1,2})([LS])$/);
     if (parkerEo) {
@@ -1223,14 +1231,73 @@ export function interpretFittingPattern(
         detectedConnectionType ||
         (upper.startsWith('JICF') || upper.includes('FJX') ? 'Female JIC 37° Swivel' : 'Male JIC 37° Flare');
       tokens.push({ token: upper.includes('FJX') ? 'FJX' : upper.startsWith('JIC') ? 'JIC' : 'J', meaning: 'JIC 37° Flare (SAE J514)' });
-    } else if (upper.includes('DKOL') || upper.includes('FDLOR') || upper.includes('DL') || /^MET[FM]?(?:45|90)?\d{2}L/.test(upper)) {
+    } else if (/^MET[MF]/.test(upper)) {
+      const mMet = upper.match(/^(MET[MF])(?:45|90)?-?(\d{2})?-?(L|S)?-?(\d{2})?/i);
+      const prefix = mMet?.[1]?.toUpperCase() || 'METM';
+      const isMale = prefix === 'METM';
+      const tubeOd = mMet?.[2] || '';
+      const series = (mMet?.[3] || '').toUpperCase();
+      const hoseDash = mMet?.[4] || '';
+      const dinThreadMap: Record<string, string> = {
+        '06L': 'M12×1.5',
+        '08L': 'M14×1.5',
+        '10L': 'M16×1.5',
+        '12L': 'M18×1.5',
+        '15L': 'M22×1.5',
+        '18L': 'M26×1.5',
+        '22L': 'M30×2.0',
+        '28L': 'M36×2.0',
+        '35L': 'M45×2.0',
+        '42L': 'M52×2.0',
+        '06S': 'M14×1.5',
+        '08S': 'M16×1.5',
+        '10S': 'M18×1.5',
+        '12S': 'M20×1.5',
+        '14S': 'M22×1.5',
+        '16S': 'M24×1.5',
+        '20S': 'M30×2.0',
+        '25S': 'M36×2.0',
+        '30S': 'M42×2.0',
+        '38S': 'M52×2.0',
+      };
+      const seriesKey = tubeOd && series ? `${tubeOd}${series}` : '';
+      const threadSpec = seriesKey ? dinThreadMap[seriesKey] : undefined;
+
+      detectedBrand = detectedBrand || 'Hazmat';
+      detectedStandard = series === 'L' ? 'DIN Light Series' : 'DIN Heavy Series';
+      detectedConnectionType =
+        detectedConnectionType ||
+        (isMale
+          ? `Male Metric DIN 24° Cone (${series === 'L' ? 'Light L' : series === 'S' ? 'Heavy S' : 'DIN 2353'})`
+          : `Female DIN 24° Swivel O-Ring (${series === 'L' ? 'Light DKOL' : series === 'S' ? 'Heavy DKOS' : 'DIN 2353'})`);
+
+      tokens.push({
+        token: prefix,
+        meaning: isMale
+          ? 'Male Metric DIN 24° Cone Stud/Insert (Hazmat METM)'
+          : 'Female Metric DIN 24° Swivel O-Ring (Hazmat METF / DKO)',
+      });
+      if (seriesKey) {
+        tokens.push({
+          token: seriesKey,
+          meaning: `${Number(tubeOd)} mm Tube OD DIN 24° ${series === 'L' ? 'Light (L)' : 'Heavy (S)'}${threadSpec ? ` (${threadSpec})` : ''}`,
+        });
+      }
+      if (hoseDash && DASH_INCH_MAP[hoseDash]) {
+        detectedSize = DASH_INCH_MAP[hoseDash];
+        tokens.push({
+          token: hoseDash,
+          meaning: `Hose Dash ${detectedSize}`,
+        });
+      }
+    } else if (upper.includes('DKOL') || upper.includes('FDLOR') || /\b\d{2}L\b/.test(upper)) {
       detectedStandard = 'DIN Light Series';
       detectedConnectionType = detectedConnectionType || 'Female DIN 24° Cone O-Ring (Light)';
-      tokens.push({ token: upper.includes('FDLOR') ? 'FDLOR' : upper.startsWith('MET') ? 'MET..L' : 'DKOL', meaning: 'DIN 24° Cone Light Series (L)' });
-    } else if (upper.includes('DKOS') || upper.includes('FDHOR') || upper.includes('DS') || /^MET[FM]?(?:45|90)?\d{2}S/.test(upper)) {
+      tokens.push({ token: upper.includes('FDLOR') ? 'FDLOR' : 'DKOL', meaning: 'DIN 24° Cone Light Series (L)' });
+    } else if (upper.includes('DKOS') || upper.includes('FDHOR') || /\b\d{2}S\b/.test(upper)) {
       detectedStandard = 'DIN Heavy Series';
       detectedConnectionType = detectedConnectionType || 'Female DIN 24° Cone O-Ring (Heavy)';
-      tokens.push({ token: upper.includes('FDHOR') ? 'FDHOR' : upper.startsWith('MET') ? 'MET..S' : 'DKOS', meaning: 'DIN 24° Cone Heavy Series (S)' });
+      tokens.push({ token: upper.includes('FDHOR') ? 'FDHOR' : 'DKOS', meaning: 'DIN 24° Cone Heavy Series (S)' });
     } else if (upper.startsWith('BSPF') || upper.startsWith('BSPM') || upper.includes('FBSP') || upper.includes('MBSP') || upper.includes('BSPP')) {
       detectedStandard = 'BSPP';
       detectedConnectionType = detectedConnectionType || 'BSPP 60° Cone / Parallel Pipe';

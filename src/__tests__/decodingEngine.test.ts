@@ -353,6 +353,19 @@ describe('Fast local resolution, inverted-index description match & compact AI r
     expect(decodeSingleCodeFast('F6894', g1Index).exactMatch?.id).toBe('gates-24g1');
     expect(decodeSingleCodeFast('HHW00038', g1Index).exactMatch?.id).toBe('gates-24g1');
   });
+
+  it('distinguishes METM (Male DIN 24° Cone) from METF (Female DIN 24° Swivel) with exact tube OD threads', () => {
+    const metm = interpretFittingPattern('METM16S08');
+    expect(metm?.detectedStandard).toBe('DIN Heavy Series');
+    expect(metm?.detectedConnectionType).toContain('Male Metric DIN 24° Cone');
+    expect(metm?.detectedSize).toBe('-08 (1/2")');
+    expect(metm?.tokenBreakdown.some((t) => t.token === '16S' && t.meaning.includes('M24×1.5'))).toBe(true);
+
+    const metf = interpretFittingPattern('METF15L08');
+    expect(metf?.detectedStandard).toBe('DIN Light Series');
+    expect(metf?.detectedConnectionType).toContain('Female DIN 24° Swivel');
+    expect(metf?.tokenBreakdown.some((t) => t.token === '15L' && t.meaning.includes('M22×1.5'))).toBe(true);
+  });
 });
 
 

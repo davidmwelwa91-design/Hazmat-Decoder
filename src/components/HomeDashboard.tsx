@@ -1033,9 +1033,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
     const { exportAiResultsToCsv, exportAiResultsToExcel } = await import('../lib/spreadsheet');
     if (format === 'csv') {
-      exportAiResultsToCsv(aiResults, 'hazmat_decoded_order.csv', { pricingSource: 'NONE' });
+      exportAiResultsToCsv(aiResults, 'hydraforge_decoded_order.csv', { pricingSource: 'NONE' });
     } else {
-      await exportAiResultsToExcel(aiResults, 'hazmat_decoded_order.xlsx', { pricingSource: 'NONE' });
+      await exportAiResultsToExcel(aiResults, 'hydraforge_decoded_order.xlsx', { pricingSource: 'NONE' });
     }
   };
 
@@ -1055,9 +1055,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     setExportModalFormat(null);
     const { exportAiResultsToCsv, exportAiResultsToExcel } = await import('../lib/spreadsheet');
     if (format === 'csv') {
-      exportAiResultsToCsv(aiResults, `hazmat_decoded_order${suffix}.csv`, pricingOptions);
+      exportAiResultsToCsv(aiResults, `hydraforge_decoded_order${suffix}.csv`, pricingOptions);
     } else {
-      await exportAiResultsToExcel(aiResults, `hazmat_decoded_order${suffix}.xlsx`, pricingOptions);
+      await exportAiResultsToExcel(aiResults, `hydraforge_decoded_order${suffix}.xlsx`, pricingOptions);
     }
   };
 

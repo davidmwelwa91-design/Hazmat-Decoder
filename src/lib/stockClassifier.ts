@@ -228,9 +228,9 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   else if (/\bEFG5K\b|\b787TC\b|\bXT-?5\b|\bT60\b/.test(combined)) hoseType = '4/6-Spiral (5000 PSI)';
   else if (/\bEFG4K\b|\b721TC\b|\bXT-?3\b/.test(combined)) hoseType = '4-Spiral (4000 PSI)';
   else if (/\b857\b|\bXC2\b/.test(combined)) hoseType = 'Flame Resistant (857 / XC2)';
-  else if (/\b2SC\b|\bR2AT\b|\b2SN\b|\bHHWB\b|\b301SN\b|\b462-\b|\b471TC\b|\bT2SN\b|\bT2SC\b/.test(combined)) hoseType = '2-Wire Braid (2SC/R2AT)';
+  else if (/\b2SC\b|\bR2AT\b|\b2SN\b|\bHHWB\b|\bHHWC\b|\b301SN\b|\b462-\b|\b471TC\b|\bT2SN\b|\bT2SC\b/.test(combined)) hoseType = '2-Wire Braid (2SC/R2AT)';
   else if (/\b1SC\b|\bR1AT\b|\b1SN\b|\bHHWA\b|\b421SN\b|\bT1AT\b/.test(combined)) hoseType = '1-Wire Braid (1SC/R1AT)';
-  else if (/\bR4\b|\b505-|\bSUCTION\b/.test(combined)) hoseType = 'SAE 100R4 Suction';
+  else if (/\bR4\b|\bR4-\d+\b|\b505-|\bHIHF|\bSUCTION\b/.test(combined)) hoseType = 'SAE 100R4 Suction';
   else if (/\bPTFE\b|\bTEFLON\b/.test(combined)) hoseType = 'PTFE';
   else if (/\bGS\b/.test(combined) && uom !== 'MT') hoseType = 'GS GlobalSpiral';
 
@@ -241,7 +241,7 @@ function inferEngineeringAttributes(combined: string, uom: string): {
   else if (/\bBSPT\b/.test(combined)) threadType = 'BSPT';
   else if (/\bBSP\b|\bFBSP\b|\bMBSP\b|\b5TB\//.test(combined)) threadType = 'BSP';
   else if (/\bNPTF?\b/.test(combined)) threadType = 'NPT';
-  else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{2}LL?\d{2}\b/.test(combined)) threadType = 'DIN 24° Cone';
+  else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{1,2}LL?(?:\d{2})?\b/.test(combined)) threadType = 'DIN 24° Cone';
   else if (/\bC62\b|\bCODE\s*62\b|\bFLC\b/.test(combined)) threadType = 'SAE Code 62';
   else if (/\bC61\b|\bCODE\s*61\b|\bSAE FLANGE\b|\bFL\b|\b1P-45(?:7[6789]|82)\b/.test(combined)) threadType = 'SAE Code 61';
   else if (/\b1P-370[0-9]\b/.test(combined)) threadType = 'SAE Code 61 / Code 62';
@@ -345,7 +345,7 @@ export function classifyStockItem(row: {
   }
 
   // 3. Other workshop consumables
-  if (/\b(TAPE|PTFE TAPE|TEFLON TAPE|INSULATION TAPE|MASKING TAPE|THREAD TAPE)\b/.test(combined)) {
+  if (/\b(TAPE|PTFE TAPE|TEFLON TAPE|INSULATION TAPE|MASKING TAPE|THREAD TAPE|PIPE SEALANT|SEALANT;\s*PIPE)\b/.test(combined)) {
     return {
       mainCategory: 'Other workshop consumables',
       subcategory: 'Tapes',
@@ -416,7 +416,7 @@ export function classifyStockItem(row: {
 
   // 4. Hydraulic accessories (Guards, Sleeves, Protectors, Clamps, Ferrules/Connectors, O-rings, Seals)
   // Note: Check SGX spiral guards BEFORE fitting check because F69225 has "ADAPT 7/8IN JIC" text with SGX75 APN
-  if (/\bSGX\d*\b|SPIRAL GUARD|HOSE GUARD|SPRING GUARD|SPRINGWRAP|\bSG-\d+/.test(combined)) {
+  if (/\bSGX\d*\b|SPIRAL GUARD|HOSE GUARD|SPRING GUARD|SPRINGWRAP|\bSG-\d+|\bGUARD;\s*HOSE\b/.test(combined)) {
     return {
       mainCategory: 'Hydraulic accessories',
       subcategory: 'Hose guards',
@@ -461,7 +461,7 @@ export function classifyStockItem(row: {
     };
   }
 
-  if (/\b(CLAMP|STAUFF|T-BOLT|U-BOLT|P-CLIP|HOSE CLIP|WORM DRIVE|SADDLE CLAMP)\b/.test(combined)) {
+  if (/\b(CLAMP|STAUFF|T-BOLT|U-BOLT|P-CLIP|CLIP-P|HOSE CLIP|WORM DRIVE|SADDLE CLAMP|SADDLE\s*HOSE|HOSE;\s*SADDLE|SADDLE;\s*HOSE|HOSE;\s*ACC\s*STOP|HOSE STOP)\b/.test(combined)) {
     return {
       mainCategory: 'Hydraulic accessories',
       subcategory: 'Hose clamps',
@@ -501,7 +501,7 @@ export function classifyStockItem(row: {
   }
 
   if (
-    /\b(BONDED SEAL|DOWTY|HYDRAULIC SEAL|ROD SEAL|PISTON SEAL|OIL SEAL|WIPER SEAL|SEAL KIT|BACK[- ]?UP RING|COPPER WASHER|BBDS|MBDS)\b/.test(
+    /\b(BONDED SEAL|DOWTY|HYDRAULIC SEAL|ROD SEAL|PISTON SEAL|OIL SEAL|WIPER SEAL|SEAL KIT|SEAL;\s*KIT|BACK[- ]?UP RING|COPPER WASHER|BBDS|MBDS)\b/.test(
       combined
     )
   ) {
@@ -541,10 +541,10 @@ export function classifyStockItem(row: {
   }
 
   // 5. Hydraulic couplings
-  if (/\b(COUPLER|COUPLING|QUICK RELEASE|STUCCHI|FASTER|SNAP-TITE|MINIMESS|TEST POINT|CLAW)\b/.test(combined)) {
+  if (/\b(COUPLER|COUPLING|QUICK RELEASE|STUCCHI|FASTER|SNAP-TITE|MINIMESS|TEST POINT|CLAW|CAM\s*LOCK|CAMLOCK)\b|\b(?:DA|FA)\d{3}\b/.test(combined)) {
     let subcategory = 'Quick couplers';
     if (/\bFLAT[- ]?FACE\b/.test(combined)) subcategory = 'Flat-face couplers';
-    else if (/\bADAPT/.test(combined)) subcategory = 'Coupling adapters';
+    else if (/\bADAPT(?:OR|ER)?\b/.test(combined)) subcategory = 'Coupling adapters';
     else if (/\bFEMALE\b|\bFEM\b/.test(combined)) subcategory = 'Female couplers';
     else if (/\bMALE\b/.test(combined)) subcategory = 'Male couplers';
     return {
@@ -565,38 +565,44 @@ export function classifyStockItem(row: {
   // Crucial ERP distinction: Hose fittings often say "HOSE; 9/16IN JIC FEM SW STR; ..." with UOM=EACH and APN like 6GS6FJX.
   // Bulk hoses typically have UOM=MT / M / MTR / RL, or HR* bin location, or bulk hose APN codes (HHW*, EFG*, 1SC, 2SC, 4SH, etc.)
   const looksLikeFittingInsert =
-    /\b(JIC|BSP|BSPP|BSPT|ORFS|NPT|DIN|DKOL|DKOS|SAE|FLANGE|C61|C62|ADAPT|SWIVEL|FEMALE|FEM|MALE|FJX|FJ|MJ|MBSP|FBSP|FDL|FDS|ELBOW|TEE|PLUG|CAP|REDUCER|NIPPLE|BUSHING|UNION|CROSS|BULKHEAD|BANJO|HEX|INSERT|STEM|TAIL|\d+G\d*[MSFLX])\b/.test(
+    /\b(JIC|BSP|BSPP|BSPT|ORFS|NPT|DIN|DKOL|DKOS|SAE|C61|C62|ADAPT(?:OR|ER)?|SWIVEL|FEMALE|FEM|MALE|FJX|FJ|MJ|MBSP|FBSP|FDL|FDS|ELBOW|TEE|PLUG|CAP|REDUCER|NIPPLE|BUSHING|BUSH;\s*REDUCING|REDUCING BUSH|NUT;\s*SHORT\s*FLARED|HOSE;\s*STUD|UNION|CROSS|BULKHEAD|BANJO|HEX|INSERT|STEM|TAIL|\d+G\d*[MSFLX]|[WG]E\d{1,2}LL?(?:\d{2})?)\b/.test(
       combined
-    );
+    ) || (/\bFLANGE\b/.test(combined) && !/\bHOSE;\s*(?:FLANGED|DN\d+)/.test(combined));
   const isMeterUom = uom === 'MT' || uom === 'M' || uom === 'MTR' || uom === 'RL' || uom === 'FT';
   const hasBulkHoseCode =
-    /\b(HHWA|HHWB|HHWH|HHPL|HMS-?LT|EFG[3456]K|G1XH|G2XH|G4H|G6H|100R\d+|EN\s*85[367]|1SC|2SC|1SN|2SN|4SP|4SH|M2T|M3K|M4K|M5K|GMV|CHBN|CR1|CR2|MEGAFLEX|MEGATUFF|TUFF COAT|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356])\b/.test(
+    /\b(HHW[ABCH][A-Z0-9]*|HHPL[A-Z0-9]*|HIHF[A-Z0-9]*|HMS-?LT[A-Z0-9-]*|LEMMTH\d+M[A-Z0-9]*|CHBN\d+[A-Z0-9]*|EFG[3456]K|G1XH|G2XH|G4H|G6H|100R\d+|R4-\d+|EN\s*85[367]|1SC|2SC|1SN|2SN|4SP|4SH|M2T|M3K|M4K|M5K|GMV|CR1|CR2|MEGAFLEX|MEGATUFF|TUFF COAT|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356]|FLAV\d+|CDG(?:M|GS)[A-Z0-9]+)\b/.test(
       combined
     );
   const isHoseBin = bin.startsWith('HR');
+  const isHoseAccessoryToolNotHose = /\b(HOSE REEL|CUTTER|BLADE|LATCH|BEARING|SADDLE|MOUNTING|STRAPS?|TENSION|SPLITTER|NOZZLE|TOOL)\b/.test(
+    combined
+  );
 
   const isBulkOrAssyHose =
-    (hasBulkHoseCode && (isMeterUom || isHoseBin || !looksLikeFittingInsert)) ||
-    (isMeterUom && /\bHOSE\b/.test(combined)) ||
-    /\b(HOSE ASSY|HOSE ASSEMBLY|SUCTION HOSE|RETURN HOSE|WIRE BRAID HOSE|SPIRAL HOSE|HYDRAULIC HOSE)\b/.test(
-      combined
-    ) && (!looksLikeFittingInsert || isMeterUom);
+    !isHoseAccessoryToolNotHose &&
+    ((hasBulkHoseCode && (isMeterUom || isHoseBin || !looksLikeFittingInsert)) ||
+      (isMeterUom && /\bHOSE\b/.test(combined)) ||
+      /\b(NYLON TUBING)\b/.test(combined) ||
+      (/\b(HOSE ASSY|HOSE ASSEMBLY|SUCTION HOSE|RETURN HOSE|WIRE BRAID HOSE|SPIRAL HOSE|HYDRAULIC HOSE|HOSE;\s*(?:FLANGED\s+)?PRESSURE|HOSE;\s*CRIMP|HOSE;\s*TEST|HOSE;\s*SUCTION|HOSE;\s*HYDRAULIC|HOSE;\s*RUBBER|HOSE;\s*NONMTL|HOSE;\s*RED|HOSE;\s*END\s*ASSY|HOSE;\s*DN\d+|HOSE;\s*\d+MM\s+NB|HOSE;\s*\d+NB(?:X\d+)?)\b/.test(
+        combined
+      ) &&
+        (!looksLikeFittingInsert || isMeterUom)));
 
   if (isBulkOrAssyHose) {
     let subcategory = 'Other hydraulic hose types';
     if (/\b(LOW[- ]?TEMP|HIGH[- ]?TEMP|PTFE|TEFLON|LTJOB|POLAR)\b/.test(combined)) {
       subcategory = 'Low-temperature and high-temperature hoses';
-    } else if (/\b(SUCTION|RETURN|100R4|R4\b|GMV|505-)\b/.test(combined)) {
+    } else if (/\b(SUCTION|DELIVERY|RETURN|100R4|R4\b|R4-\d+|HIHF|GMV|505-)\b/.test(combined)) {
       subcategory = 'Suction and return hoses';
-    } else if (/\b(4-?WIRE|4 WIRE|4SH|4SP|SPIRAL|EFG4K|EFG5K|EFG6K|R12|R13|R15|HHWH|721TC|787TC|797TC|T4SP|T4SH|T50|T60|T62|XT-?[356])\b/.test(combined)) {
+    } else if (/\b(4-?WIRE|4 WIRE|4SH|4SP|SPIRAL|EFG4K|EFG5K|EFG6K|R12|R13|R15|HHWH|721TC|787TC|797TC|T4SP|T4SH|T50|T60|T62|XT-?[356]|CDGGSLH4)\b/.test(combined)) {
       subcategory = '4-wire spiral hoses';
-    } else if (/\b(2-?WIRE|2 WIRE|2SC|2SN|R2|R2AT|G2XH|HHWB|M2T|2W\b|301SN|462|471TC|T2SN|T2SC)\b/.test(combined)) {
+    } else if (/\b(2-?WIRE|2 WIRE|2SC|2SN|R2|R2AT|G2XH|HHWB[A-Z0-9]*|HHWC[A-Z0-9]*|M2T|2W\b|301SN|462|471TC|T2SN|T2SC|CDGGSLH2)\b/.test(combined)) {
       subcategory = '2-wire braid hoses';
     } else if (/\b(1-?WIRE|1 WIRE|1SC|1SN|R1|R1AT|G1XH|HHWA|1W\b|421SN|T1AT)\b/.test(combined)) {
       subcategory = '1-wire braid hoses';
-    } else if (/\b(HIGH[- ]?PRESSURE|WATERBLAST|JACKING|THERMOPLASTIC|100R7|100R8)\b/.test(combined)) {
+    } else if (/\b(HIGH[- ]?PRESSURE|WATERBLAST|JACKING|THERMOPLASTIC|100R7|100R8|FLANGED\s+PRESSURE|HOSE;\s*PRESSURE)\b/.test(combined)) {
       subcategory = 'High-pressure hydraulic hoses';
-    } else if (/\b(PUSH[- ]?LOCK|HHPL|LOLA|LOL\b|AIR HOSE|GREASE HOSE|FUEL|WATER HOSE|857-|XC2)\b/.test(combined)) {
+    } else if (/\b(PUSH[- ]?LOCK|HHPL|LOLA|LOL\b|AIR HOSE|GREASE HOSE|FUEL|WATER HOSE|857-|XC2|NYLON TUBING|CHBN\d+|LEMMTH\d+M|HOSE;\s*TEST)\b/.test(combined)) {
       subcategory = 'Special application hoses';
     }
     return {
@@ -704,7 +710,7 @@ export function classifyStockItem(row: {
     };
   }
 
-  if (/\b(PRESSURE GAUGE|GAUGE|TRANSDUCER|SIGHT GLASS|COOLER|HEAT EXCHANGER|HYDRAULIC TANK|RESERVOIR)\b/.test(combined)) {
+  if (/\b(PRESSURE GAUGE|GAUGE|TRANSDUCER|SIGHT GLASS|COOLER|HEAT EXCHANGER|HYDRAULIC TANK|RESERVOIR|PRESS?URE\s+SWITCH)\b/.test(combined)) {
     return {
       mainCategory: 'Hydraulic components',
       subcategory: 'Other hydraulic components',
@@ -742,7 +748,7 @@ export function classifyStockItem(row: {
       subcategory = 'NPT fittings';
     } else if (/\bSAE\b|\bFLANGE\b|\bC61\b|\bC62\b|\bCODE\s*61|\bCODE\s*62|\b\d+GS\d+FL|\bFLH\b/.test(combined)) {
       subcategory = 'SAE flange fittings';
-    } else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{2}LL?\d{2}\b/.test(combined)) {
+    } else if (/\bDIN\b|\bDKOL\b|\bDKOS\b|\bFDL\b|\bFDS\b|\bMDL\b|\bMDS\b|\bG\d{1,2}[LS]\b|\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b|\b[WG]E\d{1,2}LL?(?:\d{2})?\b/.test(combined)) {
       subcategory = 'DIN fittings';
     } else if (/\bMETRIC\b|\bKOMATSU\b|\bJIS\b|\bM\d{2}X|\bBANJO\b/.test(combined)) {
       subcategory = 'Metric fittings';

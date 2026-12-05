@@ -181,11 +181,14 @@ export function inferFittingCategory(input: {
   if (
     hay.includes('QUICK COUPLER') ||
     hay.includes('COUPLER') ||
+    hay.includes('CAMLOCK') ||
+    hay.includes('CAM LOCK') ||
     hay.includes('DUST CAP') ||
     hay.includes('DUST PLUG') ||
     hay.includes('MQBA') ||
     hay.includes('FQBA') ||
     hay.includes('QDADC') ||
+    /\b(?:DA|FA)\d{3}\b/.test(codeUpper) ||
     codeUpper.startsWith('CLAW')
   ) {
     return 'Quick coupler';
@@ -194,6 +197,7 @@ export function inferFittingCategory(input: {
   // Check if record is an actual hose before adaptor/fitting matching
   const isFireOrBulkHose =
     /\bHOSE\s+FIRE\s+HYDRANT\b/.test(hay) ||
+    /\bNYLON TUBING\b/.test(hay) ||
     (/\bHOSE\b/.test(hay) && /\b\d+\s*M\b/.test(hay) && !hay.includes('INSERT'));
   const isNotAHose =
     !isFireOrBulkHose &&
@@ -215,8 +219,8 @@ export function inferFittingCategory(input: {
     (isFireOrBulkHose ||
       sectionUpper === 'HOSE' ||
       hay.includes('HOSE') ||
-      /\b(R2AT|R1AT|4SP|4SH|4ST|R15|EFG|1SN|2SN|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356])\b/.test(hay) ||
-      /^(R2AT|R1AT|4SP|4SH|4ST|R15|GST|R8-|R4-|XC2|XC-|PTFE|NWA|AK04GOR|HHWB|HHWD|HHWE|HHS4|HHS5|HHS6|HHPL|421SN|462-|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|T50-|T60-|T62-|857-|505-|XT-?[356]|07102-|07097-|07114-)/.test(
+      /\b(R2AT|R1AT|4SP|4SH|4ST|R15|R4-\d+|EFG|1SN|2SN|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356]|HHWC\d*|HIHF[A-Z0-9]+|LEMMTH\d+M)\b/.test(hay) ||
+      /^(R2AT|R1AT|4SP|4SH|4ST|R15|GST|R8-|R4-|XC2|XC-|PTFE|NWA|AK04GOR|HHWB|HHWC|HHWD|HHWE|HHS4|HHS5|HHS6|HHPL|HIHF|421SN|462-|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|T50-|T60-|T62-|857-|505-|XT-?[356]|07102-|07097-|07114-)/.test(
         codeUpper
       ))
   ) {
@@ -353,7 +357,7 @@ export function inferFittingCategory(input: {
     hay.includes('ERMETO') ||
     /\b1C[AF934](?:43|77)-/.test(hay) ||
     /\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b/.test(hay) ||
-    /\b[WG]E\d{2}LL?\d{2}\b/.test(hay) ||
+    /\b[WG]E\d{1,2}LL?(?:\d{2})?\b/.test(hay) ||
     /\bG\d{1,2}[LS]\b/.test(hay) ||
     codeUpper.startsWith('MET') ||
     codeUpper.startsWith('G12')

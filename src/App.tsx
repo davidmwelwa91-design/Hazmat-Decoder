@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   RefreshCw,
+  Ruler,
   Settings,
   X,
 } from 'lucide-react';
@@ -121,6 +122,11 @@ const ImportExportModal = lazy(() =>
 const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
 );
+const HoseDesignerWorkspace = lazy(() =>
+  import('./components/designer/HoseDesignerWorkspace').then((m) => ({
+    default: m.HoseDesignerWorkspace,
+  }))
+);
 
 const LazyPanelFallback = (
   <div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-400">
@@ -131,13 +137,16 @@ const LazyPanelFallback = (
 
 type NavTab =
   | 'home'
+  | 'designer'
   | 'fittings'
   | 'thread-guide'
   | 'fast-movers'
   | 'analytics';
 
-const HAZMAT_LOGO_PATH = '/assets/aistudio/download__1__b52e4d97.webp';
-const APP_TAGLINE = 'Engineering reliability. Keeping industry moving';
+const APP_LOGO_PATH = '/assets/aistudio/1001578713_096a57aa.png';
+const APP_NAME = 'HydraForge';
+const APP_TAGLINE = 'Engineer. Configure. Connect';
+const APP_DESCRIPTION = 'Intelligent Hydraulic Hose & Fittings Designer';
 
 function computeStartupSyncNeeds(
   records: FittingRecord[],
@@ -296,7 +305,7 @@ function computeStartupSyncNeeds(
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
     (!hasSeededCloudVersion &&
       stockList.length > 0 &&
-      localStorage.getItem('hazmat_stock_file_v4') !== '1');
+      localStorage.getItem('hazmat_stock_file_v5') !== '1');
 
   const anyNeeded =
     needsInitialDatabaseImport ||
@@ -384,6 +393,7 @@ function AppShell() {
     dismissed: boolean;
     detail: string;
   }>({ active: false, dismissed: false, detail: '' });
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Modals state
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -725,22 +735,31 @@ function AppShell() {
                 setSyncStatus({ active: true, stage, processed, total });
               }
             );
-            const afterSoftrIndex = await fetchCatalogueSearchIndex();
-            await syncAeroquipCatalog(afterSoftrIndex, (stage, processed, total) => {
+            let workingIndex = await fetchCatalogueSearchIndex();
+            const aeroRes = await syncAeroquipCatalog(workingIndex, (stage, processed, total) => {
               setSyncStatus({ active: true, stage, processed, total });
             });
-            await syncManuliCatalog(afterSoftrIndex, (stage, processed, total) => {
+            if (aeroRes.inserted > 0 || aeroRes.updatedExisting > 0) {
+              workingIndex = await fetchCatalogueSearchIndex();
+            }
+            const manuliRes = await syncManuliCatalog(workingIndex, (stage, processed, total) => {
               setSyncStatus({ active: true, stage, processed, total });
             });
-            await syncHawIntertracoWeatherheadCatalog(
-              afterSoftrIndex,
+            if (manuliRes.inserted > 0 || manuliRes.updatedExisting > 0) {
+              workingIndex = await fetchCatalogueSearchIndex();
+            }
+            const hawRes = await syncHawIntertracoWeatherheadCatalog(
+              workingIndex,
               stockRecords,
               (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               }
             );
+            if (hawRes.inserted > 0 || hawRes.updatedExisting > 0) {
+              workingIndex = await fetchCatalogueSearchIndex();
+            }
             await syncOemAndPeerBrandsCatalog(
-              afterSoftrIndex,
+              workingIndex,
               stockRecords,
               (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
@@ -770,6 +789,13 @@ function AppShell() {
             finalStats = computeStatsFromCatalogue(freshIndex);
             finalHazmatStock = freshStock;
             finalGatesRefs = freshGates;
+          } catch (syncErr) {
+            if (isFirestoreQuotaError(syncErr)) throw syncErr;
+            setSyncError(
+              syncErr instanceof Error
+                ? `Initial catalogue sync could not complete: ${syncErr.message}`
+                : 'Initial catalogue sync could not complete.'
+            );
           } finally {
             setSyncStatus(null);
           }
@@ -787,6 +813,7 @@ function AppShell() {
           autoImportedRef.current = true;
           try {
             let changedCatalogue = false;
+            let workingIndex = indexRecords;
             if (needsHazmatPdfSync) {
               setSyncStatus({
                 active: true,
@@ -794,10 +821,13 @@ function AppShell() {
                 processed: 0,
                 total: 1,
               });
-              const r = await syncHazmatPdfCatalog(indexRecords, stockRecords, (stage, processed, total) => {
+              const r = await syncHazmatPdfCatalog(workingIndex, stockRecords, (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               });
-              if (r.insertedFromPdf > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              if (r.insertedFromPdf > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('hazmat_pdf_synced_v1', '1');
                 localStorage.setItem('hazmat_pdf_synced_v4', '1');
@@ -813,10 +843,13 @@ function AppShell() {
                 processed: 0,
                 total: 1,
               });
-              const r = await syncGatesAdaptersCatalog(indexRecords, (stage, processed, total) => {
+              const r = await syncGatesAdaptersCatalog(workingIndex, (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               });
-              if (r.insertedMissing > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              if (r.insertedMissing > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('gates_adapters_synced_v1', '1');
               } catch {
@@ -832,13 +865,16 @@ function AppShell() {
                 total: 1,
               });
               const r = await syncJicCategoryCatalogue(
-                indexRecords,
+                workingIndex,
                 stockRecords,
                 (stage, processed, total) => {
                   setSyncStatus({ active: true, stage, processed, total });
                 }
               );
-              if (r.updatedToJic > 0 || r.updatedOtherCategories > 0) changedCatalogue = true;
+              if (r.updatedToJic > 0 || r.updatedOtherCategories > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('jic_category_synced_v1', '1');
               } catch {
@@ -854,13 +890,16 @@ function AppShell() {
                 total: 1,
               });
               const r = await auditAndSyncHazmatWithAi(
-                indexRecords,
+                workingIndex,
                 stockRecords,
                 (stage, processed, total) => {
                   setSyncStatus({ active: true, stage, processed, total });
                 }
               );
-              if (r.missingAddedCount > 0 || r.recategorizedCount > 0) changedCatalogue = true;
+              if (r.missingAddedCount > 0 || r.recategorizedCount > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('hazmat_ai_audit_v2', '1');
               } catch {
@@ -875,10 +914,13 @@ function AppShell() {
                 processed: 0,
                 total: 1,
               });
-              const r = await syncAeroquipCatalog(indexRecords, (stage, processed, total) => {
+              const r = await syncAeroquipCatalog(workingIndex, (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               });
-              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              if (r.inserted > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
               } catch {
@@ -893,10 +935,13 @@ function AppShell() {
                 processed: 0,
                 total: 1,
               });
-              const r = await syncManuliCatalog(indexRecords, (stage, processed, total) => {
+              const r = await syncManuliCatalog(workingIndex, (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               });
-              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              if (r.inserted > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('manuli_catalogue_synced_v1', '1');
               } catch {
@@ -912,13 +957,16 @@ function AppShell() {
                 total: 1,
               });
               const r = await syncHawIntertracoWeatherheadCatalog(
-                indexRecords,
+                workingIndex,
                 stockRecords,
                 (stage, processed, total) => {
                   setSyncStatus({ active: true, stage, processed, total });
                 }
               );
-              if (r.inserted > 0 || r.updatedExisting > 0) changedCatalogue = true;
+              if (r.inserted > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
               try {
                 localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
               } catch {
@@ -934,7 +982,7 @@ function AppShell() {
                 total: 1,
               });
               const r = await syncOemAndPeerBrandsCatalog(
-                changedCatalogue ? await fetchCatalogueSearchIndex() : indexRecords,
+                workingIndex,
                 stockRecords,
                 (stage, processed, total) => {
                   setSyncStatus({ active: true, stage, processed, total });
@@ -943,6 +991,7 @@ function AppShell() {
               );
               if (r.inserted > 0 || r.updatedExisting > 0 || r.deletedDuplicatesCount > 0) {
                 changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
               }
               try {
                 localStorage.setItem('oem_peer_brands_synced_v1', '1');
@@ -959,15 +1008,18 @@ function AppShell() {
                 processed: 0,
                 total: 1,
               });
-              const r = await syncGates24G1CatalogEntry(indexRecords, (stage, processed, total) => {
+              const r = await syncGates24G1CatalogEntry(workingIndex, (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               });
-              if (r.inserted || r.updated) changedCatalogue = true;
+              if (r.inserted || r.updated) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
             }
 
             if (changedCatalogue || needsHazmatPdfSync) {
               const [freshIndex, freshStock] = await Promise.all([
-                fetchCatalogueSearchIndex(),
+                Promise.resolve(workingIndex),
                 needsHazmatPdfSync
                   ? fetchHazmatStockIndex().catch(() => stockRecords)
                   : Promise.resolve(stockRecords),
@@ -976,6 +1028,13 @@ function AppShell() {
               finalStats = computeStatsFromCatalogue(freshIndex);
               finalHazmatStock = freshStock;
             }
+          } catch (syncErr) {
+            if (isFirestoreQuotaError(syncErr)) throw syncErr;
+            setSyncError(
+              syncErr instanceof Error
+                ? `Background catalogue sync could not complete: ${syncErr.message}`
+                : 'Background catalogue sync could not complete.'
+            );
           } finally {
             setSyncStatus(null);
           }
@@ -1019,7 +1078,9 @@ function AppShell() {
           (s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId
         );
         const needsStockHazmatCodeSync =
-          activeStockItems.length > 0 && localStorage.getItem('hazmat_stock_file_v4') !== '1';
+          activeStockItems.length > 0 &&
+          ((loadedCatalogueSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION ||
+            localStorage.getItem('hazmat_stock_file_v5') !== '1');
         if (
           isMainAdminUser &&
           (hasUnlinkedEligibleStock || needsStockHazmatCodeSync) &&
@@ -1029,21 +1090,22 @@ function AppShell() {
           try {
             setSyncStatus({
               active: true,
-              stage: 'Syncing Fittings Catalogue & Mining Stock with Hazmat STOCK codes...',
+              stage: 'Reclassifying ERP stock & syncing Fittings Catalogue...',
               processed: 0,
               total: activeStockItems.length,
             });
             const res = await syncStockItemsToFittingsCatalogue(
               activeStockItems,
               finalCatalogue,
-              (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
+              (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total }),
+              loadedFmSettings
             );
             try {
-              localStorage.setItem('hazmat_stock_file_v4', '1');
+              localStorage.setItem('hazmat_stock_file_v5', '1');
             } catch {
               // Ignore storage errors
             }
-            if (res.insertedToCatalogue > 0 || res.linkedExisting > 0) {
+            if (res.insertedToCatalogue > 0 || res.linkedExisting > 0 || res.stockUpdated > 0) {
               const [freshIndex, freshStockItems] = await Promise.all([
                 fetchCatalogueSearchIndex(),
                 fetchStockItemsIndex().catch(() => activeStockItems),
@@ -1052,8 +1114,12 @@ function AppShell() {
               finalStats = computeStatsFromCatalogue(freshIndex);
               activeStockItems = freshStockItems;
             }
-          } catch {
-            // Non-fatal; admin can retry from Fittings or Import/Export
+          } catch (syncErr) {
+            setSyncError(
+              syncErr instanceof Error
+                ? `Stock catalogue sync could not complete: ${syncErr.message}`
+                : 'Stock catalogue sync could not complete.'
+            );
           } finally {
             setSyncStatus(null);
           }
@@ -1180,7 +1246,7 @@ function AppShell() {
             profile = {
               uid: user.uid,
               email: user.email || '',
-              displayName: user.displayName || user.email || 'Hazmat User',
+              displayName: user.displayName || user.email || 'Workspace User',
               photoURL: user.photoURL || undefined,
               role: isBootstrapAdmin ? 'main_admin' : 'user',
               status: 'active',
@@ -1225,7 +1291,14 @@ function AppShell() {
 
   const refreshCatalogue = async (forceCloud = true) => {
     if (!userProfile) return;
-    await loadWorkspaceData(userProfile, forceCloud);
+    setSyncError(null);
+    try {
+      await loadWorkspaceData(userProfile, forceCloud);
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        setSyncError(err instanceof Error ? err.message : 'Unable to refresh workspace from cloud.');
+      }
+    }
   };
 
   const handleSignIn = async () => {
@@ -1350,6 +1423,7 @@ function AppShell() {
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+    { id: 'designer', label: 'Workbench', icon: <Ruler className="w-4 h-4" /> },
     { id: 'fittings', label: 'Catalogue', icon: <Layers className="w-4 h-4" /> },
     ...(capabilities.canViewFastMovers
       ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', icon: <Flame className="w-4 h-4" /> }]
@@ -1389,10 +1463,10 @@ function AppShell() {
       {/* Brand Lockup */}
       <div className="shrink-0 px-4 py-4 border-b border-[#1F2532] flex items-center gap-3">
         {!logoFailed ? (
-          <div className="w-16 h-10 bg-white rounded-md px-1.5 py-1 border border-[#2A3242] flex items-center justify-center shrink-0">
+          <div className="w-16 h-11 bg-[#040E22] rounded-lg border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0">
             <img
-              src={HAZMAT_LOGO_PATH}
-              alt="Hazmat Innovations Logo"
+              src={APP_LOGO_PATH}
+              alt="HydraForge Logo"
               referrerPolicy="no-referrer"
               onError={() => setLogoFailed(true)}
               className="w-full h-full object-contain"
@@ -1400,12 +1474,12 @@ function AppShell() {
           </div>
         ) : (
           <div className="w-10 h-10 rounded-md bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 font-bold text-sm shrink-0">
-            HZ
+            HF
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-base font-semibold text-white truncate">Hazmat</div>
-          <div className="text-sm text-slate-400 truncate">Fittings Decoder</div>
+          <div className="text-base font-semibold text-white truncate">{APP_NAME}</div>
+          <div className="text-xs text-slate-400 truncate mt-0.5">Client: Hazmat</div>
         </div>
       </div>
 
@@ -1555,19 +1629,24 @@ function AppShell() {
       <header className="lg:hidden flex items-center justify-between px-4 py-2.5 bg-[#0E1118] border-b border-[#1F2532] sticky top-0 z-40">
         <div className="flex items-center gap-2.5 min-w-0">
           {!logoFailed && (
-            <div className="h-7 bg-white rounded px-1.5 py-0.5 border border-[#2A3242] flex items-center justify-center shrink-0">
+            <div className="h-8 bg-[#040E22] rounded-md border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0">
               <img
-                src={HAZMAT_LOGO_PATH}
-                alt="Hazmat Innovations"
+                src={APP_LOGO_PATH}
+                alt="HydraForge"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
                 className="h-full w-auto object-contain"
               />
             </div>
           )}
-          <span className="text-sm font-semibold text-white truncate">
-            Hazmat Fittings Decoder
-          </span>
+          <div className="min-w-0">
+            <span className="text-sm font-semibold text-white truncate block leading-tight">
+              {APP_NAME}
+            </span>
+            <span className="text-[11px] text-slate-400 truncate block leading-tight">
+              Client: Hazmat
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -1643,6 +1722,20 @@ function AppShell() {
             </div>
           )}
 
+          {syncError && (
+            <div className="mb-5 p-3.5 bg-red-950/35 border border-red-800/60 rounded-lg flex items-center justify-between gap-3 text-sm text-red-200">
+              <span>{syncError}</span>
+              <button
+                type="button"
+                onClick={() => setSyncError(null)}
+                aria-label="Dismiss sync error"
+                className="p-1 text-red-300 hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {syncStatus?.active && (
             <div className="mb-5 p-4 bg-blue-950/30 border border-blue-800/50 rounded-lg space-y-2">
               <div className="flex items-center justify-between text-sm text-blue-200">
@@ -1668,71 +1761,77 @@ function AppShell() {
           {!authReady ? (
             <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
               {!logoFailed ? (
-                <div className="bg-white rounded-xl px-5 py-3 border border-[#2A3242] shadow-lg shadow-blue-950/30 mb-4 inline-flex items-center justify-center">
+                <div className="bg-[#040E22] rounded-xl border border-[#22324F] shadow-lg shadow-blue-950/40 mb-4 overflow-hidden inline-flex items-center justify-center">
                   <img
-                    src={HAZMAT_LOGO_PATH}
-                    alt="Hazmat Innovations Logo"
+                    src={APP_LOGO_PATH}
+                    alt="HydraForge Logo"
                     referrerPolicy="no-referrer"
                     onError={() => setLogoFailed(true)}
-                    className="h-20 w-auto object-contain"
+                    className="h-24 w-auto object-contain"
                   />
                 </div>
               ) : (
                 <div className="w-16 h-16 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 font-bold text-xl mb-4">
-                  HZ
+                  HF
                 </div>
               )}
               <h1 className="text-xl font-semibold text-white tracking-tight">
-                Hazmat Fittings Decoder
+                {APP_NAME}
               </h1>
-              <p className="mt-1.5 text-base font-medium text-blue-300">
+              <p className="mt-1 text-sm font-medium text-amber-300">
                 {APP_TAGLINE}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                {APP_DESCRIPTION}
               </p>
               <div className="mt-5 inline-flex items-center gap-2 text-sm text-slate-400">
                 <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-                <span>Connecting to Hazmat Firestore workspace...</span>
+                <span>Connecting to HydraForge workspace...</span>
               </div>
             </div>
           ) : isDisabledAccount ? (
             <div className="max-w-lg mx-auto mt-16 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-3">
               <h2 className="text-xl font-semibold text-white">Account Disabled</h2>
               <p className="text-base text-slate-400">
-                Your access has been disabled by an administrator. Contact your Hazmat system owner to reactivate your account.
+                Your access has been disabled by an administrator. Contact your HydraForge system administrator to reactivate your account.
               </p>
             </div>
           ) : !firebaseUser && activeTab !== 'thread-guide' ? (
             <div className="max-w-3xl mx-auto mt-8 sm:mt-14 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 sm:p-8 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 {!logoFailed && (
-                  <div className="bg-white rounded-md px-3 py-2 border border-[#2A3242] flex items-center justify-center shrink-0 self-start">
+                  <div className="bg-[#040E22] rounded-xl border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0 self-start">
                     <img
-                      src={HAZMAT_LOGO_PATH}
-                      alt="Hazmat Innovations"
+                      src={APP_LOGO_PATH}
+                      alt="HydraForge Logo"
                       referrerPolicy="no-referrer"
                       onError={() => setLogoFailed(true)}
-                      className="h-11 w-auto object-contain"
+                      className="h-16 w-auto object-contain"
                     />
                   </div>
                 )}
                 <div className="min-w-0">
                   <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-                    Hazmat Fittings Decoder – Fitting Translator
+                    {APP_NAME}
                   </h1>
-                  <p className="text-sm font-medium text-blue-300 mt-1">
+                  <p className="text-sm font-medium text-amber-300 mt-1">
                     {APP_TAGLINE}
+                  </p>
+                  <p className="text-sm text-slate-300 mt-1">
+                    {APP_DESCRIPTION} · Active Client Workspace: <span className="text-white font-medium">Hazmat</span>
                   </p>
                 </div>
               </div>
 
               <p className="text-base text-slate-300 leading-relaxed">
-                Sign in with your Google workspace account to look up cross-referenced hydraulic codes, decode scanned order sheets with AI, and inspect verified thread specifications.
+                Sign in with your workspace account to configure hydraulic hose assemblies, cross-reference client and OEM stock codes (including Hazmat, Gates, Jachris, and Manuli), decode requisition sheets with AI, and inspect verified thread specifications.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
                 <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
                   <div className="text-sm font-semibold text-white">Cross-Reference Lookup</div>
                   <div className="text-sm text-slate-400 mt-1">
-                    Translate Item, Regular, Gates, and Hazmat stock codes.
+                    Translate Item, Regular, Gates, and client stock codes.
                   </div>
                 </div>
                 <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
@@ -1742,7 +1841,7 @@ function AppShell() {
                   </div>
                 </div>
                 <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-sm font-semibold text-white">11 Thread Standards</div>
+                  <div className="text-sm font-semibold text-white">14 Thread Standards</div>
                   <div className="text-sm text-slate-400 mt-1">
                     JIC, ORFS, BSP, NPT, DIN, Komatsu, and SAE flanges.
                   </div>
@@ -1879,6 +1978,14 @@ function AppShell() {
                   />
                 )}
 
+                {activeTab === 'designer' && (
+                  <HoseDesignerWorkspace
+                    catalogue={catalogue}
+                    stockItems={stockItems}
+                    hazmatStock={hazmatStock}
+                  />
+                )}
+
                 {activeTab === 'thread-guide' && <ThreadGuide guides={threadGuides} />}
               </Suspense>
             </>
@@ -1886,7 +1993,11 @@ function AppShell() {
         </div>
 
         <footer className="mt-10 pt-4 border-t border-[#1F2532] flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-400">
-          <span>Hazmat Fittings Decoder · {APP_TAGLINE}</span>
+          <span>
+            {authReady && firebaseUser
+              ? `${APP_NAME} — ${APP_DESCRIPTION}`
+              : `${APP_NAME} · ${APP_TAGLINE} — ${APP_DESCRIPTION}`}
+          </span>
           <span className="font-medium text-slate-300 border-[#90a1b9]">David Mwelwa - Software Developer</span>
         </footer>
       </main>

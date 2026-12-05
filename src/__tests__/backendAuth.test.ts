@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   handleCategorizeFittings,
   handleDecodeAi,
+  handleDesignerInterpret,
   handleHealth,
   handleOcr,
   handleSystemOverview,
@@ -48,8 +49,8 @@ describe('Backend endpoint authentication & security hardening', () => {
     expect(mock.getBody().status).toBe('ok');
   });
 
-  it('rejects unauthenticated requests to /api/ocr, /api/decode-ai, /api/categorize-fittings, and /api/system-overview with 401', async () => {
-    const handlers = [handleOcr, handleDecodeAi, handleCategorizeFittings, handleSystemOverview];
+  it('rejects unauthenticated requests to /api/ocr, /api/decode-ai, /api/designer-interpret, /api/categorize-fittings, and /api/system-overview with 401', async () => {
+    const handlers = [handleOcr, handleDecodeAi, handleDesignerInterpret, handleCategorizeFittings, handleSystemOverview];
 
     for (const handler of handlers) {
       const mock = createMockResponse();

@@ -286,16 +286,19 @@ async function generateContentWithRetry(
   params: Omit<GenerateContentParameters, 'model'>,
   preferFastModel = false
 ): Promise<GenerateContentResponse> {
+  const requestedThinking =
+    (params.config?.thinkingConfig as { thinkingLevel?: ThinkingLevel } | undefined)?.thinkingLevel;
+
   const attempts: Array<{ model: string; thinkingLevel: ThinkingLevel; delayMs: number }> =
     preferFastModel
       ? [
           { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 0 },
-          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 300 },
+          { model: 'gemini-4-hydrogen', thinkingLevel: requestedThinking || ThinkingLevel.LOW, delayMs: 300 },
           { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 900 },
         ]
       : [
-          { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 0 },
-          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 400 },
+          { model: 'gemini-4-hydrogen', thinkingLevel: requestedThinking || ThinkingLevel.LOW, delayMs: 0 },
+          { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.LOW, delayMs: 400 },
           { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 1100 },
         ];
 
@@ -355,6 +358,7 @@ export async function handleSystemOverview(req: ApiRequest, res: ApiResponse): P
         { method: 'GET', path: '/api/health', access: 'Public' },
         { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
         { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
+        { method: 'POST', path: '/api/designer-interpret', access: 'Active Signed-in User (Bearer)' },
         { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
         { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
       ],
@@ -723,6 +727,132 @@ export async function handleCategorizeFittings(req: ApiRequest, res: ApiResponse
       return;
     }
     console.error('AI categorization failed:', error);
+    const { status, message } = extractUpstreamError(error);
+    res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+  }
+}
+
+export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse): Promise<void> {
+  try {
+    await verifyActiveUserRequest(req);
+    const { description, currentRequirements } = parseJsonBody<{
+      description?: string;
+      currentRequirements?: Record<string, unknown>;
+    }>(req);
+
+    const trimmed = typeof description === 'string' ? description.trim() : '';
+    if (!trimmed) {
+      res.status(400).json({ error: 'Provide a plain-language hydraulic connection description to interpret.' });
+      return;
+    }
+    if (trimmed.length > 3000) {
+      res.status(400).json({ error: 'Description too long (max 3000 characters).' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+
+    const systemInstruction = [
+      'You are a senior Hydraulic Hose & Fittings Engineer interpreting customer workshop descriptions into structured engineering requirements.',
+      'NON-NEGOTIABLE ENGINEERING SAFETY RULES:',
+      '1. NEVER invent, guess, or assume thread standards on unspecified block/manifold ports (e.g. "a hydraulic block with a -12 port"). If a port standard or sealing geometry is missing, set threadStandard to "UNSPECIFIED", portConfirmed to false, and add targeted clarificationQuestions asking whether the port is SAE ORB, JIC Male, BSPP, NPT, Metric ISO 6149, DIN 24° L/S, or SAE Code 61/62 Flange.',
+      '2. NEVER treat JIC 37° as interchangeable with SAE ORFS; NEVER treat BSP (BSPP/BSPT) as interchangeable with NPT; ALWAYS distinguish BSPP (parallel G-thread) from BSPT (tapered R-thread) and DIN Light (L) from DIN Heavy (S). If user writes "BSP or NPT", set threadStandard to "UNSPECIFIED", portConfirmed to false, and ask them to verify pitch & taper.',
+      '3. NEVER fabricate crimp diameters, die sizes, insertion depths, or Hazmat stock quantities — deterministic engineering & crimp tables handle those.',
+      '4. Allowed threadStandard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, JIS_30_BSPP, BANJO_BSP, BANJO_METRIC, QUICK_COUPLING_ISO_A, QUICK_COUPLING_FLAT_FACE, UNSPECIFIED.',
+      '5. Allowed standard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, BANJO, QUICK_COUPLING, ADAPTER_STRAIGHT, ELBOW_45, ELBOW_90, TEE_CROSS, REDUCER_ENLARGER, BULKHEAD, UNSPECIFIED.',
+      '6. Format dash sizes strictly with leading hyphen and two digits (e.g. -04, -06, -08, -10, -12, -16, -20, -24).',
+      '7. Allowed geometry values: Straight, 45°, 90°, Tee, Cross, Reducer, Bulkhead, Banjo. Allowed gender: FEMALE, MALE, FLANGE_HEAD, UNSPECIFIED.',
+      '8. Allowed hydraulicMedium values: HYDRAULIC_OIL, WATER_GLYCOL, SYNTHETIC_ESTER, PHOSPHATE_ESTER, DIESEL_FUEL, COMPRESSED_AIR, WATER_EMULSION.',
+    ].join('\n');
+
+    const response = await generateContentWithRetry(
+      ai,
+      {
+        contents: JSON.stringify({
+          customerDescription: trimmed,
+          existingContext: currentRequirements || {},
+        }),
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              customerName: { type: Type.STRING },
+              machineModel: { type: Type.STRING },
+              applicationLocation: { type: Type.STRING },
+              hydraulicMedium: {
+                type: Type.STRING,
+                enum: [
+                  'HYDRAULIC_OIL',
+                  'WATER_GLYCOL',
+                  'SYNTHETIC_ESTER',
+                  'PHOSPHATE_ESTER',
+                  'DIESEL_FUEL',
+                  'COMPRESSED_AIR',
+                  'WATER_EMULSION',
+                ],
+              },
+              operatingPressure: { type: Type.NUMBER },
+              pressureUnit: { type: Type.STRING, enum: ['PSI', 'BAR'] },
+              maxSpikePressure: { type: Type.NUMBER },
+              hoseLengthValue: { type: Type.NUMBER },
+              hoseLengthUnit: { type: Type.STRING, enum: ['MM', 'M', 'IN', 'FT'] },
+              preferredHoseDash: { type: Type.STRING },
+              routingBendNote: { type: Type.STRING },
+              quantity: { type: Type.INTEGER },
+              endA: {
+                type: Type.OBJECT,
+                properties: {
+                  standard: { type: Type.STRING },
+                  threadStandard: { type: Type.STRING },
+                  gender: { type: Type.STRING, enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
+                  dashSize: { type: Type.STRING },
+                  geometry: { type: Type.STRING, enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
+                  portOrMatingDetail: { type: Type.STRING },
+                  adapterRequiredNote: { type: Type.STRING },
+                  portConfirmed: { type: Type.BOOLEAN },
+                },
+              },
+              endB: {
+                type: Type.OBJECT,
+                properties: {
+                  standard: { type: Type.STRING },
+                  threadStandard: { type: Type.STRING },
+                  gender: { type: Type.STRING, enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
+                  dashSize: { type: Type.STRING },
+                  geometry: { type: Type.STRING, enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
+                  portOrMatingDetail: { type: Type.STRING },
+                  adapterRequiredNote: { type: Type.STRING },
+                  portConfirmed: { type: Type.BOOLEAN },
+                },
+              },
+              clarificationQuestions: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              engineeringSummary: { type: Type.STRING },
+              confidence: { type: Type.STRING, enum: ['HIGH', 'MEDIUM', 'LOW'] },
+            },
+            required: ['clarificationQuestions', 'engineeringSummary', 'confidence'],
+          },
+        },
+      },
+      false
+    );
+
+    const parsed = parseModelJson<Record<string, unknown>>(response.text, {
+      clarificationQuestions: [],
+      engineeringSummary: 'Parsed hydraulic requirements.',
+      confidence: 'MEDIUM',
+    });
+    res.status(200).json(parsed);
+  } catch (error) {
+    if (error instanceof HttpAuthError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    console.error('Designer AI interpret failed:', error);
     const { status, message } = extractUpstreamError(error);
     res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
   }

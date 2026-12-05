@@ -21,11 +21,25 @@ import { compactCode } from '../lib/codeNormalization';
 import { isGenericBrandLabel, normalizeBrandName } from '../lib/brandNormalization';
 import {
   buildHazmatMasterList,
+  createHazmatIndex,
   hazmatStockItemToFittingInput,
   isGenericHazmatLabel,
 } from '../lib/hazmatMatcher';
-import { LIMITS } from '../lib/services/catalogueCore';
-import { parseFittingsCsvText, parseHazmatStockCsvText } from '../lib/spreadsheet';
+import {
+  LIMITS,
+  sanitizeFittingInput,
+  VALID_STOCK_ALERT_STATUSES,
+  VALID_STOCK_MAIN_CATEGORIES,
+} from '../lib/services/catalogueCore';
+import { sanitizeStockItemInput } from '../lib/firestoreService';
+import { classifyStockItem, DEFAULT_FAST_MOVER_SETTINGS } from '../lib/stockClassifier';
+import { isStockEligibleForFittingsCatalogue, stockItemToFittingInput } from '../lib/stockToCatalogue';
+import {
+  buildStockImportPreview,
+  parseFittingsCsvText,
+  parseHazmatStockCsvText,
+  parseStockCsvText,
+} from '../lib/spreadsheet';
 import type { FittingInput, FittingRecord } from '../types/fitting';
 
 describe('buildOemAndPeerBrandsCatalogueInputs & Hazmat cross-refs', () => {
@@ -436,3 +450,154 @@ describe('Fluiconnecto, Parker, Alfagomma, CAT & Komatsu decoding + jump sizes',
     expect(parseClientQuantityFromLine('2x 857-04 MSHA hose')).toBe(2);
   });
 });
+
+describe('Stock classification, sanitization, and Firestore rules synchronicity', () => {
+  it('classifies previously uncategorized hydraulic adaptors, DIN, bulk hoses, guards, clips, and camlocks accurately', () => {
+    expect(
+      classifyStockItem({
+        itemCode: '100426',
+        description: 'ADAPTOR; 1 INCH JIC MALE X 1 INCH SAE ORB',
+        apn: 'A562409-1616',
+        uomCode: 'EACH',
+      }).mainCategory
+    ).toBe('Hydraulic fittings and adapters');
+
+    const we6 = classifyStockItem({
+      itemCode: 'F75181',
+      description: 'WE6LL R 1/8KC; 223-12485-9L',
+      apn: '223-12485-9L',
+      uomCode: 'EACH',
+    });
+    expect(we6.mainCategory).toBe('Hydraulic fittings and adapters');
+    expect(we6.subcategory).toBe('DIN fittings');
+    expect(inferFittingCategory({ code: '223-12485-9L', description: 'WE6LL R 1/8KC' })).toBe('DIN');
+
+    const hhwc = classifyStockItem({
+      itemCode: '106888',
+      description: 'HOSE; JACHRIS; HHWC0032;',
+      apn: 'HHWC0032',
+      uomCode: 'EACH',
+    });
+    expect(hhwc.mainCategory).toBe('Hydraulic hoses');
+    expect(hhwc.subcategory).toBe('2-wire braid hoses');
+
+    const hihf = classifyStockItem({
+      itemCode: '102930',
+      description: 'HOSE; SUCTION; OIL MASTER LITE JACHRIS; HIHFGL004040;',
+      apn: 'HIHFGL004040',
+      uomCode: 'EACH',
+    });
+    expect(hihf.mainCategory).toBe('Hydraulic hoses');
+    expect(hihf.subcategory).toBe('Suction and return hoses');
+
+    const nylon = classifyStockItem({
+      itemCode: 'F69171',
+      description: 'TUBING; 6MM NYLON TUBING',
+      apn: 'WE06L04',
+      uomCode: 'MT',
+    });
+    expect(nylon.mainCategory).toBe('Hydraulic hoses');
+
+    expect(
+      classifyStockItem({
+        itemCode: 'F96913',
+        description: 'GUARD; HOSE; SPIRAL; SANDVIK; 69335274',
+        apn: '69335274',
+        uomCode: 'EACH',
+      }).subcategory
+    ).toBe('Hose guards');
+
+    expect(
+      classifyStockItem({
+        itemCode: 'TESTCLIP',
+        description: 'CLIP-P RUBBER LINED 16MM',
+        apn: '',
+        uomCode: 'EACH',
+      }).subcategory
+    ).toBe('Hose clamps');
+
+    expect(
+      classifyStockItem({
+        itemCode: 'F79421',
+        description: 'CAM LOCK; TYPE D FEMALE; DA300',
+        apn: 'DA300',
+        uomCode: 'EACH',
+      }).mainCategory
+    ).toBe('Hydraulic couplings');
+    expect(inferFittingCategory({ code: 'DA300', description: 'CAM LOCK COUPLER' })).toBe('Quick coupler');
+  });
+
+  it('rejects NaN, invalid enums, and over-length supplierItemCode values in sanitizeFittingInput & sanitizeStockItemInput', () => {
+    const dirtyFitting = sanitizeFittingInput({
+      supplierItemCode: 'X'.repeat(120),
+      avgMonthlyDemand: Number.NaN,
+      averageCost: Number.POSITIVE_INFINITY,
+      qtyOnHand: Number.NaN,
+      minStock: -0,
+      maxStock: Number.NaN,
+      brand: 'CATERPILLAR',
+      mainCategory: 'Invalid Category' as FittingInput['mainCategory'],
+      fastMoverStatus: '' as FittingInput['fastMoverStatus'],
+      stockAlertStatus: 'UNKNOWN' as FittingInput['stockAlertStatus'],
+    });
+
+    expect(dirtyFitting.supplierItemCode.length).toBeLessThanOrEqual(LIMITS.supplierItemCode);
+    expect(Number.isFinite(dirtyFitting.avgMonthlyDemand)).toBe(true);
+    expect(dirtyFitting.avgMonthlyDemand).toBe(0);
+    expect(dirtyFitting.averageCost).toBe(0);
+    expect(dirtyFitting.qtyOnHand).toBe(0);
+    expect(dirtyFitting.maxStock).toBe(0);
+    expect(dirtyFitting.brand).toBe('Caterpillar (CAT)');
+    expect(dirtyFitting.mainCategory).toBe('Unclassified');
+    expect(dirtyFitting.fastMoverStatus).toBe('NON-FAST MOVER');
+    expect(dirtyFitting.stockAlertStatus).toBe('NO MIN');
+  });
+
+  it('produces zero Firestore rules violations across all rows of Mining_stock_list_Copy_ee17edec.csv', () => {
+    const miningCsvPath = path.resolve(process.cwd(), 'public/assets/aistudio/Mining_stock_list_Copy_ee17edec.csv');
+    const stockCsvPath = path.resolve(process.cwd(), 'public/assets/aistudio/STOCK_d02281dd');
+    const miningCsv = fs.readFileSync(miningCsvPath, 'utf8');
+    const stockCsv = fs.readFileSync(stockCsvPath, 'utf8');
+
+    const parsed = parseStockCsvText(miningCsv);
+    const masterHazmat = buildHazmatMasterList(parseHazmatStockCsvText(stockCsv));
+    const hazmatIdx = createHazmatIndex(masterHazmat);
+    const preview = buildStockImportPreview(
+      'Mining_stock_list_Copy_ee17edec.csv',
+      parsed.rows,
+      [],
+      [],
+      DEFAULT_FAST_MOVER_SETTINGS,
+      undefined,
+      hazmatIdx
+    );
+
+    expect(preview.previewItems.length).toBeGreaterThan(1200);
+
+    for (const op of preview.previewItems) {
+      const s = sanitizeStockItemInput(op.record);
+      expect(VALID_STOCK_MAIN_CATEGORIES.has(s.mainCategory)).toBe(true);
+      expect(VALID_STOCK_ALERT_STATUSES.has(s.stockAlertStatus)).toBe(true);
+      expect(s.mainCategory.length).toBeLessThanOrEqual(80);
+      expect(s.subcategory.length).toBeLessThanOrEqual(100);
+      expect(s.reviewReason.length).toBeLessThanOrEqual(300);
+      expect(Number.isFinite(s.avgMonthlyDemand)).toBe(true);
+      expect(Number.isFinite(s.averageCost)).toBe(true);
+      expect(Number.isFinite(s.qtyOnHand)).toBe(true);
+      expect(Number.isFinite(s.minStock)).toBe(true);
+      expect(Number.isFinite(s.maxStock)).toBe(true);
+
+      if (isStockEligibleForFittingsCatalogue(s)) {
+        const f = sanitizeFittingInput(stockItemToFittingInput(s, hazmatIdx));
+        expect(f.supplierItemCode.length).toBeLessThanOrEqual(LIMITS.supplierItemCode);
+        expect(f.category.length).toBeLessThanOrEqual(LIMITS.category);
+        expect((f.mainCategory || '').length).toBeLessThanOrEqual(80);
+        expect((f.brand || '').length).toBeLessThanOrEqual(100);
+        expect(
+          Boolean(f.jachrisCode || f.regularCode || f.gatesCode || f.supplierItemCode || f.stockItemCode)
+        ).toBe(true);
+      }
+    }
+  });
+});
+

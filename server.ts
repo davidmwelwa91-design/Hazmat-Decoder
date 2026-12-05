@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import {
   handleCategorizeFittings,
   handleDecodeAi,
+  handleDesignerInterpret,
   handleHealth,
   handleOcr,
   handleSystemOverview,
@@ -40,6 +41,10 @@ async function startServer() {
 
   app.post('/api/categorize-fittings', async (req, res) => {
     await handleCategorizeFittings(req, res);
+  });
+
+  app.post('/api/designer-interpret', async (req, res) => {
+    await handleDesignerInterpret(req, res);
   });
 
   // Never allow unmatched /api/* routes or Express JSON body errors to fall through to HTML

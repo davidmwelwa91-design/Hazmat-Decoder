@@ -1579,10 +1579,17 @@ export async function auditAndSyncHazmatWithAi(
 
   let missingAddedCount = 0;
   if (toInsert.length > 0) {
+    const updatedMap = new Map(existingCatalogue.map((r) => [r.id, r]));
+    for (const u of updates) {
+      const prev = updatedMap.get(u.id);
+      if (prev) {
+        updatedMap.set(u.id, { ...prev, ...u.data });
+      }
+    }
     const summary = await bulkImportFittings(
       toInsert,
       'skip-duplicates',
-      [],
+      Array.from(updatedMap.values()),
       (processed, total) => onProgress?.('Adding missing Hazmat Stock items to catalogue', processed, total)
     );
     missingAddedCount = summary.inserted;

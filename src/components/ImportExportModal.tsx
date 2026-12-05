@@ -308,7 +308,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         stockSourceType,
         userEmail,
         fastMoverSettings,
-        (stage, processed, total) => setProgress({ stage, processed, total })
+        (stage, processed, total) => setProgress({ stage, processed, total }),
+        undefined,
+        catalogue
       );
       setStockCommitResult(res);
       setStockPreview(null);
@@ -320,7 +322,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         const catRes = await syncStockItemsToFittingsCatalogue(
           freshStockItems,
           freshCatalogue,
-          (stage, processed, total) => setProgress({ stage, processed, total })
+          (stage, processed, total) => setProgress({ stage, processed, total }),
+          fastMoverSettings
         );
         setStockToCatalogueResult(catRes);
       }
@@ -741,7 +744,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       <span>
                         Added to Fittings Catalogue: {stockToCatalogueResult.hosesAdded} hoses &amp;{' '}
                         {stockToCatalogueResult.fittingsAdded} fittings/couplings/accessories inserted ·{' '}
-                        {stockToCatalogueResult.linkedExisting} linked to existing records.
+                        {stockToCatalogueResult.linkedExisting} linked to existing records ·{' '}
+                        {stockToCatalogueResult.stockUpdated} stock classifications updated.
                       </span>
                     </div>
                   )}

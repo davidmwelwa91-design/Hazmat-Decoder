@@ -460,6 +460,7 @@ export async function handleEdgeSystemOverview(
           { method: 'GET', path: '/api/health', access: 'Public' },
           { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
           { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
+          { method: 'POST', path: '/api/designer-interpret', access: 'Active Signed-in User (Bearer)' },
           { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
           { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
         ],
@@ -844,6 +845,138 @@ export async function handleEdgeCategorizeFittings(
   }
 }
 
+export async function handleEdgeDesignerInterpret(
+  request: Request,
+  env: EdgeEnv
+): Promise<Response> {
+  const methodErr = assertMethod(request, 'POST');
+  if (methodErr) return methodErr;
+
+  try {
+    await verifyActiveUserRequest(request, env);
+    const { description, currentRequirements } = await parseJsonBody<{
+      description?: string;
+      currentRequirements?: Record<string, unknown>;
+    }>(request);
+
+    const trimmed = typeof description === 'string' ? description.trim() : '';
+    if (!trimmed) {
+      return jsonResponse(
+        { error: 'Provide a plain-language hydraulic connection description to interpret.' },
+        400
+      );
+    }
+    if (trimmed.length > 3000) {
+      return jsonResponse({ error: 'Description too long (max 3000 characters).' }, 400);
+    }
+
+    const systemInstruction = [
+      'You are a senior Hydraulic Hose & Fittings Engineer interpreting customer workshop descriptions into structured engineering requirements.',
+      'NON-NEGOTIABLE ENGINEERING SAFETY RULES:',
+      '1. NEVER invent, guess, or assume thread standards on unspecified block/manifold ports (e.g. "a hydraulic block with a -12 port"). If a port standard or sealing geometry is missing, set threadStandard to "UNSPECIFIED", portConfirmed to false, and add targeted clarificationQuestions asking whether the port is SAE ORB, JIC Male, BSPP, NPT, Metric ISO 6149, DIN 24° L/S, or SAE Code 61/62 Flange.',
+      '2. NEVER treat JIC 37° as interchangeable with SAE ORFS; NEVER treat BSP (BSPP/BSPT) as interchangeable with NPT; ALWAYS distinguish BSPP (parallel G-thread) from BSPT (tapered R-thread) and DIN Light (L) from DIN Heavy (S). If user writes "BSP or NPT", set threadStandard to "UNSPECIFIED", portConfirmed to false, and ask them to verify pitch & taper.',
+      '3. NEVER fabricate crimp diameters, die sizes, insertion depths, or Hazmat stock quantities — deterministic engineering & crimp tables handle those.',
+      '4. Allowed threadStandard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, JIS_30_BSPP, BANJO_BSP, BANJO_METRIC, QUICK_COUPLING_ISO_A, QUICK_COUPLING_FLAT_FACE, UNSPECIFIED.',
+      '5. Allowed standard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, BANJO, QUICK_COUPLING, ADAPTER_STRAIGHT, ELBOW_45, ELBOW_90, TEE_CROSS, REDUCER_ENLARGER, BULKHEAD, UNSPECIFIED.',
+      '6. Format dash sizes strictly with leading hyphen and two digits (e.g. -04, -06, -08, -10, -12, -16, -20, -24).',
+      '7. Allowed geometry values: Straight, 45°, 90°, Tee, Cross, Reducer, Bulkhead, Banjo. Allowed gender: FEMALE, MALE, FLANGE_HEAD, UNSPECIFIED.',
+      '8. Allowed hydraulicMedium values: HYDRAULIC_OIL, WATER_GLYCOL, SYNTHETIC_ESTER, PHOSPHATE_ESTER, DIESEL_FUEL, COMPRESSED_AIR, WATER_EMULSION.',
+    ].join('\n');
+
+    const responseText = await generateGeminiContentWithRetry(env, {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: JSON.stringify({
+                customerDescription: trimmed,
+                existingContext: currentRequirements || {},
+              }),
+            },
+          ],
+        },
+      ],
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            customerName: { type: 'STRING' },
+            machineModel: { type: 'STRING' },
+            applicationLocation: { type: 'STRING' },
+            hydraulicMedium: {
+              type: 'STRING',
+              enum: [
+                'HYDRAULIC_OIL',
+                'WATER_GLYCOL',
+                'SYNTHETIC_ESTER',
+                'PHOSPHATE_ESTER',
+                'DIESEL_FUEL',
+                'COMPRESSED_AIR',
+                'WATER_EMULSION',
+              ],
+            },
+            operatingPressure: { type: 'NUMBER' },
+            pressureUnit: { type: 'STRING', enum: ['PSI', 'BAR'] },
+            maxSpikePressure: { type: 'NUMBER' },
+            hoseLengthValue: { type: 'NUMBER' },
+            hoseLengthUnit: { type: 'STRING', enum: ['MM', 'M', 'IN', 'FT'] },
+            preferredHoseDash: { type: 'STRING' },
+            routingBendNote: { type: 'STRING' },
+            quantity: { type: 'INTEGER' },
+            endA: {
+              type: 'OBJECT',
+              properties: {
+                standard: { type: 'STRING' },
+                threadStandard: { type: 'STRING' },
+                gender: { type: 'STRING', enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
+                dashSize: { type: 'STRING' },
+                geometry: { type: 'STRING', enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
+                portOrMatingDetail: { type: 'STRING' },
+                adapterRequiredNote: { type: 'STRING' },
+                portConfirmed: { type: 'BOOLEAN' },
+              },
+            },
+            endB: {
+              type: 'OBJECT',
+              properties: {
+                standard: { type: 'STRING' },
+                threadStandard: { type: 'STRING' },
+                gender: { type: 'STRING', enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
+                dashSize: { type: 'STRING' },
+                geometry: { type: 'STRING', enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
+                portOrMatingDetail: { type: 'STRING' },
+                adapterRequiredNote: { type: 'STRING' },
+                portConfirmed: { type: 'BOOLEAN' },
+              },
+            },
+            clarificationQuestions: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+            },
+            engineeringSummary: { type: 'STRING' },
+            confidence: { type: 'STRING', enum: ['HIGH', 'MEDIUM', 'LOW'] },
+          },
+          required: ['clarificationQuestions', 'engineeringSummary', 'confidence'],
+        },
+      },
+    });
+
+    const parsed = parseModelJson<Record<string, unknown>>(responseText, {
+      clarificationQuestions: [],
+      engineeringSummary: 'Parsed hydraulic requirements.',
+      confidence: 'MEDIUM',
+    });
+    return jsonResponse(parsed, 200);
+  } catch (error) {
+    console.error('Designer AI interpret failed:', error);
+    const { status, message } = extractUpstreamError(error);
+    return jsonResponse({ error: message }, status >= 400 && status < 600 ? status : 500);
+  }
+}
+
 export async function handleEdgeApiRouter(
   request: Request,
   env: EdgeEnv,
@@ -857,6 +990,8 @@ export async function handleEdgeApiRouter(
       return handleEdgeOcr(request, env);
     case '/api/decode-ai':
       return handleEdgeDecodeAi(request, env);
+    case '/api/designer-interpret':
+      return handleEdgeDesignerInterpret(request, env);
     case '/api/categorize-fittings':
       return handleEdgeCategorizeFittings(request, env);
     case '/api/system-overview':
