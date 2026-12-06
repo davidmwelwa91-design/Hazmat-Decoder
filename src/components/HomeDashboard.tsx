@@ -5,6 +5,7 @@ import {
   ExportPricingSource,
   FittingInput,
   FittingRecord,
+  FlaggedItemInput,
   GatesReferenceRecord,
   HazmatPriceInput,
   HazmatPriceRecord,
@@ -20,6 +21,7 @@ import {
   createFitting,
   DashboardStats,
   logAiDecodingHistory,
+  logFlaggedItem,
   logSearchHistory,
 } from '../lib/firestoreService';
 import {
@@ -219,6 +221,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   const [singleQuery, setSingleQuery] = useState('');
   const [singleResult, setSingleResult] = useState<SingleDecodeResult | null>(null);
+  const [singleFlagged, setSingleFlagged] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
@@ -235,6 +238,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResults, setAiResults] = useState<AiOrderLineResult[]>([]);
+  const [flaggedRowNumbers, setFlaggedRowNumbers] = useState<number[]>([]);
   const [autoAddedCount, setAutoAddedCount] = useState(0);
   const [autoAddedCategories, setAutoAddedCategories] = useState<string[]>([]);
 
@@ -322,6 +326,62 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
 
     setSingleResult(res);
+    setSingleFlagged(false);
+
+    // Non-blocking auto-flagging for Main Admin Log Bank when decode is unresolved or missing Hazmat link
+    let autoFlagPayload: FlaggedItemInput | null = null;
+    if (!res.exactMatch && res.matchType === 'NOT_FOUND') {
+      autoFlagPayload = {
+        rawInput: q,
+        normalizedCode: normCode(q),
+        source: 'SINGLE_DECODE',
+        flagType: 'NOT_FOUND',
+        severity: 'HIGH',
+        reason: 'Code not found in fittings catalogue, Hazmat Stock, or multi-brand pattern rules.',
+        detectedSummary: res.patternInterpretation?.classificationSummary || '',
+        suggestedHazmatCode: res.hazmatStockMatches?.[0]?.hazmatCode || '',
+      };
+    } else if (!res.exactMatch && res.matchType === 'PATTERN') {
+      const hasHazmatMatch = Boolean(res.hazmatStockMatches && res.hazmatStockMatches.length > 0);
+      autoFlagPayload = {
+        rawInput: q,
+        normalizedCode: normCode(q),
+        source: 'SINGLE_DECODE',
+        flagType: 'UNCONFIRMED_PATTERN',
+        severity: hasHazmatMatch ? 'MEDIUM' : 'HIGH',
+        reason: hasHazmatMatch
+          ? 'Decoded via pattern & Hazmat Stock cross-reference, not yet saved in fittings catalogue.'
+          : 'Pattern-based interpretation only — no exact catalogue or Hazmat Stock match.',
+        detectedSummary:
+          res.patternInterpretation?.classificationSummary ||
+          res.patternInterpretation?.reasoning ||
+          '',
+        suggestedHazmatCode: res.hazmatStockMatches?.[0]?.hazmatCode || '',
+      };
+    } else if (res.exactMatch && !res.exactMatch.supplierItemCode) {
+      const hazmatFallback = matchFittingToHazmatEntry(res.exactMatch, hazmatIndex);
+      if (!hazmatFallback) {
+        autoFlagPayload = {
+          rawInput: q,
+          normalizedCode: (
+            res.exactMatch.jachrisCode ||
+            res.exactMatch.regularCode ||
+            res.exactMatch.gatesCode ||
+            q
+          ).toUpperCase(),
+          source: 'SINGLE_DECODE',
+          flagType: 'MISSING_HAZMAT_CODE',
+          severity: 'MEDIUM',
+          reason: 'Matched catalogue record is missing a Hazmat supplier cross-reference code.',
+          detectedSummary: res.exactMatch.description || '',
+          matchedFittingId: res.exactMatch.id,
+        };
+      }
+    }
+
+    if (autoFlagPayload) {
+      void logFlaggedItem(autoFlagPayload).catch(() => {});
+    }
 
     try {
       await logSearchHistory({
@@ -332,6 +392,45 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       });
     } catch {
       // Non-blocking history logging
+    }
+  };
+
+  const handleFlagSingleDecode = async () => {
+    if (!singleResult) return;
+    const raw = singleResult.query.trim();
+    if (!raw) return;
+    const exact = singleResult.exactMatch;
+    try {
+      await logFlaggedItem(
+        {
+          rawInput: raw,
+          normalizedCode: (
+            exact?.jachrisCode ||
+            exact?.supplierItemCode ||
+            exact?.regularCode ||
+            exact?.gatesCode ||
+            normCode(raw)
+          ).toUpperCase(),
+          source: 'MANUAL_FLAG',
+          flagType: 'MANUAL_INVESTIGATION',
+          severity: exact ? 'MEDIUM' : 'HIGH',
+          reason: exact
+            ? 'Manually flagged by user during single-code decode for Main Admin verification.'
+            : 'Manually flagged unresolved code during single-code decode for Main Admin investigation.',
+          detectedSummary:
+            exact?.description ||
+            singleResult.patternInterpretation?.classificationSummary ||
+            singleResult.warning ||
+            '',
+          suggestedHazmatCode:
+            exact?.supplierItemCode || singleResult.hazmatStockMatches?.[0]?.hazmatCode || '',
+          matchedFittingId: exact?.id || '',
+        },
+        { skipSessionDedup: true }
+      );
+      setSingleFlagged(true);
+    } catch {
+      // Non-blocking
     }
   };
 
@@ -488,6 +587,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     setAiError(null);
     setAutoAddedCount(0);
     setAutoAddedCategories([]);
+    setFlaggedRowNumbers([]);
 
     try {
       const cacheSig = buildAiCacheSignature(catalogue.length, hazmatStock.length);
@@ -847,6 +947,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       }
 
       const merged = buildMergedResults(aiDecodedMap, new Set());
+      let finalResults = merged;
       setAiResults(merged);
 
       if (isAdmin) {
@@ -914,10 +1015,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               const summary = await bulkImportFittings(inputsToInsert, 'skip-duplicates', catalogue);
               if (summary.inserted > 0) {
                 const addedSet = new Set(rowLineNumbersAdded);
-                const refreshed = merged.map((r) =>
+                finalResults = merged.map((r) =>
                   addedSet.has(r.lineNumber) ? { ...r, autoAddedToCatalogue: true } : r
                 );
-                setAiResults(refreshed);
+                setAiResults(finalResults);
                 setAutoAddedCount(summary.inserted);
                 setAutoAddedCategories(Array.from(categorySet));
                 await onCatalogueUpdated();
@@ -929,18 +1030,98 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         }
       }
 
+      // Non-blocking auto-logging of unresolved / flagged order lines (capped per batch to protect quota)
+      const flaggedPayloads: FlaggedItemInput[] = [];
+      for (const row of finalResults) {
+        if (flaggedPayloads.length >= 15) break;
+        if (row.autoAddedToCatalogue) continue;
+
+        const codeNorm = (
+          row.extractedCode ||
+          row.jachrisCode ||
+          row.supplierItemCode ||
+          row.regularCode ||
+          row.gatesCode ||
+          ''
+        )
+          .trim()
+          .toUpperCase();
+
+        if (row.matchSource === 'NOT_FOUND') {
+          flaggedPayloads.push({
+            rawInput: row.originalLine,
+            normalizedCode: codeNorm,
+            source: 'ORDER_DECODE',
+            flagType: 'NOT_FOUND',
+            severity: 'HIGH',
+            reason: row.uncertaintyReason || 'Order line could not be matched to catalogue or Hazmat Stock.',
+            detectedSummary: row.fittingDescription || row.notes || '',
+            suggestedHazmatCode: row.supplierItemCode || '',
+          });
+        } else if (row.uncertaintyReason?.includes('Thread verification needed')) {
+          flaggedPayloads.push({
+            rawInput: row.originalLine,
+            normalizedCode: codeNorm,
+            source: 'ORDER_DECODE',
+            flagType: 'THREAD_MISMATCH',
+            severity: 'HIGH',
+            reason: row.uncertaintyReason,
+            detectedSummary: row.fittingDescription || '',
+            suggestedHazmatCode: row.supplierItemCode || '',
+            matchedFittingId: row.matchedFittingId || '',
+          });
+        } else if (row.uncertain && row.matchSource === 'AI_ASSISTED') {
+          flaggedPayloads.push({
+            rawInput: row.originalLine,
+            normalizedCode: codeNorm,
+            source: 'ORDER_DECODE',
+            flagType: 'AI_UNCERTAIN',
+            severity: 'MEDIUM',
+            reason: row.uncertaintyReason || 'AI-suggested interpretation requires Main Admin verification.',
+            detectedSummary: row.fittingDescription || '',
+            suggestedHazmatCode: row.supplierItemCode || '',
+            matchedFittingId: row.matchedFittingId || '',
+          });
+        } else if (row.uncertain && row.matchSource === 'PATTERN_BASED') {
+          flaggedPayloads.push({
+            rawInput: row.originalLine,
+            normalizedCode: codeNorm,
+            source: 'ORDER_DECODE',
+            flagType: 'UNCONFIRMED_PATTERN',
+            severity: 'MEDIUM',
+            reason: row.uncertaintyReason || 'Pattern-decoded order line not yet in catalogue.',
+            detectedSummary: row.fittingDescription || '',
+            suggestedHazmatCode: row.supplierItemCode || '',
+          });
+        } else if (row.matchSource === 'CATALOGUE_EXACT' && !row.supplierItemCode) {
+          flaggedPayloads.push({
+            rawInput: row.originalLine,
+            normalizedCode: codeNorm,
+            source: 'ORDER_DECODE',
+            flagType: 'MISSING_HAZMAT_CODE',
+            severity: 'LOW',
+            reason: row.uncertaintyReason || 'Confirmed catalogue item is missing a Hazmat supplier code.',
+            detectedSummary: row.fittingDescription || '',
+            matchedFittingId: row.matchedFittingId || '',
+          });
+        }
+      }
+      if (flaggedPayloads.length > 0) {
+        void Promise.allSettled(flaggedPayloads.map((p) => logFlaggedItem(p)));
+      }
+
       try {
-        const confirmedCount = merged.filter((r) => r.matchSource === 'CATALOGUE_EXACT').length;
-        const notFoundCount = merged.filter((r) => r.matchSource === 'NOT_FOUND').length;
-        const aiSuggestedCount = merged.length - confirmedCount - notFoundCount;
+        const confirmedCount = finalResults.filter((r) => r.matchSource === 'CATALOGUE_EXACT').length;
+        const notFoundCount = finalResults.filter((r) => r.matchSource === 'NOT_FOUND').length;
+        const aiSuggestedCount = finalResults.length - confirmedCount - notFoundCount;
         await logAiDecodingHistory({
           sourceType: ocrUsed ? 'OCR_DOCUMENT' : 'TEXT',
-          inputLinesCount: merged.length,
+          inputLinesCount: finalResults.length,
           confirmedCount,
           aiSuggestedCount,
           notFoundCount,
           summaryPreview: rawLines.slice(0, 3).join(' | ').slice(0, 280),
-          results: merged.map((r) => ({ ...r })),
+          results: finalResults.map((r) => ({ ...r })),
         });
       } catch {
         // Non-blocking history save
@@ -949,6 +1130,42 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       setAiError(err instanceof Error ? err.message : 'Failed to decode order lines.');
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const handleFlagOrderRow = async (row: AiOrderLineResult) => {
+    const codeNorm = (
+      row.extractedCode ||
+      row.jachrisCode ||
+      row.supplierItemCode ||
+      row.regularCode ||
+      row.gatesCode ||
+      ''
+    )
+      .trim()
+      .toUpperCase();
+    try {
+      await logFlaggedItem(
+        {
+          rawInput: row.originalLine,
+          normalizedCode: codeNorm,
+          source: 'MANUAL_FLAG',
+          flagType: 'MANUAL_INVESTIGATION',
+          severity: row.matchSource === 'NOT_FOUND' || row.uncertain ? 'HIGH' : 'MEDIUM',
+          reason:
+            row.uncertaintyReason ||
+            'Manually flagged by user from batch decode results for Main Admin investigation.',
+          detectedSummary: row.fittingDescription || row.notes || '',
+          suggestedHazmatCode: row.supplierItemCode || '',
+          matchedFittingId: row.matchedFittingId || '',
+        },
+        { skipSessionDedup: true }
+      );
+      setFlaggedRowNumbers((prev) =>
+        prev.includes(row.lineNumber) ? prev : [...prev, row.lineNumber]
+      );
+    } catch {
+      // Non-blocking
     }
   };
 
@@ -1194,9 +1411,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         singleQuery={singleQuery}
         onSingleQueryChange={setSingleQuery}
         singleResult={singleResult}
+        singleFlagged={singleFlagged}
+        onFlagSingle={() => void handleFlagSingleDecode()}
         onClearResult={() => {
           setSingleQuery('');
           setSingleResult(null);
+          setSingleFlagged(false);
         }}
         onExecuteDecode={executeSingleDecode}
         copiedCode={copiedCode}
@@ -1224,6 +1444,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         onClearOrder={() => {
           setOrderText('');
           setAiResults([]);
+          setFlaggedRowNumbers([]);
           setAutoAddedCount(0);
           setOcrRawText(null);
           setOcrFileName(null);
@@ -1237,6 +1458,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         aiError={aiError}
         onAiDecode={handleAiDecode}
         aiResults={aiResults}
+        flaggedRowNumbers={flaggedRowNumbers}
+        onFlagRow={(row) => void handleFlagOrderRow(row)}
         autoAddedCount={autoAddedCount}
         autoAddedCategories={autoAddedCategories}
         canViewPrices={canViewPrices}

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Code2,
+  Flag,
   Flame,
   Lock,
   RefreshCw,
@@ -23,16 +24,34 @@ import {
   updateUserRoleOrStatus,
 } from '../lib/firestoreService';
 import { getRoleDisplayName, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/permissions';
-import { FastMoverSettings, StockItemRecord, UserProfile, UserRole } from '../types/fitting';
+import {
+  FastMoverSettings,
+  FittingInput,
+  FittingRecord,
+  HazmatStockRecord,
+  StockItemRecord,
+  UserProfile,
+  UserRole,
+} from '../types/fitting';
+import { FlaggedItemsLogPanel } from './admin/FlaggedItemsLogPanel';
+
+export type AdminPanelTab = 'users' | 'flagged-logs' | 'fast-movers' | 'settings' | 'backend';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
   isMainAdmin: boolean;
   currentUid: string;
+  initialTab?: AdminPanelTab;
   stockItems: StockItemRecord[];
+  catalogue?: FittingRecord[];
+  hazmatStock?: HazmatStockRecord[];
   fastMoverSettings: FastMoverSettings;
   onClose: () => void;
   onSettingsUpdated: () => Promise<void>;
+  onOpenAddFitting?: (prefill?: Partial<FittingInput>) => void;
+  onOpenEditFitting?: (rec: FittingRecord) => void;
+  onOpenStockItem?: (item: StockItemRecord) => void;
+  onFlaggedCountChanged?: (openCount: number) => void;
 }
 
 interface SystemOverviewResponse {
@@ -69,12 +88,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   isOpen,
   isMainAdmin,
   currentUid,
+  initialTab = 'users',
   stockItems,
+  catalogue = [],
+  hazmatStock = [],
   fastMoverSettings,
   onClose,
   onSettingsUpdated,
+  onOpenAddFitting,
+  onOpenEditFitting,
+  onOpenStockItem,
+  onFlaggedCountChanged,
 }) => {
-  const [tab, setTab] = useState<'users' | 'fast-movers' | 'settings' | 'backend'>('users');
+  const [tab, setTab] = useState<AdminPanelTab>(initialTab);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
@@ -131,6 +157,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setLoadingSystem(false);
     }
   }, [isMainAdmin]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     if (!isOpen || !isMainAdmin) return;
@@ -350,6 +382,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setTab('flagged-logs')}
+                className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  tab === 'flagged-logs'
+                    ? 'border-amber-400 text-white'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Flag className="w-4 h-4 text-amber-400" />
+                Flagged Log Bank
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('fast-movers')}
                 className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'fast-movers'
@@ -511,6 +555,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     </table>
                   </div>
                 </div>
+              )}
+
+              {tab === 'flagged-logs' && (
+                <FlaggedItemsLogPanel
+                  isMainAdmin={isMainAdmin}
+                  catalogue={catalogue}
+                  hazmatStock={hazmatStock}
+                  stockItems={stockItems}
+                  onOpenAddFitting={onOpenAddFitting}
+                  onOpenEditFitting={onOpenEditFitting}
+                  onOpenStockItem={onOpenStockItem}
+                  onFlaggedCountChanged={onFlaggedCountChanged}
+                />
               )}
 
               {tab === 'fast-movers' && (

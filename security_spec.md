@@ -7,6 +7,7 @@
 4. **PII Isolation**: `/users/{userId}` documents contain user email addresses. Only the document owner (`request.auth.uid == userId`) or an active administrator may `get` or `list` `/users/{userId}`.
 5. **History Ownership**: `/searchHistory/{entryId}` and `/aiDecodingHistory/{entryId}` records require `userId == request.auth.uid` on creation and restrict `get`, `list`, and `delete` to the owning user or an active administrator.
 6. **System Settings & Thread Guide Governance**: Only administrators may write `/threadGuides/{guideId}` and `/appSettings/{settingId}`.
+7. **Main-Admin-Only Flagged Items Log Bank**: Verified signed-in users may append `OPEN` flagged item reports with empty resolution fields (`reportedBy == request.auth.uid`, server timestamps). Only the Main Admin (`isMainAdmin()`) may `get`, `list`, investigate/resolve (`update`), or `delete` `/flaggedItems/{logId}` documents; standard users and regular `admin` users are strictly denied read, list, update, and delete access.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (All Must Return `PERMISSION_DENIED`)
 1. **Privilege Escalation on Signup**: Non-admin user tries to create `/users/{uid}` with `role: "admin"`.
@@ -21,3 +22,6 @@
 10. **Search History Impersonation**: User A tries to create `/searchHistory/{id}` with `userId: userB`.
 11. **AI History Unbounded Array**: User A tries to create `/aiDecodingHistory/{id}` with `results` array exceeding 100 items or missing `createdAt == request.time`.
 12. **Settings Tampering**: Standard user tries to write `/appSettings/global`.
+13. **Flagged Items Read/Update by Regular Admin or User**: Non-Main-Admin tries to `get`, `list`, `update`, or `delete` `/flaggedItems/{logId}`.
+14. **Flagged Item Pre-Resolution / Spoofing on Create**: User tries to create `/flaggedItems/{logId}` with `status: "RESOLVED"` or `reportedBy: otherUid`.
+

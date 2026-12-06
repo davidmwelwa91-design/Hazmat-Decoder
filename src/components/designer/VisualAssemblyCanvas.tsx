@@ -14,6 +14,7 @@ export type DrawingTheme = 'BLUEPRINT' | 'WORKSHOP_LIGHT';
 interface VisualAssemblyCanvasProps {
   design: HoseAssemblyDesign;
   svgRef?: React.RefObject<SVGSVGElement | null>;
+  dimensionsVerifiedFromDataLayer?: boolean;
 }
 
 interface ExplodedPartItem {
@@ -1000,7 +1001,11 @@ function ExplodedComponentShape({
   );
 }
 
-export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ design, svgRef }) => {
+export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
+  design,
+  svgRef,
+  dimensionsVerifiedFromDataLayer = false,
+}) => {
   const uid = useId().replace(/:/g, '');
   const [viewMode, setViewMode] = useState<TechnicalViewMode>('ASSEMBLED');
   const [drawingTheme, setDrawingTheme] = useState<DrawingTheme>('BLUEPRINT');
@@ -1202,7 +1207,11 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
 
       {/* Explicit Schematic Verification Disclaimer */}
       <div className="px-4 py-1.5 bg-[#090D14] border-b border-[#1E2534] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-amber-300/90">
-        <span>ILLUSTRATIVE SCHEMATIC (NOT TO SCALE) — VERIFY DIMENSIONS AGAINST MANUFACTURER CAD DRAWING BEFORE PRODUCTION</span>
+        <span>
+          {dimensionsVerifiedFromDataLayer
+            ? 'Verified manufacturer drawing — dimensions sourced from verified data layer'
+            : 'Illustrative — diagram is not dimensionally verified; confirm specs before fabrication'}
+        </span>
         <span className="text-slate-400">
           DWG: {design.designId} · WP CAP: {design.validation.effectiveAssemblyMaxPsi} PSI ({design.validation.effectiveAssemblyMaxBar} BAR)
         </span>
@@ -1245,77 +1254,85 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
               {/* Main Assembly Datum Centerline */}
               <line x1="42" y1={cy} x2="978" y2={cy} stroke={p.centerline} strokeWidth="0.85" strokeDasharray="16 4 3 4" opacity="0.55" />
 
-              {/* ISO Overall Assembly Length (OAL) Dimension */}
-              <line x1={oalLeftX} y1="62" x2={oalLeftX} y2="175" stroke={p.dimColor} strokeWidth="0.8" strokeDasharray="3 2" opacity="0.75" />
-              <line x1={oalRightX} y1="62" x2={oalRightX} y2="175" stroke={p.dimColor} strokeWidth="0.8" strokeDasharray="3 2" opacity="0.75" />
-              <line
-                x1={oalLeftX}
-                y1="72"
-                x2={oalRightX}
-                y2="72"
-                stroke={p.dimColor}
-                strokeWidth="1.35"
-                markerStart={`url(#isoArrowStart-${uid})`}
-                markerEnd={`url(#isoArrowEnd-${uid})`}
-              />
-              <rect x="335" y="59" width="350" height="24" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1" />
-              <text x="510" y="74.5" textAnchor="middle" fill={p.dimColor} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                OAL: {design.cutCalculation.overallLengthMm} mm ± {design.cutCalculation.toleranceMm} mm
-              </text>
+              {dimensionsVerifiedFromDataLayer && design.cutCalculation.overallLengthMm > 0 ? (
+                <>
+                  {/* ISO Overall Assembly Length (OAL) Dimension */}
+                  <line x1={oalLeftX} y1="62" x2={oalLeftX} y2="175" stroke={p.dimColor} strokeWidth="0.8" strokeDasharray="3 2" opacity="0.75" />
+                  <line x1={oalRightX} y1="62" x2={oalRightX} y2="175" stroke={p.dimColor} strokeWidth="0.8" strokeDasharray="3 2" opacity="0.75" />
+                  <line
+                    x1={oalLeftX}
+                    y1="72"
+                    x2={oalRightX}
+                    y2="72"
+                    stroke={p.dimColor}
+                    strokeWidth="1.35"
+                    markerStart={`url(#isoArrowStart-${uid})`}
+                    markerEnd={`url(#isoArrowEnd-${uid})`}
+                  />
+                  <rect x="335" y="59" width="350" height="24" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1" />
+                  <text x="510" y="74.5" textAnchor="middle" fill={p.dimColor} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    OAL: {design.cutCalculation.overallLengthMm} mm ± {design.cutCalculation.toleranceMm} mm
+                  </text>
 
-              {/* Sub-Dimension Strip: Cut-Off A | Cut Hose Length | Cut-Off B */}
-              <line x1={ferruleALeft} y1="106" x2={ferruleALeft} y2="188" stroke={p.inkMuted} strokeWidth="0.7" strokeDasharray="2 2" />
-              <line x1={hoseLeft} y1="106" x2={hoseLeft} y2="188" stroke={p.dimColor} strokeWidth="0.75" strokeDasharray="2 2" />
-              <line x1={hoseRight} y1="106" x2={hoseRight} y2="188" stroke={p.dimColor} strokeWidth="0.75" strokeDasharray="2 2" />
-              <line x1={ferruleBRight} y1="106" x2={ferruleBRight} y2="188" stroke={p.inkMuted} strokeWidth="0.7" strokeDasharray="2 2" />
+                  {/* Sub-Dimension Strip: Cut-Off A | Cut Hose Length | Cut-Off B */}
+                  <line x1={ferruleALeft} y1="106" x2={ferruleALeft} y2="188" stroke={p.inkMuted} strokeWidth="0.7" strokeDasharray="2 2" />
+                  <line x1={hoseLeft} y1="106" x2={hoseLeft} y2="188" stroke={p.dimColor} strokeWidth="0.75" strokeDasharray="2 2" />
+                  <line x1={hoseRight} y1="106" x2={hoseRight} y2="188" stroke={p.dimColor} strokeWidth="0.75" strokeDasharray="2 2" />
+                  <line x1={ferruleBRight} y1="106" x2={ferruleBRight} y2="188" stroke={p.inkMuted} strokeWidth="0.7" strokeDasharray="2 2" />
 
-              {/* Cut-Off A Dimension */}
-              <line
-                x1={oalLeftX}
-                y1="112"
-                x2={hoseLeft}
-                y2="112"
-                stroke={p.inkMuted}
-                strokeWidth="1"
-                markerStart={`url(#isoArrowStart-${uid})`}
-                markerEnd={`url(#isoArrowEnd-${uid})`}
-              />
-              <text x={(oalLeftX + hoseLeft) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-                CUT-OFF A: {design.cutCalculation.endACutOffMm} mm
-              </text>
+                  <line
+                    x1={oalLeftX}
+                    y1="112"
+                    x2={hoseLeft}
+                    y2="112"
+                    stroke={p.inkMuted}
+                    strokeWidth="1"
+                    markerStart={`url(#isoArrowStart-${uid})`}
+                    markerEnd={`url(#isoArrowEnd-${uid})`}
+                  />
+                  <text x={(oalLeftX + hoseLeft) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+                    CUT-OFF A: {design.cutCalculation.endACutOffMm} mm
+                  </text>
 
-              {/* Cut Hose Length Dimension */}
-              <line
-                x1={hoseLeft}
-                y1="112"
-                x2={hoseRight}
-                y2="112"
-                stroke={p.dimColor}
-                strokeWidth="1.2"
-                markerStart={`url(#isoArrowStart-${uid})`}
-                markerEnd={`url(#isoArrowEnd-${uid})`}
-              />
-              <rect x="422" y="101" width="176" height="20" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
-              <text x="510" y="114.5" textAnchor="middle" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                CUT HOSE: {design.cutCalculation.cutHoseLengthMm} mm
-              </text>
+                  <line
+                    x1={hoseLeft}
+                    y1="112"
+                    x2={hoseRight}
+                    y2="112"
+                    stroke={p.dimColor}
+                    strokeWidth="1.2"
+                    markerStart={`url(#isoArrowStart-${uid})`}
+                    markerEnd={`url(#isoArrowEnd-${uid})`}
+                  />
+                  <rect x="422" y="101" width="176" height="20" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
+                  <text x="510" y="114.5" textAnchor="middle" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    CUT HOSE: {design.cutCalculation.cutHoseLengthMm} mm
+                  </text>
 
-              {/* Cut-Off B Dimension */}
-              <line
-                x1={hoseRight}
-                y1="112"
-                x2={oalRightX}
-                y2="112"
-                stroke={p.inkMuted}
-                strokeWidth="1"
-                markerStart={`url(#isoArrowStart-${uid})`}
-                markerEnd={`url(#isoArrowEnd-${uid})`}
-              />
-              <text x={(hoseRight + oalRightX) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-                CUT-OFF B: {design.cutCalculation.endBCutOffMm} mm
-              </text>
+                  <line
+                    x1={hoseRight}
+                    y1="112"
+                    x2={oalRightX}
+                    y2="112"
+                    stroke={p.inkMuted}
+                    strokeWidth="1"
+                    markerStart={`url(#isoArrowStart-${uid})`}
+                    markerEnd={`url(#isoArrowEnd-${uid})`}
+                  />
+                  <text x={(hoseRight + oalRightX) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+                    CUT-OFF B: {design.cutCalculation.endBCutOffMm} mm
+                  </text>
+                </>
+              ) : (
+                <g>
+                  <rect x="290" y="64" width="440" height="26" rx="2" fill={p.dimBg} stroke={p.accentWarn} strokeWidth="1" />
+                  <text x="510" y="81" textAnchor="middle" fill={p.accentWarn} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    ILLUSTRATIVE DIAGRAM — DIMENSIONS PENDING DATA LAYER / OAL
+                  </text>
+                </g>
+              )}
 
-              {/* Flow Direction & Phase Clocking Callout */}
+              {/* Flow Direction & Orientation Angle */}
               <line x1="425" y1="146" x2="595" y2="146" stroke={p.accentFlow} strokeWidth="1.5" markerEnd={`url(#flowArrow-${uid})`} />
               <text x="510" y="139" textAnchor="middle" fill={p.accentFlow} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
                 HYDRAULIC FLOW → · MEDIUM: {design.requirements.hydraulicMedium.replace(/_/g, ' ')}
@@ -1324,7 +1341,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
                 <g>
                   <rect x="385" y="158" width="250" height="20" rx="2" fill={p.dimBg} stroke={p.accentSeal} strokeWidth="0.9" />
                   <text x="510" y="171.5" textAnchor="middle" fill={p.accentSeal} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    ELBOW CLOCKING PHASE: {design.cutCalculation.orientationClockingDeg}° CW
+                    ORIENTATION ANGLE: {design.cutCalculation.orientationClockingDeg}°
                   </text>
                 </g>
               )}
@@ -1535,13 +1552,13 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
                 [2] Ferrule: {design.crimpEndA.ferrulePartNumber.split('/')[0].trim()}
               </text>
               <text x="34" y="413" fill={p.accentWarn} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                Crimp OD: {design.crimpEndA.crimpDiameterDisplay}
+                Crimp OD: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.crimpDiameterDisplay : 'Unknown / Blocked'}
               </text>
               <text x="34" y="429" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Die: {design.crimpEndA.dieSet}
+                Die: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.dieSet : 'Requires CrimpSpec'}
               </text>
               <text x="34" y="445" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Insert Depth: {design.crimpEndA.insertionDepthDisplay}
+                Insert Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.insertionDepthDisplay : 'Pending'}
               </text>
 
               <rect x="278" y="330" width="246" height="134" rx="2" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
@@ -1558,13 +1575,13 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
                 [4] Ferrule: {design.crimpEndB.ferrulePartNumber.split('/')[0].trim()}
               </text>
               <text x="288" y="413" fill={p.accentWarn} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                Crimp OD: {design.crimpEndB.crimpDiameterDisplay}
+                Crimp OD: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.crimpDiameterDisplay : 'Unknown / Blocked'}
               </text>
               <text x="288" y="429" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Die: {design.crimpEndB.dieSet}
+                Die: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.dieSet : 'Requires CrimpSpec'}
               </text>
               <text x="288" y="445" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Insert Depth: {design.crimpEndB.insertionDepthDisplay}
+                Insert Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.insertionDepthDisplay : 'Pending'}
               </text>
 
               {/* ISO CAD Title Block (Bottom Right) */}
@@ -1652,10 +1669,10 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({ desi
               />
 
               <text x="24" y="34" fill={p.dimColor} fontSize="11.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                EXPLODED ASSEMBLY COMPONENT SEQUENCE (MECHANICAL SILHOUETTES &amp; CRIMP ORDER)
+                {dimensionsVerifiedFromDataLayer ? 'EXPLODED ASSEMBLY SEQUENCE (VERIFIED)' : 'ILLUSTRATIVE EXPLODED COMPONENT SEQUENCE'}
               </text>
               <text x="24" y="50" fill={p.inkMuted} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                Assembly ID: {design.designId}  ·  Cut Hose: {design.cutCalculation.cutHoseLengthMm} mm  ·  Skive: {design.crimpEndA.skiveRequirement}
+                Assembly ID: {design.designId}  ·  Cut Hose: {dimensionsVerifiedFromDataLayer ? `${design.cutCalculation.cutHoseLengthMm} mm` : 'Pending verified data'}
               </text>
 
               {explodedParts.map((part, idx) => {

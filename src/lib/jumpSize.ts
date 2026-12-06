@@ -434,8 +434,10 @@ function parseCodeJumpSize(
     }
   }
 
-  // H. Jachris RED / NIP adapters (RED 12FJS10J, NIP 12J10N, NIP 06J08N)
-  const jachrisAdapter = upper.match(/\b(?:NIP|RED)\s*(\d{2})[A-Z]{1,4}(\d{2})[A-Z]{0,4}\b/);
+  // H. Jachris RED / NIP adapters (RED 12FJS10J, RED 10F-JS06J, 10F-JS06J, NIP 12J10N, NIP 06J08N)
+  const jachrisAdapter =
+    upper.match(/\b(?:NIP|RED)\s*(\d{2})[A-Z]{1,2}-?[A-Z]{0,3}(\d{2})[A-Z]{0,4}\b/) ||
+    upper.match(/\b(\d{2})F-?JS(\d{2})J\b/);
   if (jachrisAdapter && isValidDash(jachrisAdapter[1]) && isValidDash(jachrisAdapter[2])) {
     return makeJumpResult(jachrisAdapter[1], jachrisAdapter[2], {
       isAdapterLike: true,

@@ -615,6 +615,40 @@
         "id", "hazmatCode", "compactCode", "description", "unitPrice",
         "currency", "uom", "notes", "updatedBy", "createdAt", "updatedAt"
       ]
+    },
+    "FlaggedItemLog": {
+      "title": "FlaggedItemLog",
+      "description": "Main-Admin-only investigation log bank for unrecognized, unlinked, mismatched, or flagged codes and parts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rawInput": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "normalizedCode": { "type": "string", "maxLength": 120 },
+        "source": { "type": "string", "enum": ["SINGLE_DECODE", "ORDER_DECODE", "STOCK_FLAG", "MANUAL_FLAG"] },
+        "flagType": { "type": "string", "enum": ["NOT_FOUND", "UNCONFIRMED_PATTERN", "MISSING_HAZMAT_CODE", "THREAD_MISMATCH", "AI_UNCERTAIN", "MANUAL_INVESTIGATION"] },
+        "severity": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "status": { "type": "string", "enum": ["OPEN", "INVESTIGATING", "RESOLVED", "DISMISSED"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "detectedSummary": { "type": "string", "maxLength": 400 },
+        "suggestedHazmatCode": { "type": "string", "maxLength": 120 },
+        "matchedFittingId": { "type": "string", "maxLength": 128 },
+        "investigationNotes": { "type": "string", "maxLength": 1500 },
+        "resolvedHazmatCode": { "type": "string", "maxLength": 120 },
+        "resolvedCatalogueCode": { "type": "string", "maxLength": 120 },
+        "resolvedBy": { "type": "string", "maxLength": 128 },
+        "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+        "reportedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedByEmail": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "rawInput", "normalizedCode", "source", "flagType", "severity", "status",
+        "reason", "detectedSummary", "suggestedHazmatCode", "matchedFittingId",
+        "investigationNotes", "resolvedHazmatCode", "resolvedCatalogueCode",
+        "resolvedBy", "resolvedAt", "reportedBy", "reportedByEmail",
+        "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -641,6 +675,10 @@
     "/hazmatPrices/{priceId}": {
       "schema": { "$ref": "#/entities/HazmatPrice" },
       "description": "Admin-managed Hazmat unit prices (restricted to Admin & Main Admin)."
+    },
+    "/flaggedItems/{logId}": {
+      "schema": { "$ref": "#/entities/FlaggedItemLog" },
+      "description": "Main-Admin-only flagged items investigation log bank."
     },
     "/hazmatStock/{stockId}": {
       "schema": { "$ref": "#/entities/HazmatStockItem" },

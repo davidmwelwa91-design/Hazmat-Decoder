@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { solveFittingCombination } from '../lib/designer/fittingCombiner';
+import { autoConfigureHoseAssembly } from '../lib/designer/hoseAutoConfigurator';
+import { createSampleDataLayer } from '../data/designerDataLayer';
+import { DesignerInventoryContext } from '../lib/designer/stockMatcher';
+import { HazmatStockRecord } from '../types/fitting';
+
+describe('Fitting Combination & In-Between Connection Solver', () => {
+  const dummyCtx: DesignerInventoryContext = {
+    stockItems: [],
+    catalogue: [],
+    hazmatStock: [
+      {
+        id: 'hz-jump-1',
+        hazmatCode: 'WC5205X12X10',
+        stockCode: 'C5205X12X10',
+        customerStockCode: 'NIP 12J10N',
+        itemDescription: 'Male JIC -12 to Male -10 Jump Size Reducer Adapter',
+        section: 'Adapters',
+      } as HazmatStockRecord,
+    ],
+  };
+
+  it('identifies direct mate when standards, sizes match and genders are opposite', () => {
+    const solution = solveFittingCombination(
+      { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+      { standard: 'JIC_37', dashSize: '12', gender: 'FEMALE' },
+      dummyCtx,
+      300
+    );
+
+    expect(solution.solutionType).toBe('DIRECT_MATE');
+    expect(solution.verdict).toBe('GREEN');
+    expect(solution.leakPointsCount).toBe(0);
+    expect(solution.pressureSufficient).toBe(true);
+    expect(solution.headline).toContain('Direct Mate');
+    expect(solution.components.length).toBe(1);
+    expect(solution.components[0].role).toBe('DIRECT_MATE');
+  });
+
+  it('selects jump-size fitting from real Hazmat stock when dash sizes differ', () => {
+    const solution = solveFittingCombination(
+      { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+      { standard: 'JIC_37', dashSize: '10', gender: 'MALE' },
+      dummyCtx,
+      250
+    );
+
+    expect(solution.solutionType).toBe('JUMP_FITTING');
+    expect(solution.verdict).toBe('GREEN');
+    expect(solution.leakPointsCount).toBe(1);
+    expect(solution.headline).toContain('Jump-Size');
+    expect(solution.components[0].partNumber).toContain('WC5205X12X10');
+    expect(solution.components[0].inStock).toBe(true);
+    expect(solution.alternatives && solution.alternatives.length > 0).toBe(true);
+  });
+
+  it('decides socket reducer with honest external stock status when unstocked', () => {
+    const solution = solveFittingCombination(
+      { standard: 'NPT', dashSize: '16', gender: 'FEMALE' },
+      { standard: 'NPT', dashSize: '08', gender: 'MALE' },
+      dummyCtx,
+      200
+    );
+
+    expect(solution.solutionType).toBe('SOCKET_REDUCER_CHAIN');
+    expect(solution.verdict).toBe('GREEN');
+    expect(solution.headline).toContain('Socket Reducer');
+    expect(solution.components.some((c) => c.role === 'SOCKET_REDUCER')).toBe(true);
+    expect(solution.components[0].inStock).toBe(false);
+    expect(solution.components[0].stockStatusLabel).toContain('Not in Hazmat Stock');
+  });
+
+  it('decides gender changer (hex nipple or swivel union) when genders are identical', () => {
+    const solution = solveFittingCombination(
+      { standard: 'JIC_37', dashSize: '08', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '08', gender: 'FEMALE' },
+      dummyCtx,
+      250
+    );
+
+    expect(solution.solutionType).toBe('GENDER_CHANGER');
+    expect(solution.headline).toContain('Male Hex Nipple');
+    expect(solution.components[0].role).toBe('GENDER_CHANGER');
+  });
+
+  it('flags look-alike incompatible threads (NPT vs BSPP) and requires conversion adapter', () => {
+    const solution = solveFittingCombination(
+      { standard: 'NPT', dashSize: '08', gender: 'MALE' },
+      { standard: 'BSPP', dashSize: '08', gender: 'FEMALE' },
+      dummyCtx,
+      200
+    );
+
+    expect(solution.verdict).toBe('AMBER');
+    expect(solution.headline).toContain('Conversion Adapter Required');
+    expect(solution.lookalikeWarning).toContain('NPT');
+    expect(solution.lookalikeWarning).toContain('BSPP');
+  });
+
+  it('forces RED verdict and pressure warning when required pressure exceeds component rating', () => {
+    const solution = solveFittingCombination(
+      { standard: 'NPT', dashSize: '16', gender: 'FEMALE' },
+      { standard: 'NPT', dashSize: '08', gender: 'MALE' },
+      dummyCtx,
+      420
+    );
+
+    expect(solution.verdict).toBe('RED');
+    expect(solution.pressureSufficient).toBe(false);
+    expect(solution.pressureWarning).toContain('PRESSURE RATING EXCEEDED');
+  });
+
+  it('handles SAE Flange Code 62 clamp kit and warns against mixing Code 61 and Code 62', () => {
+    const directFlange = solveFittingCombination(
+      { standard: 'SAE_FLANGE_62', dashSize: '16', gender: 'FLANGE_HEAD' },
+      { standard: 'SAE_FLANGE_62', dashSize: '16', gender: 'FLANGE_HEAD' },
+      dummyCtx,
+      400
+    );
+    expect(directFlange.verdict).toBe('GREEN');
+    expect(directFlange.components[0].role).toBe('FLANGE_KIT');
+
+    const mixedFlange = solveFittingCombination(
+      { standard: 'SAE_FLANGE_61', dashSize: '16', gender: 'FLANGE_HEAD' },
+      { standard: 'SAE_FLANGE_62', dashSize: '16', gender: 'FLANGE_HEAD' },
+      dummyCtx,
+      300
+    );
+    expect(mixedFlange.lookalikeWarning).toContain('Code 61');
+    expect(mixedFlange.lookalikeWarning).toContain('Code 62');
+  });
+
+  it('auto-selects 4SH-12 (420 bar) over 4SP-12 (350 bar) when 400 bar is required and warns if pressure exceeds all hoses', () => {
+    const layer = createSampleDataLayer();
+    const res400 = autoConfigureHoseAssembly({
+      hoseDash: 12,
+      requiredPressureBar: 400,
+      overallLengthMm: 1500,
+      highImpulseDuty: true,
+      abrasionEnvironment: 'HIGH_ABRASION',
+      endA: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: 'Straight' },
+      endB: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: '90°' },
+      dataLayer: layer,
+      stockPool: [],
+      erpRecords: [],
+      inventoryContext: dummyCtx,
+    });
+
+    expect(res400.bestHose?.id).toBe('hose-4sh-12');
+    expect(res400.pressureExceeded).toBe(false);
+    expect(res400.endA.isDirectConnection).toBe(true);
+    expect(res400.endB.hoseEndFitting?.id).toBe('fit-jicf-12-90');
+    expect(res400.cutLengthMm).toBe(1500 - 42 - 68);
+    expect(res400.recommendedAccessories.some((a) => a.name.includes('Spiral Abrasion Guard'))).toBe(true);
+
+    const resOver = autoConfigureHoseAssembly({
+      hoseDash: 12,
+      requiredPressureBar: 500,
+      overallLengthMm: 1500,
+      highImpulseDuty: true,
+      abrasionEnvironment: 'STANDARD',
+      endA: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: '90°' },
+      endB: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: '90°' },
+      dataLayer: layer,
+      stockPool: [],
+      erpRecords: [],
+      inventoryContext: dummyCtx,
+    });
+
+    expect(resOver.pressureExceeded).toBe(true);
+    expect(resOver.pressureWarning).toContain('PRESSURE EXCEEDS');
+    expect(resOver.needsClockingConfirmation).toBe(true);
+  });
+
+  it('detects when End A needs an in-between jump/adapter on hose assembly mode', () => {
+    const layer = createSampleDataLayer();
+    const res = autoConfigureHoseAssembly({
+      hoseDash: 12,
+      requiredPressureBar: 300,
+      overallLengthMm: 1200,
+      highImpulseDuty: false,
+      abrasionEnvironment: 'STANDARD',
+      endA: { standard: 'SAE_ORB', dashSize: 12, gender: 'MALE', angle: 'Straight' },
+      endB: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: 'Straight' },
+      dataLayer: layer,
+      stockPool: [],
+      erpRecords: [],
+      inventoryContext: dummyCtx,
+    });
+
+    expect(res.endA.isDirectConnection).toBe(false);
+    expect(res.endA.inBetweenSolution).not.toBeNull();
+    expect(res.bomRows.some((r) => r.role === 'End A Adapter / Reducer')).toBe(true);
+  });
+});

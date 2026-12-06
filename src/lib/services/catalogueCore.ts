@@ -11,6 +11,7 @@ import {
   QuerySnapshot,
   serverTimestamp,
   startAfter,
+  Timestamp,
   where,
   writeBatch,
   getDoc,
@@ -120,6 +121,13 @@ export function isFirestoreTimestampLike(val: unknown): boolean {
   if (!val || typeof val !== 'object') return false;
   const obj = val as { toMillis?: unknown; seconds?: unknown };
   return typeof obj.toMillis === 'function' || typeof obj.seconds === 'number';
+}
+
+export function isFirestoreTimestampInstance(val: unknown): boolean {
+  if (!val || typeof val !== 'object') return false;
+  if (val instanceof Timestamp) return true;
+  const obj = val as { toDate?: unknown; toMillis?: unknown };
+  return typeof obj.toDate === 'function' && typeof obj.toMillis === 'function';
 }
 
 export function makeSafeDocId(raw: string): string {

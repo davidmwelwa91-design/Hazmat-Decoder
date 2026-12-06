@@ -406,6 +406,43 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidFlaggedItem(data) {
+      return data.keys().hasAll([
+          'id', 'rawInput', 'normalizedCode', 'source', 'flagType', 'severity', 'status',
+          'reason', 'detectedSummary', 'suggestedHazmatCode', 'matchedFittingId',
+          'investigationNotes', 'resolvedHazmatCode', 'resolvedCatalogueCode',
+          'resolvedBy', 'resolvedAt', 'reportedBy', 'reportedByEmail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'rawInput', 'normalizedCode', 'source', 'flagType', 'severity', 'status',
+          'reason', 'detectedSummary', 'suggestedHazmatCode', 'matchedFittingId',
+          'investigationNotes', 'resolvedHazmatCode', 'resolvedCatalogueCode',
+          'resolvedBy', 'resolvedAt', 'reportedBy', 'reportedByEmail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'rawInput', 1, 500) &&
+        isOptString(data, 'normalizedCode', 120) &&
+        data.source in ['SINGLE_DECODE', 'ORDER_DECODE', 'STOCK_FLAG', 'MANUAL_FLAG'] &&
+        data.flagType in ['NOT_FOUND', 'UNCONFIRMED_PATTERN', 'MISSING_HAZMAT_CODE', 'THREAD_MISMATCH', 'AI_UNCERTAIN', 'MANUAL_INVESTIGATION'] &&
+        data.severity in ['HIGH', 'MEDIUM', 'LOW'] &&
+        data.status in ['OPEN', 'INVESTIGATING', 'RESOLVED', 'DISMISSED'] &&
+        isReqString(data, 'reason', 1, 400) &&
+        isOptString(data, 'detectedSummary', 400) &&
+        isOptString(data, 'suggestedHazmatCode', 120) &&
+        isOptString(data, 'matchedFittingId', 128) &&
+        isOptString(data, 'investigationNotes', 1500) &&
+        isOptString(data, 'resolvedHazmatCode', 120) &&
+        isOptString(data, 'resolvedCatalogueCode', 120) &&
+        isOptString(data, 'resolvedBy', 128) &&
+        (data.resolvedAt == null || data.resolvedAt is timestamp) &&
+        isValidId(data.reportedBy) &&
+        isOptString(data, 'reportedByEmail', 256) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Shared Fittings Catalogue (Admin & Main Admin writes, verified signed-in users read)
@@ -711,6 +748,48 @@ service cloud.firestore {
           'currency', 'uom', 'notes', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if isValidId(priceId) && isAdmin();
+    }
+
+    // Flagged Items Log Bank (Verified users append OPEN reports; strictly Main Admin reads, investigates, resolves, or deletes)
+    match /flaggedItems/{logId} {
+      allow get: if isValidId(logId) && isMainAdmin();
+      allow list: if isMainAdmin();
+      allow create: if isValidId(logId) &&
+        isVerifiedUser() &&
+        isValidFlaggedItem(incoming()) &&
+        incoming().id == logId &&
+        incoming().reportedBy == request.auth.uid &&
+        (
+          incoming().reportedByEmail == '' ||
+          (request.auth.token.email is string && incoming().reportedByEmail.lower() == request.auth.token.email.lower())
+        ) &&
+        incoming().status == 'OPEN' &&
+        incoming().investigationNotes == '' &&
+        incoming().resolvedHazmatCode == '' &&
+        incoming().resolvedCatalogueCode == '' &&
+        incoming().resolvedBy == '' &&
+        incoming().resolvedAt == null &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(logId) &&
+        isMainAdmin() &&
+        isValidFlaggedItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().rawInput == existing().rawInput &&
+        incoming().normalizedCode == existing().normalizedCode &&
+        incoming().source == existing().source &&
+        incoming().flagType == existing().flagType &&
+        incoming().reportedBy == existing().reportedBy &&
+        incoming().reportedByEmail == existing().reportedByEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'severity', 'status', 'reason', 'detectedSummary',
+          'suggestedHazmatCode', 'matchedFittingId', 'investigationNotes',
+          'resolvedHazmatCode', 'resolvedCatalogueCode', 'resolvedBy',
+          'resolvedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(logId) && isMainAdmin();
     }
   }
 }

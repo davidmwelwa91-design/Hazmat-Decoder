@@ -129,4 +129,28 @@ export const DIRTY_DOZEN_CASES = [
     payload: { id: 'hp_R2AT16_abc123', hazmatCode: 'R2AT16', compactCode: 'R2AT16', unitPrice: -5 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '17. Regular Admin Blocked from Reading or Listing Flagged Items Log Bank',
+    path: '/flaggedItems/flg_test_1',
+    op: 'list',
+    auth: { uid: 'cat_admin_uid', email: 'ops@hazmat.co', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '18. Standard User Blocked from Updating or Deleting Flagged Items',
+    path: '/flaggedItems/flg_test_1',
+    op: 'update',
+    auth: { uid: 'user_abc', email: 'tech@hazmat.co', email_verified: true },
+    payload: { status: 'RESOLVED' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '19. Flagged Item Pre-Resolved or Impersonated on Create Rejected',
+    path: '/flaggedItems/flg_test_2',
+    op: 'create',
+    auth: { uid: 'user_abc', email: 'tech@hazmat.co', email_verified: true },
+    payload: { id: 'flg_test_2', rawInput: 'UNKNOWN-123', status: 'RESOLVED', reportedBy: 'other_uid' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

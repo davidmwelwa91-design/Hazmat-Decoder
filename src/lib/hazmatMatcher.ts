@@ -778,7 +778,11 @@ export function extractHazmatAttributes(item: {
     connectionType = 'Male Flare';
   } else if (/^WC5015/.test(code)) {
     threadType = 'JIC 37°';
-    connectionType = 'Male / Female JIC Union';
+    const wcPorts = code.match(/^WC5015X?(\d{2})X?(\d{2})/);
+    connectionType =
+      wcPorts && wcPorts[1] !== wcPorts[2]
+        ? 'Female JIC 37° × Male JIC 37° Reducer'
+        : 'Female JIC 37° × Male JIC 37° Union';
   } else if (/^WC5129/.test(code)) {
     threadType = 'JIC 37°';
     connectionType = 'Female JIC Cap';
@@ -1112,13 +1116,33 @@ function generateHazmatCodeCandidates(fitting: {
     void series;
   }
 
-  // 4. Gates Adaptors (G60490 / G60499 / G60510 / G62300 / G62310) -> Hazmat Weatherhead / D1BJ codes
+  // 3b. Gates Ferrules (xxGSP1F-2 / xxGS1F-2 -> D220000-xxNS, 1F-4 -> D560000-xxNS, 1F-6 -> D660022-xx)
+  const descFerrule = desc.match(/\b(\d{1,2})GSP?1F-?(2|4|6)\b/)?.[0] || '';
+  for (const raw of [gates, reg, sup, descGates, descFerrule, normCode(fitting.jachrisCode)]) {
+    if (!raw) continue;
+    const ferMatch = raw.match(/^(\d{1,2})GSP?1F-?(2|4|6)(?:[-/\s].*)?$/);
+    if (!ferMatch) continue;
+    const hSize = ferMatch[1].padStart(2, '0');
+    const wire = ferMatch[2];
+    if (wire === '2') {
+      candidates.push(`D220000${hSize}NS`, `D220000-${hSize}NS`);
+      if (hSize === '08') candidates.push('D20000008NS', 'D200000-08NS');
+    } else if (wire === '4') {
+      candidates.push(`D560000${hSize}NS`, `D560000-${hSize}NS`);
+    } else if (wire === '6') {
+      candidates.push(`D660022${hSize}`, `D660022-${hSize}`, `D660022${hSize}NS`, `D660022-${hSize}NS`);
+    }
+  }
+
+  // 4. Gates Adaptors (G60400 / G60490 / G60499 / G60510 / G62300 / G62310) -> Hazmat Weatherhead / D1BJ codes
   for (const raw of [gates, sup, reg]) {
     if (!raw) continue;
-    const gAdapt = raw.match(/^(G60490|G60499|G60510|G62300|G62310)-(\d{2})(\d{2})/);
+    const gAdapt = raw.match(/^(G60400|G60490|G60499|G60510|G62300|G62310)-(\d{2})(\d{2})/);
     if (!gAdapt) continue;
     const [, gSeries, p1, p2] = gAdapt;
-    if (gSeries === 'G60490') {
+    if (gSeries === 'G60400') {
+      candidates.push(`WC5015X${p1}X${p2}`, `WC5015${p1}${p2}`);
+    } else if (gSeries === 'G60490') {
       candidates.push(`WC5205X${p1}X${p2}`);
     } else if (gSeries === 'G60499') {
       candidates.push(`WTF5405X${p1}X${p2}`);
@@ -1130,6 +1154,17 @@ function generateHazmatCodeCandidates(fitting: {
     } else if (gSeries === 'G62310') {
       candidates.push(`D1BJ90${p2}${p1}`);
     }
+  }
+
+  // 4b. Jachris JIC Female x Male Reducers (RED 10FJS06J / RED 10F-JS06J / 10F-JS06J) -> WC5015X10X06
+  const descJachRed = desc.match(/\b(?:RED\s*)?(\d{2}F-?JS\d{2}J)\b/)?.[0] || '';
+  for (const raw of [normCode(fitting.jachrisCode), gates, reg, sup, descJachRed]) {
+    if (!raw) continue;
+    const redMatch = raw.replace(/\s+/g, '').match(/^(?:RED)?(\d{1,2})F-?JS(\d{1,2})J$/);
+    if (!redMatch) continue;
+    const p1 = redMatch[1].padStart(2, '0');
+    const p2 = redMatch[2].padStart(2, '0');
+    candidates.push(`WC5015X${p1}X${p2}`, `WC5015${p1}${p2}`, `C5015X${p1}X${p2}`);
   }
 
   // 5. PDF typo alias (e.g. Page 36 WC520506X02 -> WC5205X06X02)
@@ -1290,7 +1325,7 @@ export function applyHazmatMatchToFitting<
 
   if (targetHazmat && currentSup.toUpperCase() !== targetHazmat.toUpperCase()) {
     // Preserve prior Gates code inside gatesCode if supplierItemCode held a Gates part number
-    if (!fit.gatesCode?.trim() && /^G\d{4,5}-/i.test(currentSup)) {
+    if (!fit.gatesCode?.trim() && /^(?:G\d{4,5}-|\d{1,2}GSP?1F-?[246])/i.test(currentSup)) {
       next.gatesCode = currentSup.slice(0, 120);
     }
     // Preserve prior OEM/F-code reference in technicalNotes if meaningful and different

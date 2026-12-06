@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Timestamp } from 'firebase/firestore';
 import {
+  isFirestoreTimestampInstance,
   LIMITS,
   makeDeterministicFittingId,
   planBulkFittingOperations,
@@ -11,6 +13,13 @@ import {
   canSafelyUpdateExistingStockDoc,
   sanitizeStockItemInput,
 } from '../lib/firestoreService';
+import { reconcileCollectionWithCloud } from '../lib/services/workspaceReconcile';
+import {
+  ALLOWED_FLAGGED_ITEM_KEYS,
+  FLAGGED_LIMITS,
+  makeFlaggedLogId,
+  sanitizeFlaggedItemInput,
+} from '../lib/services/flaggedItemsService';
 import { buildStockImportPreview } from '../lib/spreadsheet';
 import { DEFAULT_FAST_MOVER_SETTINGS } from '../lib/stockClassifier';
 import { FittingInput, FittingRecord, StockItemInput } from '../types/fitting';
@@ -348,14 +357,24 @@ describe('Firestore write safety & deterministic ID collision guards', () => {
     expect(typeof sanitized.hasMissingInfo).toBe('boolean');
   });
 
-  it('guards stockItems and fittings updates against missing timestamps, mismatched IDs, or legacy extra keys', () => {
+  it('guards stockItems and fittings updates against missing or plain-map timestamps, mismatched IDs, or legacy extra keys', () => {
     const validRawStock = {
       id: 'stk_HHW_123',
       createdBy: 'zKpLiHsACFWHdl6r9lNLR1CGYZF2',
-      createdAt: { seconds: 1700000000, nanoseconds: 0 },
+      createdAt: Timestamp.fromMillis(1700000000000),
       itemCode: 'HHW-123',
     };
+    expect(isFirestoreTimestampInstance(validRawStock.createdAt)).toBe(true);
+    expect(isFirestoreTimestampInstance({ seconds: 1700000000, nanoseconds: 0 })).toBe(false);
+    expect(isFirestoreTimestampInstance({ toMillis: () => 1700000000000 })).toBe(false);
+
     expect(canSafelyUpdateExistingStockDoc('stk_HHW_123', validRawStock)).toBe(true);
+    expect(
+      canSafelyUpdateExistingStockDoc('stk_HHW_123', {
+        ...validRawStock,
+        createdAt: { seconds: 1700000000, nanoseconds: 0 },
+      })
+    ).toBe(false);
     expect(canSafelyUpdateExistingStockDoc('stk_OTHER', validRawStock)).toBe(false);
     expect(
       canSafelyUpdateExistingStockDoc('stk_HHW_123', {
@@ -382,10 +401,16 @@ describe('Firestore write safety & deterministic ID collision guards', () => {
     const validRawFitting = {
       id: 'fit_12GS_abc',
       createdBy: 'zKpLiHsACFWHdl6r9lNLR1CGYZF2',
-      createdAt: { toMillis: () => 1700000000000 },
+      createdAt: Timestamp.fromMillis(1700000000000),
       gatesCode: '12GS',
     };
     expect(canSafelyUpdateExistingFittingDoc('fit_12GS_abc', validRawFitting)).toBe(true);
+    expect(
+      canSafelyUpdateExistingFittingDoc('fit_12GS_abc', {
+        ...validRawFitting,
+        createdAt: { seconds: 1700000000, nanoseconds: 0 },
+      })
+    ).toBe(false);
     expect(
       canSafelyUpdateExistingFittingDoc('fit_12GS_abc', {
         ...validRawFitting,
@@ -393,5 +418,79 @@ describe('Firestore write safety & deterministic ID collision guards', () => {
       })
     ).toBe(false);
   });
+
+  it('preserves cached stockItems when cloudWatermark is null instead of wiping cache to empty', async () => {
+    const cached = [{ id: 'stk_1', itemCode: 'HHW-001' }];
+    let fullFetcherCalled = false;
+    const res = await reconcileCollectionWithCloud({
+      path: 'stockItems',
+      cachedItems: cached,
+      cloudWatermark: null,
+      fullFetcher: async () => {
+        fullFetcherCalled = true;
+        return [];
+      },
+    });
+    expect(fullFetcherCalled).toBe(false);
+    expect(res.changed).toBe(false);
+    expect(res.mode).toBe('unchanged');
+    expect(res.items).toEqual(cached);
+
+    const emptyRes = await reconcileCollectionWithCloud({
+      path: 'stockItems',
+      cachedItems: [],
+      cloudWatermark: null,
+      fullFetcher: async () => [{ id: 'stk_2', itemCode: 'HHW-002' }],
+    });
+    expect(emptyRes.changed).toBe(true);
+    expect(emptyRes.mode).toBe('full');
+    expect(emptyRes.items).toHaveLength(1);
+  });
+
+  it('produces firestore.rules-compliant flaggedItems payloads and valid log IDs', () => {
+    const id = makeFlaggedLogId('32GS1F-2 FERRULE: NO-SKIVE');
+    expect(id).toMatch(/^[a-zA-Z0-9_-]+$/);
+    expect(id.length).toBeLessThanOrEqual(FLAGGED_LIMITS.id);
+
+    const clean = sanitizeFlaggedItemInput(
+      {
+        rawInput: 'R'.repeat(700),
+        normalizedCode: 'c'.repeat(200),
+        source: 'UNKNOWN_SRC' as never,
+        flagType: 'BOGUS_TYPE' as never,
+        severity: 'EXTREME' as never,
+        reason: 'X'.repeat(600),
+        detectedSummary: 'S'.repeat(600),
+        suggestedHazmatCode: 'd220000-32ns'.repeat(20),
+        matchedFittingId: 'fit_123',
+      },
+      {
+        uid: 'user-uid-123',
+        email: 'tech@hazmat.test',
+      }
+    );
+
+    const fullKeys = new Set([...Object.keys(clean), 'id', 'createdAt', 'updatedAt']);
+    expect(fullKeys.size).toBe(ALLOWED_FLAGGED_ITEM_KEYS.size);
+    for (const k of ALLOWED_FLAGGED_ITEM_KEYS) {
+      expect(fullKeys.has(k)).toBe(true);
+    }
+
+    expect(clean.rawInput.length).toBe(FLAGGED_LIMITS.rawInput);
+    expect(clean.normalizedCode.length).toBe(FLAGGED_LIMITS.normalizedCode);
+    expect(clean.reason.length).toBe(FLAGGED_LIMITS.reason);
+    expect(clean.status).toBe('OPEN');
+    expect(clean.investigationNotes).toBe('');
+    expect(clean.resolvedHazmatCode).toBe('');
+    expect(clean.resolvedCatalogueCode).toBe('');
+    expect(clean.resolvedBy).toBe('');
+    expect(clean.resolvedAt).toBeNull();
+    expect(clean.reportedBy).toBe('user-uid-123');
+    expect(clean.reportedByEmail).toBe('tech@hazmat.test');
+    expect(clean.source).toBe('SINGLE_DECODE');
+    expect(clean.flagType).toBe('NOT_FOUND');
+    expect(clean.severity).toBe('MEDIUM');
+  });
 });
+
 

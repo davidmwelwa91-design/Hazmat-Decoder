@@ -1,6 +1,16 @@
 import { jsPDF } from 'jspdf';
-import { HoseAssemblyDesign, ScenarioRecommendationReport } from '../../types/designer';
+import {
+  DataLayerStockItem,
+  DesignerAssemblyState,
+  EXACT_STOCK_STATUS_LABELS,
+  HoseAssemblyDesign,
+  RulesEvaluationResult,
+  ScenarioRecommendationReport,
+  VersionedDataLayer,
+} from '../../types/designer';
+import { StockItemRecord } from '../../types/fitting';
 import { analyzeFailureDescription } from './fittingIdentifier';
+import { resolveStockItemForFitting, resolveStockItemForHose } from './stockMatcher';
 
 const APP_LOGO_ASSET_URL = '/assets/aistudio/1001578713_096a57aa.png';
 
@@ -745,3 +755,362 @@ export async function exportDesignReportToPdf(
 
   doc.save(`${design.designId}_HydraForge_Engineering_Report.pdf`);
 }
+
+// ============================================================================
+// WORKBENCH ASSEMBLY DESIGNER PDF & BOM EXPORTS (PROVENANCE, WATERMARK, AUDIT)
+// ============================================================================
+
+export interface WorkbenchExportInspection {
+  readinessStatus: string;
+  isIncomplete: boolean;
+  watermarkApplied: boolean;
+  watermarkText: string | null;
+  outstandingChecks: Array<{ ruleId: string; status: string; message: string }>;
+  bomRows: Array<{
+    lineNo: number;
+    role: string;
+    sku: string;
+    manufacturerCode: string;
+    description: string;
+    qtyRequired: string;
+    stockStatus: string;
+    procurementFlag: boolean;
+    provenance: string;
+  }>;
+}
+
+export function inspectWorkbenchExportState(
+  state: DesignerAssemblyState,
+  evaluation: RulesEvaluationResult,
+  dataLayer: VersionedDataLayer,
+  stockPool: DataLayerStockItem[] = [],
+  erpRecords: StockItemRecord[] = []
+): WorkbenchExportInspection {
+  const isIncomplete = evaluation.readiness !== 'Verified' && evaluation.readiness !== 'Released';
+  const watermarkText = isIncomplete ? 'NOT APPROVED FOR BUILD' : null;
+  const outstandingChecks = evaluation.checks
+    .filter((c) => c.status !== 'Pass')
+    .map((c) => ({ ruleId: c.ruleId, status: c.status, message: c.message }));
+
+  const hosesById = new Map(dataLayer.hoses.map((h) => [h.id, h]));
+  const fittingsById = new Map(dataLayer.fittings.map((f) => [f.id, f]));
+  const bomRows: WorkbenchExportInspection['bomRows'] = [];
+
+  let lineNo = 1;
+  const hose = state.selectedHoseId ? hosesById.get(state.selectedHoseId) : null;
+  if (hose) {
+    const stock = resolveStockItemForHose(hose, stockPool, erpRecords);
+    const cutLen = evaluation.cutLengthResult.cutLengthMm;
+    bomRows.push({
+      lineNo: lineNo++,
+      role: 'Hydraulic Hose',
+      sku: stock.sku,
+      manufacturerCode: hose.partNumber,
+      description: `${hose.manufacturer} ${hose.series} ${hose.standard} (-${hose.dashSize})`,
+      qtyRequired: cutLen ? `${(cutLen / 1000).toFixed(3)} m (${cutLen} mm cut)` : 'Length Pending',
+      stockStatus: EXACT_STOCK_STATUS_LABELS[stock.status],
+      procurementFlag: stock.status !== 'in_stock',
+      provenance: hose.source,
+    });
+  }
+
+  const pushFittingGroup = (endLabel: 'End A' | 'End B', adapterIds: string[], fittingId: string | null) => {
+    adapterIds.forEach((id, idx) => {
+      const adp = fittingsById.get(id);
+      if (!adp) return;
+      const st = resolveStockItemForFitting(adp, stockPool, erpRecords);
+      bomRows.push({
+        lineNo: lineNo++,
+        role: `${endLabel} Adapter #${idx + 1}`,
+        sku: st.sku,
+        manufacturerCode: adp.manufacturerCode,
+        description: adp.description,
+        qtyRequired: '1 EA',
+        stockStatus: EXACT_STOCK_STATUS_LABELS[st.status],
+        procurementFlag: st.status !== 'in_stock',
+        provenance: adp.source,
+      });
+    });
+
+    if (fittingId) {
+      const fit = fittingsById.get(fittingId);
+      if (fit) {
+        const st = resolveStockItemForFitting(fit, stockPool, erpRecords);
+        bomRows.push({
+          lineNo: lineNo++,
+          role: `${endLabel} Hose Fitting`,
+          sku: st.sku,
+          manufacturerCode: fit.manufacturerCode,
+          description: fit.description,
+          qtyRequired: '1 EA',
+          stockStatus: EXACT_STOCK_STATUS_LABELS[st.status],
+          procurementFlag: st.status !== 'in_stock',
+          provenance: fit.source,
+        });
+      }
+    }
+  };
+
+  pushFittingGroup('End A', state.endA.adapterIds, state.endA.hoseEndFittingId);
+  pushFittingGroup('End B', state.endB.adapterIds, state.endB.hoseEndFittingId);
+
+  return {
+    readinessStatus: evaluation.readiness,
+    isIncomplete,
+    watermarkApplied: isIncomplete,
+    watermarkText,
+    outstandingChecks,
+    bomRows,
+  };
+}
+
+export async function buildWorkbenchJobReportPdf(
+  state: DesignerAssemblyState,
+  evaluation: RulesEvaluationResult,
+  dataLayer: VersionedDataLayer,
+  stockPool: DataLayerStockItem[] = [],
+  erpRecords: StockItemRecord[] = [],
+  svgElement: SVGSVGElement | null = null
+): Promise<{ doc: jsPDF; inspection: WorkbenchExportInspection }> {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const inspection = inspectWorkbenchExportState(state, evaluation, dataLayer, stockPool, erpRecords);
+  const logo = await loadLogoPngDataUrl();
+  const schematic = await svgElementToPngDataUrl(svgElement);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 12;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 14;
+
+  const drawWatermarkIfIncomplete = () => {
+    if (!inspection.watermarkApplied || !inspection.watermarkText) return;
+    doc.saveGraphicsState();
+    doc.setTextColor(220, 38, 38);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(34);
+    doc.text(inspection.watermarkText, pageWidth / 2, pageHeight / 2, {
+      align: 'center',
+      angle: 35,
+    });
+    doc.setFontSize(10);
+    doc.text(`READINESS: ${inspection.readinessStatus.toUpperCase()} — ${inspection.outstandingChecks.length} OUTSTANDING CHECK(S)`, pageWidth / 2, pageHeight / 2 + 12, {
+      align: 'center',
+      angle: 35,
+    });
+    doc.restoreGraphicsState();
+  };
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > 278) {
+      doc.addPage();
+      drawWatermarkIfIncomplete();
+      y = 14;
+    }
+  };
+
+  // Header
+  doc.setFillColor(14, 17, 24);
+  doc.rect(0, 0, pageWidth, 26, 'F');
+  if (logo?.dataUrl) {
+    doc.addImage(logo.dataUrl, 'PNG', margin, 4, 28, 17);
+  }
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('HYDRAFORGE ASSEMBLY DESIGNER — JOB REPORT', logo ? margin + 32 : margin, 11);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(186, 200, 224);
+  doc.text(
+    `Job ID: ${state.assemblyId}  |  Readiness: ${evaluation.readiness}  |  Pass: ${evaluation.counts.pass} · Pending: ${evaluation.counts.pending} · Fail: ${evaluation.counts.fail}`,
+    logo ? margin + 32 : margin,
+    18
+  );
+
+  y = 32;
+  drawWatermarkIfIncomplete();
+
+  if (inspection.watermarkApplied) {
+    doc.setFillColor(225, 29, 72);
+    doc.roundedRect(margin, y, contentWidth, 9, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(`NOT APPROVED FOR BUILD — STATUS: ${evaluation.readiness.toUpperCase()} (${inspection.outstandingChecks.length} OUTSTANDING CHECKS)`, margin + 3, y + 6);
+    y += 13;
+  }
+
+  // Customer request & extracted fields with provenance
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('1. Customer Request & Extracted Specifications (with Provenance)', margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  const rawReqLines = doc.splitTextToSize(`Request: ${state.rawIntakeText || 'No free-text request entered.'}`, contentWidth);
+  doc.text(rawReqLines, margin, y);
+  y += rawReqLines.length * 4 + 2;
+
+  const specRows: Array<[string, string, string]> = [
+    ['Equipment', state.equipment.value || 'Unknown / not in data layer', state.equipment.provenance],
+    ['Application', state.application.value || 'Unknown / not in data layer', state.application.provenance],
+    ['Reported Pressure', state.reportedPressureBar.value !== null ? `${state.reportedPressureBar.value} bar` : 'Unknown', state.reportedPressureBar.provenance],
+    ['Relief Valve Setting', state.reliefValveBar.value !== null ? `${state.reliefValveBar.value} bar` : 'Unknown', state.reliefValveBar.provenance],
+    ['Expected Surge', state.expectedSurgeBar.value !== null ? `${state.expectedSurgeBar.value} bar` : 'Unknown', state.expectedSurgeBar.provenance],
+    ['Hydraulic Fluid', state.fluidType.value || 'Unknown', state.fluidType.provenance],
+    ['Working Temperature', state.workingTempC.value !== null ? `${state.workingTempC.value} °C` : 'Unknown', state.workingTempC.provenance],
+    ['Overall Length (OAL)', state.overallLengthMm.value !== null ? `${state.overallLengthMm.value} mm` : 'Unknown', state.overallLengthMm.provenance],
+    ['Effective Rating Cap', evaluation.effectiveAssemblyRatingBar !== null ? `${evaluation.effectiveAssemblyRatingBar} bar (${evaluation.limitingComponent})` : 'Pending', 'manufacturer_data'],
+  ];
+
+  specRows.forEach(([k, v, prov]) => {
+    ensureSpace(6);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${k}:`, margin, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${v}  [${prov}]`, margin + 45, y);
+    y += 4.8;
+  });
+
+  // Failure Record
+  ensureSpace(20);
+  y += 3;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('2. Failure Record (3-Field Separation)', margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(`Observed Damage: ${state.failure.observedDamage.value || 'None recorded'} [${state.failure.observedDamage.provenance}]`, margin, y);
+  y += 4.5;
+  doc.text(`Suspected Cause: ${state.failure.suspectedCause.value || 'None recorded'} [${state.failure.suspectedCause.provenance}]`, margin, y);
+  y += 4.5;
+  doc.text(`Confirmed Cause (Tech Only): ${state.failure.confirmedCause.value || 'Not yet confirmed by technician'} [${state.failure.confirmedCause.provenance}]`, margin, y);
+  y += 6;
+
+  // Schematic label
+  ensureSpace(22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('3. Connection Diagram — Illustrative (Not for dimensional fabrication unless verified)', margin, y);
+  y += 5;
+  if (schematic) {
+    const drawH = Math.min(60, (contentWidth * schematic.height) / schematic.width);
+    ensureSpace(drawH + 6);
+    doc.addImage(schematic.dataUrl, 'PNG', margin, y, contentWidth, drawH);
+    y += drawH + 5;
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
+    doc.text('Illustrative schematic not captured; refer to live Assembly Diagram panel.', margin, y);
+    y += 6;
+  }
+
+  // Outstanding Checks & Full Rules Table
+  ensureSpace(20);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(`4. Rules Engine Checks (Outstanding: ${inspection.outstandingChecks.length})`, margin, y);
+  y += 5;
+  doc.setFontSize(7.8);
+  evaluation.checks.forEach((chk) => {
+    ensureSpace(8);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`[${chk.status.toUpperCase()}] ${chk.ruleId}`, margin, y);
+    doc.setFont('helvetica', 'normal');
+    const wrapped = doc.splitTextToSize(`${chk.title} — ${chk.message}`, contentWidth - 28);
+    doc.text(wrapped, margin + 28, y);
+    y += Math.max(4.5, wrapped.length * 3.8 + 1);
+  });
+
+  // Override Log & Sign-Offs
+  ensureSpace(22);
+  y += 3;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('5. Supervisor Overrides & Sign-Offs', margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  if (state.overrides.length === 0) {
+    doc.text('No supervisor overrides recorded.', margin, y);
+    y += 4.5;
+  } else {
+    state.overrides.forEach((ov) => {
+      ensureSpace(6);
+      doc.text(`${ov.ruleId} override by ${ov.approverName} (${ov.timestamp}): ${ov.reason}`, margin, y);
+      y += 4.5;
+    });
+  }
+  doc.text(`Builder: ${state.builderName} (${state.builderId})  |  Approver: ${state.approverName || 'Pending Sign-Off'} ${state.releasedAt ? `on ${state.releasedAt}` : ''}`, margin, y);
+
+  return { doc, inspection };
+}
+
+export async function exportWorkbenchReportToPdf(
+  state: DesignerAssemblyState,
+  evaluation: RulesEvaluationResult,
+  dataLayer: VersionedDataLayer,
+  stockPool: DataLayerStockItem[] = [],
+  erpRecords: StockItemRecord[] = [],
+  svgElement: SVGSVGElement | null = null
+): Promise<WorkbenchExportInspection> {
+  const { doc, inspection } = await buildWorkbenchJobReportPdf(
+    state,
+    evaluation,
+    dataLayer,
+    stockPool,
+    erpRecords,
+    svgElement
+  );
+  doc.save(`${state.assemblyId}_HydraForge_Job_Report.pdf`);
+  return inspection;
+}
+
+export async function exportWorkbenchBomToExcel(
+  state: DesignerAssemblyState,
+  evaluation: RulesEvaluationResult,
+  dataLayer: VersionedDataLayer,
+  stockPool: DataLayerStockItem[] = [],
+  erpRecords: StockItemRecord[] = []
+): Promise<WorkbenchExportInspection> {
+  const { default: ExcelJS } = await import('exceljs');
+  const inspection = inspectWorkbenchExportState(state, evaluation, dataLayer, stockPool, erpRecords);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Workbench BOM');
+
+  ws.addRow([`HYDRAFORGE BOM — ${state.assemblyId}`, `READINESS: ${evaluation.readiness}`, inspection.watermarkText || 'VERIFIED / RELEASED']).font = { bold: true };
+  ws.addRow(['Line', 'Role', 'SKU', 'Manufacturer Code', 'Description', 'Qty Required', 'Stock Status', 'Procurement Flag', 'Data Source / Provenance']).font = { bold: true };
+
+  inspection.bomRows.forEach((r) => {
+    ws.addRow([
+      r.lineNo,
+      r.role,
+      r.sku,
+      r.manufacturerCode,
+      r.description,
+      r.qtyRequired,
+      r.stockStatus,
+      r.procurementFlag ? 'PROCUREMENT REQUIRED' : 'OK',
+      r.provenance,
+    ]);
+  });
+
+  if (inspection.outstandingChecks.length > 0) {
+    ws.addRow([]);
+    ws.addRow(['OUTSTANDING CHECKS', 'STATUS', 'DETAIL']).font = { bold: true };
+    inspection.outstandingChecks.forEach((c) => {
+      ws.addRow([c.ruleId, c.status, c.message]);
+    });
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  downloadBlob(
+    new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    `${state.assemblyId}_HydraForge_BOM.xlsx`
+  );
+  return inspection;
+}
+

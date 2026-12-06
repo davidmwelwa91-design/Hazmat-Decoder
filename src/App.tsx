@@ -5,6 +5,7 @@ import {
   Cloud,
   Database,
   ExternalLink,
+  Flag,
   Flame,
   Home,
   Layers,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import {
   auth,
   db,
@@ -41,6 +42,7 @@ import {
   fetchGatesReferencesIndex,
   fetchHazmatPrices,
   fetchHazmatStockIndex,
+  fetchOpenFlaggedCount,
   fetchStockImportHistory,
   fetchStockItemsIndex,
   importAttachedSoftrDatabase,
@@ -97,6 +99,7 @@ import {
 import { THREAD_GUIDES } from './data/threadGuides';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
+import type { AdminPanelTab } from './components/AdminPanelModal';
 
 const FittingsCatalogue = lazy(() =>
   import('./components/FittingsCatalogue').then((m) => ({ default: m.FittingsCatalogue }))
@@ -305,7 +308,7 @@ function computeStartupSyncNeeds(
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
     (!hasSeededCloudVersion &&
       stockList.length > 0 &&
-      localStorage.getItem('hazmat_stock_file_v5') !== '1');
+      localStorage.getItem('hazmat_stock_file_v6') !== '1');
 
   const anyNeeded =
     needsInitialDatabaseImport ||
@@ -406,9 +409,29 @@ function AppShell() {
     'stock' | 'fittings' | 'hazmat-prices' | 'history'
   >('stock');
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminModalInitialTab, setAdminModalInitialTab] = useState<AdminPanelTab>('users');
+  const [openFlaggedCount, setOpenFlaggedCount] = useState(0);
 
   const capabilities = useMemo(() => getUserCapabilities(userProfile), [userProfile]);
   const isAdmin = capabilities.isCatalogueAdmin;
+
+  useEffect(() => {
+    if (!capabilities.isMainAdmin) {
+      setOpenFlaggedCount(0);
+      return;
+    }
+    let cancelled = false;
+    void fetchOpenFlaggedCount()
+      .then((count) => {
+        if (!cancelled) setOpenFlaggedCount(count);
+      })
+      .catch(() => {
+        // Non-blocking badge count
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [capabilities.isMainAdmin]);
 
   const applyWorkspaceSnapshot = useCallback(
     (snapshot: {
@@ -632,6 +655,7 @@ function AppShell() {
         let loadedDefaultPageSize: number | undefined;
         let loadedAppSettingsUpdatedAt: unknown;
         let loadedCatalogueSeedVersion: number | undefined;
+        let stockItemsFetchSucceeded = Boolean(preloadedFromReconcile);
 
         if (preloadedFromReconcile) {
           indexRecords = preloadedFromReconcile.snapshot.catalogue;
@@ -663,7 +687,12 @@ function AppShell() {
             fetchHazmatStockIndex().catch(() => [] as HazmatStockRecord[]),
             fetchGatesReferencesIndex().catch(() => [] as GatesReferenceRecord[]),
             fetchAppSettings().catch(() => null),
-            fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
+            fetchStockItemsIndex()
+              .then((items) => {
+                stockItemsFetchSucceeded = true;
+                return items;
+              })
+              .catch(() => [] as StockItemRecord[]),
             fetchFastMoverSettings().catch(() => ({
               ...DEFAULT_FAST_MOVER_SETTINGS,
               updatedBy: '',
@@ -1040,37 +1069,47 @@ function AppShell() {
           }
         }
 
-        // Automatically seed Mining stock list Copy.xlsx (1,259 rows) when Main Admin logs in and stockItems is empty
+        // Automatically seed Mining stock list Copy.xlsx (1,259 rows) when Main Admin logs in and stockItems is genuinely empty
         if (
           isMainAdminUser &&
           loadedStockItems.length === 0 &&
           !autoStockSeededRef.current
         ) {
-          autoStockSeededRef.current = true;
+          let confirmedCloudEmpty = stockItemsFetchSucceeded;
           try {
-            setSyncStatus({
-              active: true,
-              stage: 'Importing Mining stock list Copy.xlsx into Firestore stock catalogue...',
-              processed: 0,
-              total: 1,
-            });
-            await importDefaultMiningStockCsv(
-              loadedStockItems,
-              finalCatalogue,
-              loadedFmSettings,
-              profile.email,
-              (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
-            );
-            const [freshStockItems, freshHistory] = await Promise.all([
-              fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
-              fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[]),
-            ]);
-            activeStockItems = freshStockItems;
-            setImportHistory(freshHistory);
+            const countSnap = await getCountFromServer(collection(db, 'stockItems'));
+            confirmedCloudEmpty = countSnap.data().count === 0;
           } catch {
-            // Non-fatal; admin can trigger manually in Import/Export
-          } finally {
-            setSyncStatus(null);
+            confirmedCloudEmpty = false;
+          }
+
+          if (confirmedCloudEmpty) {
+            autoStockSeededRef.current = true;
+            try {
+              setSyncStatus({
+                active: true,
+                stage: 'Importing Mining stock list Copy.xlsx into Firestore stock catalogue...',
+                processed: 0,
+                total: 1,
+              });
+              await importDefaultMiningStockCsv(
+                loadedStockItems,
+                finalCatalogue,
+                loadedFmSettings,
+                profile.email,
+                (stage, processed, total) => setSyncStatus({ active: true, stage, processed, total })
+              );
+              const [freshStockItems, freshHistory] = await Promise.all([
+                fetchStockItemsIndex().catch(() => [] as StockItemRecord[]),
+                fetchStockImportHistory().catch(() => [] as StockImportHistoryEntry[]),
+              ]);
+              activeStockItems = freshStockItems;
+              setImportHistory(freshHistory);
+            } catch {
+              // Non-fatal; admin can trigger manually in Import/Export
+            } finally {
+              setSyncStatus(null);
+            }
           }
         }
 
@@ -1080,7 +1119,7 @@ function AppShell() {
         const needsStockHazmatCodeSync =
           activeStockItems.length > 0 &&
           ((loadedCatalogueSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION ||
-            localStorage.getItem('hazmat_stock_file_v5') !== '1');
+            localStorage.getItem('hazmat_stock_file_v6') !== '1');
         if (
           isMainAdminUser &&
           (hasUnlinkedEligibleStock || needsStockHazmatCodeSync) &&
@@ -1101,7 +1140,7 @@ function AppShell() {
               loadedFmSettings
             );
             try {
-              localStorage.setItem('hazmat_stock_file_v5', '1');
+              localStorage.setItem('hazmat_stock_file_v6', '1');
             } catch {
               // Ignore storage errors
             }
@@ -1522,17 +1561,39 @@ function AppShell() {
             </button>
 
             {capabilities.canManageUsersAndBackend && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminModalOpen(true);
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
-              >
-                <Settings className="w-4 h-4" />
-                <span>Admin & Users</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminModalInitialTab('users');
+                    setAdminModalOpen(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>Admin & Users</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminModalInitialTab('flagged-logs');
+                    setAdminModalOpen(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <Flag className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="truncate">Flagged Log Bank</span>
+                  </span>
+                  {openFlaggedCount > 0 && (
+                    <span className="font-mono text-xs tabular-nums text-amber-300 shrink-0">
+                      {openFlaggedCount}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
           </div>
         )}
@@ -1960,7 +2021,10 @@ function AppShell() {
                         }
                       }
                     }}
-                    onOpenThresholdSettings={() => setAdminModalOpen(true)}
+                    onOpenThresholdSettings={() => {
+                      setAdminModalInitialTab('fast-movers');
+                      setAdminModalOpen(true);
+                    }}
                     onStockUpdated={refreshCatalogue}
                   />
                 )}
@@ -2063,10 +2127,33 @@ function AppShell() {
             isOpen={adminModalOpen}
             isMainAdmin={capabilities.isMainAdmin}
             currentUid={userProfile.uid}
+            initialTab={adminModalInitialTab}
             stockItems={stockItems}
+            catalogue={catalogue}
+            hazmatStock={hazmatStock}
             fastMoverSettings={fastMoverSettings}
             onClose={() => setAdminModalOpen(false)}
             onSettingsUpdated={refreshCatalogue}
+            onOpenAddFitting={(prefill) => {
+              setAdminModalOpen(false);
+              setFormMode('create');
+              setEditingRecord(null);
+              setPrefillRecord(prefill ?? null);
+              setFormModalOpen(true);
+            }}
+            onOpenEditFitting={(rec) => {
+              setAdminModalOpen(false);
+              setFormMode('edit');
+              setEditingRecord(rec);
+              setPrefillRecord(null);
+              setFormModalOpen(true);
+            }}
+            onOpenStockItem={(item) => {
+              setAdminModalOpen(false);
+              setSelectedStockItem(item);
+              setActiveTab('fittings');
+            }}
+            onFlaggedCountChanged={setOpenFlaggedCount}
           />
         )}
       </Suspense>

@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Flag,
   History,
   Plus,
   Search,
@@ -41,6 +42,8 @@ interface SingleCodeDecoderPanelProps {
   singleQuery: string;
   onSingleQueryChange: (val: string) => void;
   singleResult: SingleDecodeResult | null;
+  singleFlagged?: boolean;
+  onFlagSingle?: () => void;
   onClearResult: () => void;
   onExecuteDecode: (inputOverride?: string) => Promise<void>;
   copiedCode: string | null;
@@ -55,6 +58,8 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
   singleQuery,
   onSingleQueryChange,
   singleResult,
+  singleFlagged = false,
+  onFlagSingle,
   onClearResult,
   onExecuteDecode,
   copiedCode,
@@ -174,15 +179,42 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
               </span>
             </div>
 
-            {singleResult.exactMatch && (
-              <button
-                type="button"
-                onClick={() => onOpenFittingDetail(singleResult.exactMatch!)}
-                className="text-sm font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
-              >
-                Open full record
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {onFlagSingle && (
+                <button
+                  type="button"
+                  disabled={singleFlagged}
+                  onClick={onFlagSingle}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border transition-colors ${
+                    singleFlagged
+                      ? 'bg-amber-950/50 border-amber-700/60 text-amber-300 cursor-default'
+                      : 'bg-[#090B0F] hover:bg-[#181D28] border-[#262D3B] text-slate-300 hover:text-amber-300 cursor-pointer'
+                  }`}
+                  title="Flag this result for Main Admin investigation"
+                >
+                  {singleFlagged ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Flagged</span>
+                    </>
+                  ) : (
+                    <>
+                      <Flag className="w-3.5 h-3.5" />
+                      <span>Flag for review</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {singleResult.exactMatch && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFittingDetail(singleResult.exactMatch!)}
+                  className="text-sm font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+                >
+                  Open full record
+                </button>
+              )}
+            </div>
           </div>
 
           {singleResult.autoAddedFitting && (

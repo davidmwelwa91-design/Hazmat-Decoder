@@ -103,6 +103,16 @@ describe('analyzeJumpSize', () => {
     expect(jachrisRed.sideADash).toBe('12');
     expect(jachrisRed.sideBDash).toBe('10');
 
+    const jachrisRedHyphen = analyzeJumpSize({ code: '10F-JS06J' });
+    expect(jachrisRedHyphen.isJumpSize).toBe(true);
+    expect(jachrisRedHyphen.sideADash).toBe('10');
+    expect(jachrisRedHyphen.sideBDash).toBe('06');
+
+    const jachrisRedHyphenPrefixed = analyzeJumpSize({ code: 'RED 10F-JS06J' });
+    expect(jachrisRedHyphenPrefixed.isJumpSize).toBe(true);
+    expect(jachrisRedHyphenPrefixed.sideADash).toBe('10');
+    expect(jachrisRedHyphenPrefixed.sideBDash).toBe('06');
+
     const jachrisNip = analyzeJumpSize({ code: 'NIP 12J10N' });
     expect(jachrisNip.isJumpSize).toBe(true);
     expect(jachrisNip.sideADash).toBe('12');
@@ -162,6 +172,7 @@ describe('Jump-size classification across fittingClassifier, stockClassifier, an
     ).toBe('Adapter / plug');
 
     expect(inferFittingCategory({ code: 'RED 12FJS10J' })).toBe('JIC');
+    expect(inferFittingCategory({ code: '10F-JS06J' })).toBe('JIC');
     expect(inferFittingCategory({ code: 'WC5015X12X10' })).toBe('JIC');
     expect(inferFittingCategory({ code: '12GS10FJX' })).toBe('JIC');
     expect(inferFittingCategory({ code: '12GS10FLH90M' })).toBe('SAE flange (C62)');

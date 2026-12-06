@@ -107,11 +107,11 @@ async function fetchDeltaDocsSince<T extends { id: string }>(
   }
 }
 
-async function reconcileCollectionWithCloud<T extends { id: string }>(params: {
+export async function reconcileCollectionWithCloud<T extends { id: string }>(params: {
   path: string;
   cachedItems: T[];
   explicitWatermark?: CollectionWatermark;
-  cloudWatermark: CollectionWatermark;
+  cloudWatermark: CollectionWatermark | null;
   fullFetcher: () => Promise<T[]>;
   includeDocId?: boolean;
   postProcess?: (items: T[]) => T[];
@@ -130,6 +130,19 @@ async function reconcileCollectionWithCloud<T extends { id: string }>(params: {
     includeDocId = false,
     postProcess,
   } = params;
+
+  if (!cloudWatermark) {
+    if (cachedItems.length > 0) {
+      return { items: cachedItems, changed: false, mode: 'unchanged', deltaCount: 0 };
+    }
+    const fresh = await fullFetcher();
+    return {
+      items: postProcess ? postProcess(fresh) : fresh,
+      changed: fresh.length > 0,
+      mode: fresh.length > 0 ? 'full' : 'unchanged',
+      deltaCount: fresh.length,
+    };
+  }
 
   const cachedCount = explicitWatermark ? explicitWatermark.count : cachedItems.length;
   let cachedMaxMs = explicitWatermark ? explicitWatermark.maxUpdatedAtMs : 0;
@@ -200,13 +213,13 @@ export async function reconcileCachedWorkspaceWithCloud(
     importHistoryCountSnap,
   ] = await Promise.all([
     probeCollectionWatermark('fittings'),
-    probeCollectionWatermark('stockItems').catch(() => ({ count: 0, maxUpdatedAtMs: 0 })),
-    probeCollectionWatermark('hazmatStock').catch(() => ({ count: 0, maxUpdatedAtMs: 0 })),
+    probeCollectionWatermark('stockItems').catch(() => null),
+    probeCollectionWatermark('hazmatStock').catch(() => null),
     getCountFromServer(collection(db, 'gatesReferences')).catch(() => null),
     fetchAppSettings().catch(() => null),
     fetchFastMoverSettings().catch(() => cached.fastMoverSettings),
     canReadAdminData
-      ? probeCollectionWatermark('hazmatPrices').catch(() => ({ count: 0, maxUpdatedAtMs: 0 }))
+      ? probeCollectionWatermark('hazmatPrices').catch(() => null)
       : Promise.resolve(undefined),
     canReadAdminData
       ? getCountFromServer(collection(db, 'importHistory')).catch(() => null)
@@ -318,14 +331,18 @@ export async function reconcileCachedWorkspaceWithCloud(
     watermarks.fittings.maxUpdatedAtMs,
     fittingsWm.maxUpdatedAtMs
   );
-  watermarks.stockItems.maxUpdatedAtMs = Math.max(
-    watermarks.stockItems.maxUpdatedAtMs,
-    stockItemsWm.maxUpdatedAtMs
-  );
-  watermarks.hazmatStock.maxUpdatedAtMs = Math.max(
-    watermarks.hazmatStock.maxUpdatedAtMs,
-    hazmatStockWm.maxUpdatedAtMs
-  );
+  if (stockItemsWm) {
+    watermarks.stockItems.maxUpdatedAtMs = Math.max(
+      watermarks.stockItems.maxUpdatedAtMs,
+      stockItemsWm.maxUpdatedAtMs
+    );
+  }
+  if (hazmatStockWm) {
+    watermarks.hazmatStock.maxUpdatedAtMs = Math.max(
+      watermarks.hazmatStock.maxUpdatedAtMs,
+      hazmatStockWm.maxUpdatedAtMs
+    );
+  }
   if (watermarks.hazmatPrices && hazmatPricesWm) {
     watermarks.hazmatPrices.maxUpdatedAtMs = Math.max(
       watermarks.hazmatPrices.maxUpdatedAtMs,

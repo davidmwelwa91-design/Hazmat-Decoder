@@ -438,3 +438,56 @@ export interface AppSettings {
   updatedAt?: unknown;
 }
 
+export type FlaggedItemSource =
+  | 'SINGLE_DECODE'
+  | 'ORDER_DECODE'
+  | 'STOCK_FLAG'
+  | 'MANUAL_FLAG';
+
+export type FlaggedItemType =
+  | 'NOT_FOUND'
+  | 'UNCONFIRMED_PATTERN'
+  | 'MISSING_HAZMAT_CODE'
+  | 'THREAD_MISMATCH'
+  | 'AI_UNCERTAIN'
+  | 'MANUAL_INVESTIGATION';
+
+export type FlaggedItemSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
+export type FlaggedItemStatus = 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'DISMISSED';
+
+export interface FlaggedItemInput {
+  rawInput: string;
+  normalizedCode?: string;
+  source: FlaggedItemSource;
+  flagType: FlaggedItemType;
+  severity: FlaggedItemSeverity;
+  reason: string;
+  detectedSummary?: string;
+  suggestedHazmatCode?: string;
+  matchedFittingId?: string;
+}
+
+export interface FlaggedItemRecord {
+  id: string;
+  rawInput: string;
+  normalizedCode: string;
+  source: FlaggedItemSource;
+  flagType: FlaggedItemType;
+  severity: FlaggedItemSeverity;
+  status: FlaggedItemStatus;
+  reason: string;
+  detectedSummary: string;
+  suggestedHazmatCode: string;
+  matchedFittingId: string;
+  investigationNotes: string;
+  resolvedHazmatCode: string;
+  resolvedCatalogueCode: string;
+  resolvedBy: string;
+  resolvedAt: unknown;
+  reportedBy: string;
+  reportedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+

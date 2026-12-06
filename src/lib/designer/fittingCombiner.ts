@@ -1,0 +1,931 @@
+import {
+  ComponentGeometryAngle,
+  ThreadStandardKey,
+} from '../../types/designer';
+import {
+  lookupThreadProfile,
+  MANUFACTURER_FITTING_DATABASE,
+} from '../../data/designerTechnicalDb';
+import { DesignerInventoryContext } from './stockMatcher';
+import { analyzeJumpSize } from '../jumpSize';
+
+export interface FittingSideSpec {
+  standard: ThreadStandardKey;
+  dashSize: string; // e.g. "08", "12", "-08", "-12"
+  gender: 'MALE' | 'FEMALE' | 'FLANGE_HEAD';
+  geometry?: ComponentGeometryAngle;
+  label?: string;
+}
+
+export interface FittingComponentItem {
+  id: string;
+  role:
+    | 'DIRECT_MATE'
+    | 'JUMP_FITTING'
+    | 'SOCKET_REDUCER'
+    | 'ADAPTER'
+    | 'GENDER_CHANGER'
+    | 'FLANGE_KIT';
+  name: string;
+  partNumber: string;
+  hazmatCode?: string;
+  supplierCode?: string;
+  description: string;
+  sideAConnection: string;
+  sideBConnection: string;
+  sealNote: string;
+  ratedPressureBar: number;
+  inStock: boolean;
+  stockStatusLabel: string;
+  qtyOnHand: number | null;
+  warehouseBin: string;
+  sourceDoc?: string;
+}
+
+export interface FittingCombinationSolution {
+  solutionType:
+    | 'DIRECT_MATE'
+    | 'JUMP_FITTING'
+    | 'SOCKET_REDUCER_CHAIN'
+    | 'ADAPTER_CHAIN'
+    | 'GENDER_CHANGER'
+    | 'EXTERNAL_PROCUREMENT'
+    | 'INCOMPATIBLE';
+  verdict: 'GREEN' | 'AMBER' | 'RED';
+  headline: string;
+  summaryExplanation: string;
+  leakPointsCount: number;
+  maxPressureBar: number;
+  pressureSufficient: boolean;
+  pressureWarning?: string;
+  lookalikeWarning?: string;
+  sealGuidance: string;
+  components: FittingComponentItem[];
+  assemblySteps: string[];
+  alternatives?: Array<{
+    title: string;
+    description: string;
+    components: FittingComponentItem[];
+    leakPointsCount: number;
+  }>;
+}
+
+function cleanDash(dash: string): string {
+  const num = parseInt(dash.replace(/[^0-9]/g, ''), 10);
+  if (isNaN(num)) return '08';
+  return num < 10 ? `0${num}` : `${num}`;
+}
+
+function largeDash(d1: string, d2: string): string {
+  const n1 = parseInt(d1.replace(/[^0-9]/g, ''), 10) || 0;
+  const n2 = parseInt(d2.replace(/[^0-9]/g, ''), 10) || 0;
+  return n1 >= n2 ? d1 : d2;
+}
+
+function smallDash(d1: string, d2: string): string {
+  const n1 = parseInt(d1.replace(/[^0-9]/g, ''), 10) || 0;
+  const n2 = parseInt(d2.replace(/[^0-9]/g, ''), 10) || 0;
+  return n1 <= n2 ? d1 : d2;
+}
+
+function oppositeGender(g: 'MALE' | 'FEMALE' | 'FLANGE_HEAD'): 'MALE' | 'FEMALE' | 'FLANGE_HEAD' {
+  if (g === 'MALE') return 'FEMALE';
+  if (g === 'FEMALE') return 'MALE';
+  return 'FLANGE_HEAD';
+}
+
+function formatGenderLabel(g: 'MALE' | 'FEMALE' | 'FLANGE_HEAD'): string {
+  if (g === 'FLANGE_HEAD') return 'Flange Head';
+  return g === 'MALE' ? 'Male' : 'Female';
+}
+
+export function formatStandardName(std: ThreadStandardKey): string {
+  switch (std) {
+    case 'JIC_37':
+      return 'JIC 37° Flare';
+    case 'BSPP':
+      return 'BSPP (Parallel G-Thread)';
+    case 'BSPT':
+      return 'BSPT (Taper R-Thread)';
+    case 'NPT':
+      return 'NPT (Taper Pipe)';
+    case 'SAE_ORFS':
+      return 'SAE ORFS (Flat O-Ring Face)';
+    case 'SAE_ORB':
+      return 'SAE ORB (O-Ring Boss)';
+    case 'DIN_24_LIGHT':
+      return 'DIN 24° Light (L)';
+    case 'DIN_24_HEAVY':
+      return 'DIN 24° Heavy (S)';
+    case 'SAE_FLANGE_61':
+      return 'SAE Flange Code 61 (3000 PSI)';
+    case 'SAE_FLANGE_62':
+      return 'SAE Flange Code 62 (6000 PSI)';
+    case 'KOMATSU_30':
+      return 'Komatsu 30° Metric Flare';
+    case 'JIS_30_BSPP':
+      return 'JIS 30° Flare (BSPP)';
+    default:
+      return std.replace(/_/g, ' ');
+  }
+}
+
+function getSealGuidanceForStandard(std: ThreadStandardKey, gender: 'MALE' | 'FEMALE' | 'FLANGE_HEAD'): string {
+  switch (std) {
+    case 'BSPP':
+      return gender === 'MALE'
+        ? 'BSPP Male into flat port requires a Dowty Bonded Seal washer (never tape); swivel Female seals on 60° cone.'
+        : 'BSPP Female swivel seals metal-to-metal on 60° cone (or soft elastomeric insert). Do not wrap PTFE tape.';
+    case 'BSPT':
+    case 'NPT':
+      return 'Tapered pipe thread: apply hydraulic thread sealant/paste starting 2 threads back from the nose (keep clear of oil path).';
+    case 'SAE_ORFS':
+      return 'Inspect face O-ring groove on male end; lubricate O-ring lightly with clean hydraulic oil before torquing.';
+    case 'SAE_ORB':
+      return 'Boss O-ring must sit cleanly in undercut chamfer; do not substitute standard flare nut without O-ring boss stud.';
+    case 'JIC_37':
+      return '37° metal-to-metal flare seat: clean cone faces thoroughly, never use PTFE tape on JIC flare threads.';
+    case 'DIN_24_LIGHT':
+    case 'DIN_24_HEAVY':
+      return 'Confirm 24° cone with captive O-ring (DKOL/DKOS) and verify tube OD series (Light vs Heavy) before tightening.';
+    case 'SAE_FLANGE_61':
+    case 'SAE_FLANGE_62':
+      return 'Install new flange O-ring, clamp evenly with Code-matched split flange halves, and cross-torque bolts.';
+    case 'KOMATSU_30':
+      return 'Komatsu 30° metric flare — visually confirm 30° cone and metric pitch (do not mix with DIN 24° cone).';
+    default:
+      return 'Inspect thread pitch, sealing surface, and seat angle with gauge before assembly.';
+  }
+}
+
+const INCOMPATIBLE_LOOKALIKE_WARNINGS: Record<string, string> = {
+  'NPT|BSPP':
+    'SAFETY STOP: NPT (60° tapered) and BSPP (55° parallel) NEVER mate directly. Thread pitch/angle clash causes blowout under pressure. Use an approved BSPP-to-NPT conversion adapter.',
+  'BSPP|NPT':
+    'SAFETY STOP: BSPP (55° parallel) and NPT (60° tapered) NEVER mate directly. Thread pitch/angle clash causes blowout under pressure. Use an approved BSPP-to-NPT conversion adapter.',
+  'NPT|BSPT':
+    'SAFETY STOP: NPT (60° taper) and BSPT (55° Whitworth taper) look alike at 1/2" & 3/4" (14 TPI) but will gall and leak. Use an approved conversion adapter.',
+  'BSPT|NPT':
+    'SAFETY STOP: BSPT (55° Whitworth taper) and NPT (60° taper) look alike at 1/2" & 3/4" (14 TPI) but will gall and leak. Use an approved conversion adapter.',
+  'BSPP|BSPT':
+    'CAUTION: BSPP parallel and BSPT tapered threads share 55° form; verify port depth and sealing method (Dowty seal vs taper interference) before joining.',
+  'BSPT|BSPP':
+    'CAUTION: BSPT tapered and BSPP parallel threads require sealing method verification before joining.',
+  'JIC_37|SAE_ORFS':
+    'SAFETY ALERT: JIC 37° cone cannot seal against SAE ORFS flat O-ring face (both share 9/16-18 thread in -04 ORFS / -06 JIC). Use a JIC-to-ORFS conversion adapter.',
+  'SAE_ORFS|JIC_37':
+    'SAFETY ALERT: SAE ORFS flat face cannot seal against JIC 37° cone. Use an ORFS-to-JIC conversion adapter.',
+  'DIN_24_LIGHT|DIN_24_HEAVY':
+    'SAFETY ALERT: DIN 24° Light (L) and Heavy (S) share threads (e.g. M22×1.5, M30×2) but have different bore diameters, cone seats, and pressure ratings.',
+  'DIN_24_HEAVY|DIN_24_LIGHT':
+    'SAFETY ALERT: DIN 24° Heavy (S) and Light (L) are not directly interchangeable — use a DIN L-to-S adapter.',
+  'KOMATSU_30|DIN_24_LIGHT':
+    'SAFETY ALERT: Komatsu 30° flare and DIN 24° Light share M22×1.5 in -08, but cone angles differ (30° vs 24°) and will leak.',
+  'DIN_24_LIGHT|KOMATSU_30':
+    'SAFETY ALERT: DIN 24° cone and Komatsu 30° flare cannot seal directly — use a metric conversion adapter.',
+  'SAE_FLANGE_61|SAE_FLANGE_62':
+    'SAFETY STOP: SAE Code 61 (3000 PSI) and Code 62 (6000 PSI) flanges have different head thickness, flange OD, and bolt spacing. NEVER mix.',
+  'SAE_FLANGE_62|SAE_FLANGE_61':
+    'SAFETY STOP: SAE Code 62 (6000 PSI) and Code 61 (3000 PSI) flanges cannot mate directly.',
+};
+
+function matchesStandardKeywords(rawUpper: string, std: ThreadStandardKey): boolean {
+  switch (std) {
+    case 'JIC_37':
+      return /\bJIC\b|\bFJS\b|\bFJX\b|WC5205|WC5315/.test(rawUpper);
+    case 'BSPP':
+      return /\bBSPP?\b|G\s*1\/|G\s*3\/|D1BJ/.test(rawUpper);
+    case 'BSPT':
+      return /\bBSPT\b|D1BJM|\bR\s*[13]\//.test(rawUpper);
+    case 'NPT':
+      return /\bNPTF?\b|WC3109|\bMP\b|\bFP\b/.test(rawUpper);
+    case 'SAE_ORFS':
+      return /\bORFS\b/.test(rawUpper);
+    case 'SAE_ORB':
+      return /\bORB\b|J1926|\bMB\b|WC5315/.test(rawUpper);
+    case 'DIN_24_LIGHT':
+      return /\bDKOL\b|\bMET[FM]?\b|\bDIN\b/.test(rawUpper);
+    case 'DIN_24_HEAVY':
+      return /\bDKOS\b|\bMET[FM]?\b|\bDIN\b/.test(rawUpper);
+    case 'SAE_FLANGE_61':
+      return /\bFL61\b|\bC61\b|CODE\s*61/.test(rawUpper);
+    case 'SAE_FLANGE_62':
+      return /\bFL62\b|\bC62\b|CODE\s*62|\bFLH\b/.test(rawUpper);
+    case 'KOMATSU_30':
+      return /\bKOM(?:ATSU)?\b/.test(rawUpper);
+    default:
+      return false;
+  }
+}
+
+/**
+ * Checks real ERP stockItems + Hazmat stock list for a part number or keywords.
+ */
+function lookupRealStockStatus(
+  partCandidates: string[],
+  ctx: DesignerInventoryContext
+): { inStock: boolean; statusLabel: string; qtyOnHand: number | null; bin: string; hazmatCode?: string } {
+  const norm = (s: string) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const targets = partCandidates.map(norm).filter(Boolean);
+  const erpPool = [...(ctx.importedOverrideItems || []), ...ctx.stockItems];
+
+  for (const s of erpPool) {
+    const keys = [s.itemCode, s.supplierItemCode, s.apn, s.jachrisCode, s.gatesCode, s.regularCode]
+      .map((k) => norm(k || ''))
+      .filter(Boolean);
+    if (targets.some((t) => keys.includes(t))) {
+      const qty = s.qtyOnHand ?? 0;
+      return {
+        inStock: qty > 0,
+        statusLabel: qty > 0 ? `In Stock (${qty} ${s.uomCode || 'EA'})` : 'Out of Stock (0 on hand)',
+        qtyOnHand: qty,
+        bin: s.binLocation || s.warehouseCode || 'ERP Warehouse',
+        hazmatCode: s.jachrisCode || s.supplierItemCode || s.itemCode,
+      };
+    }
+  }
+
+  for (const h of ctx.hazmatStock) {
+    const keys = [h.hazmatCode, h.stockCode, h.customerStockCode]
+      .map((k) => norm(k || ''))
+      .filter(Boolean);
+    if (targets.some((t) => keys.includes(t))) {
+      return {
+        inStock: true,
+        statusLabel: 'Hazmat Listed (Verify Shelf Qty)',
+        qtyOnHand: null,
+        bin: h.section || 'Hazmat Inventory',
+        hazmatCode: h.hazmatCode || h.stockCode,
+      };
+    }
+  }
+
+  return {
+    inStock: false,
+    statusLabel: 'Not in Hazmat Stock — Source Externally',
+    qtyOnHand: null,
+    bin: 'External / Procurement',
+  };
+}
+
+/**
+ * Searches real Hazmat stock, ERP inventory, and verified catalogue for a jump-size fitting connecting dashA and dashB.
+ */
+function findJumpFittingInInventory(
+  dashA: string,
+  dashB: string,
+  stdA: ThreadStandardKey,
+  stdB: ThreadStandardKey,
+  ctx: DesignerInventoryContext
+): FittingComponentItem | null {
+  const normA = cleanDash(dashA);
+  const normB = cleanDash(dashB);
+  const pairA = `${normA}x${normB}`;
+  const pairB = `${normB}x${normA}`;
+  const unpair = normA < normB ? `${normA}~${normB}` : `${normB}~${normA}`;
+
+  // 1. Real Hazmat stock list
+  for (const s of ctx.hazmatStock) {
+    const raw = `${s.hazmatCode || ''} ${s.stockCode || ''} ${s.customerStockCode || ''} ${s.itemDescription || ''}`.toUpperCase();
+    if (!matchesStandardKeywords(raw, stdA)) continue;
+    if (stdA !== stdB && !matchesStandardKeywords(raw, stdB)) continue;
+
+    const jump = analyzeJumpSize({
+      code: s.hazmatCode || s.stockCode,
+      description: s.itemDescription,
+    });
+
+    if (jump.isJumpSize && (jump.compactPairKey === pairA || jump.compactPairKey === pairB || jump.unorderedPairKey === unpair)) {
+      const isReducer = /bushing|socket\s*red/i.test(s.itemDescription || '');
+      const partNo = s.hazmatCode || s.stockCode || `JUMP-${normA}-${normB}`;
+      return {
+        id: `hazmat-${partNo}`,
+        role: isReducer ? 'SOCKET_REDUCER' : 'JUMP_FITTING',
+        name: s.itemDescription || `Jump Size Adapter -${normA} × -${normB}`,
+        partNumber: partNo,
+        hazmatCode: s.hazmatCode || s.stockCode,
+        supplierCode: s.customerStockCode,
+        description: s.itemDescription || `Hazmat Jump Size Adapter -${normA} to -${normB}`,
+        sideAConnection: `${formatStandardName(stdA)} -${normA}`,
+        sideBConnection: `${formatStandardName(stdB)} -${normB}`,
+        sealNote: getSealGuidanceForStandard(stdA, 'MALE'),
+        ratedPressureBar: 345,
+        inStock: true,
+        stockStatusLabel: 'Hazmat Listed (Verify Shelf Qty)',
+        qtyOnHand: null,
+        warehouseBin: s.section || 'Hazmat Adapters',
+        sourceDoc: 'Hazmat Inventory Store',
+      };
+    }
+  }
+
+  // 2. Real ERP stockItems
+  const erpPool = [...(ctx.importedOverrideItems || []), ...ctx.stockItems];
+  for (const s of erpPool) {
+    const raw = `${s.itemCode} ${s.description} ${s.supplierItemCode || ''}`.toUpperCase();
+    if (!matchesStandardKeywords(raw, stdA)) continue;
+    if (stdA !== stdB && !matchesStandardKeywords(raw, stdB)) continue;
+
+    const jump = analyzeJumpSize({
+      code: s.itemCode,
+      description: s.description,
+    });
+    if (jump.isJumpSize && (jump.compactPairKey === pairA || jump.compactPairKey === pairB || jump.unorderedPairKey === unpair)) {
+      const qty = s.qtyOnHand ?? 0;
+      const isReducer = /bushing|socket\s*red/i.test(s.description || '');
+      return {
+        id: `stock-${s.itemCode}`,
+        role: isReducer ? 'SOCKET_REDUCER' : 'JUMP_FITTING',
+        name: s.description,
+        partNumber: s.itemCode,
+        hazmatCode: s.jachrisCode || s.itemCode,
+        supplierCode: s.supplierItemCode,
+        description: s.description,
+        sideAConnection: `${formatStandardName(stdA)} -${normA}`,
+        sideBConnection: `${formatStandardName(stdB)} -${normB}`,
+        sealNote: getSealGuidanceForStandard(stdA, 'MALE'),
+        ratedPressureBar: 345,
+        inStock: qty > 0,
+        stockStatusLabel: qty > 0 ? `In Stock (${qty} ${s.uomCode || 'EA'})` : 'Out of Stock (0 on hand)',
+        qtyOnHand: qty,
+        warehouseBin: s.binLocation || s.warehouseCode || 'ERP Warehouse',
+        sourceDoc: 'ERP Stock Register',
+      };
+    }
+  }
+
+  // 3. Manufacturer Fitting Database (cross-checked honestly against stock)
+  const dbMatch = MANUFACTURER_FITTING_DATABASE.find((f) => {
+    if (f.role !== 'REDUCER' && f.role !== 'ADAPTER') return false;
+    const secStd = f.secondaryThreadStandard || f.threadStandard;
+    const stdMatch =
+      (f.threadStandard === stdA && secStd === stdB) ||
+      (f.threadStandard === stdB && secStd === stdA);
+    if (!stdMatch) return false;
+
+    const fDashA = cleanDash(f.dashSize);
+    const fDashB = cleanDash(f.secondaryDashSize || f.dashSize);
+    return (
+      (fDashA === normA && fDashB === normB) ||
+      (fDashA === normB && fDashB === normA)
+    );
+  });
+
+  if (dbMatch) {
+    const isSocketRed = dbMatch.role === 'REDUCER' && /bushing|socket|reducer/i.test(dbMatch.description);
+    const stockCheck = lookupRealStockStatus([dbMatch.partNumber], ctx);
+    return {
+      id: dbMatch.id,
+      role: isSocketRed ? 'SOCKET_REDUCER' : 'JUMP_FITTING',
+      name: dbMatch.description,
+      partNumber: dbMatch.partNumber,
+      hazmatCode: stockCheck.hazmatCode,
+      description: dbMatch.description,
+      sideAConnection: `${formatStandardName(stdA)} -${normA}`,
+      sideBConnection: `${formatStandardName(stdB)} -${normB}`,
+      sealNote: dbMatch.sealingMethod,
+      ratedPressureBar: dbMatch.maxWorkingPressureBar,
+      inStock: stockCheck.inStock,
+      stockStatusLabel: stockCheck.statusLabel,
+      qtyOnHand: stockCheck.qtyOnHand,
+      warehouseBin: stockCheck.bin,
+      sourceDoc: dbMatch.sourceReference,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Searches for a socket reducer or reducer bushing with honest stock status and exact mating genders.
+ */
+function findSocketReducer(
+  sideA: FittingSideSpec,
+  sideB: FittingSideSpec,
+  ctx: DesignerInventoryContext
+): FittingComponentItem {
+  const normA = cleanDash(sideA.dashSize);
+  const normB = cleanDash(sideB.dashSize);
+  const std = sideA.standard;
+  const normLarge = cleanDash(largeDash(normA, normB));
+  const normSmall = cleanDash(smallDash(normA, normB));
+  const largerIsA = parseInt(normA, 10) >= parseInt(normB, 10);
+  const largeSideGender = largerIsA ? sideA.gender : sideB.gender;
+  const smallSideGender = largerIsA ? sideB.gender : sideA.gender;
+
+  const dbMatch = MANUFACTURER_FITTING_DATABASE.find(
+    (f) =>
+      f.role === 'REDUCER' &&
+      f.threadStandard === std &&
+      cleanDash(f.dashSize) === normLarge &&
+      cleanDash(f.secondaryDashSize || '') === normSmall
+  );
+  if (dbMatch) {
+    const stockCheck = lookupRealStockStatus([dbMatch.partNumber], ctx);
+    return {
+      id: dbMatch.id,
+      role: 'SOCKET_REDUCER',
+      name: dbMatch.description,
+      partNumber: dbMatch.partNumber,
+      hazmatCode: stockCheck.hazmatCode,
+      description: dbMatch.description,
+      sideAConnection: `${formatStandardName(std)} -${normLarge} (${formatGenderLabel(oppositeGender(largeSideGender))})`,
+      sideBConnection: `${formatStandardName(std)} -${normSmall} (${formatGenderLabel(oppositeGender(smallSideGender))})`,
+      sealNote: dbMatch.sealingMethod,
+      ratedPressureBar: dbMatch.maxWorkingPressureBar,
+      inStock: stockCheck.inStock,
+      stockStatusLabel: stockCheck.statusLabel,
+      qtyOnHand: stockCheck.qtyOnHand,
+      warehouseBin: stockCheck.bin,
+      sourceDoc: dbMatch.sourceReference,
+    };
+  }
+
+  const profileLarge = lookupThreadProfile(std, `-${normLarge}`);
+  const profileSmall = lookupThreadProfile(std, `-${normSmall}`);
+  const reqLargeGender = formatGenderLabel(oppositeGender(largeSideGender));
+  const reqSmallGender = formatGenderLabel(oppositeGender(smallSideGender));
+  const partGuess = `RED-${normLarge}${normSmall}-${std.substring(0, 3)}`;
+  const stockCheck = lookupRealStockStatus([partGuess, `WC3109X${normLarge}X${normSmall}`], ctx);
+
+  const ratedBar = Math.min(profileLarge?.maxRecommendedBar || 310, profileSmall?.maxRecommendedBar || 310);
+
+  return {
+    id: `red-${std.toLowerCase()}-${normLarge}-${normSmall}`,
+    role: 'SOCKET_REDUCER',
+    name: `${formatStandardName(std)} Reducer (-${normLarge} ${reqLargeGender} × -${normSmall} ${reqSmallGender})`,
+    partNumber: stockCheck.inStock && stockCheck.hazmatCode ? stockCheck.hazmatCode : partGuess,
+    hazmatCode: stockCheck.hazmatCode,
+    description: `${profileLarge?.threadDesignation || `-${normLarge}`} ${reqLargeGender} × ${profileSmall?.threadDesignation || `-${normSmall}`} ${reqSmallGender}`,
+    sideAConnection: `${formatStandardName(std)} -${normLarge} ${reqLargeGender}`,
+    sideBConnection: `${formatStandardName(std)} -${normSmall} ${reqSmallGender}`,
+    sealNote: getSealGuidanceForStandard(std, oppositeGender(largeSideGender)),
+    ratedPressureBar: ratedBar,
+    inStock: stockCheck.inStock,
+    stockStatusLabel: stockCheck.statusLabel,
+    qtyOnHand: stockCheck.qtyOnHand,
+    warehouseBin: stockCheck.bin,
+    sourceDoc: 'Standard Hydraulic Reducer Spec (Verify Stock/Catalogue)',
+  };
+}
+
+/**
+ * Searches for a thread conversion adapter connecting stdA and stdB at a given dash size.
+ */
+function findConversionAdapter(
+  stdA: ThreadStandardKey,
+  genderA: 'MALE' | 'FEMALE' | 'FLANGE_HEAD',
+  stdB: ThreadStandardKey,
+  genderB: 'MALE' | 'FEMALE' | 'FLANGE_HEAD',
+  dash: string,
+  ctx: DesignerInventoryContext
+): FittingComponentItem {
+  const normDash = cleanDash(dash);
+  const needA = oppositeGender(genderA);
+  const needB = oppositeGender(genderB);
+
+  const dbMatch = MANUFACTURER_FITTING_DATABASE.find(
+    (f) =>
+      (f.role === 'ADAPTER' || f.role === 'REDUCER') &&
+      ((f.threadStandard === stdA && f.secondaryThreadStandard === stdB) ||
+        (f.threadStandard === stdB && f.secondaryThreadStandard === stdA)) &&
+      cleanDash(f.dashSize) === normDash
+  );
+
+  if (dbMatch) {
+    const stockCheck = lookupRealStockStatus([dbMatch.partNumber], ctx);
+    return {
+      id: dbMatch.id,
+      role: 'ADAPTER',
+      name: dbMatch.description,
+      partNumber: dbMatch.partNumber,
+      hazmatCode: stockCheck.hazmatCode,
+      description: dbMatch.description,
+      sideAConnection: `${formatStandardName(stdA)} -${normDash} (${formatGenderLabel(needA)})`,
+      sideBConnection: `${formatStandardName(stdB)} -${normDash} (${formatGenderLabel(needB)})`,
+      sealNote: dbMatch.sealingMethod,
+      ratedPressureBar: dbMatch.maxWorkingPressureBar,
+      inStock: stockCheck.inStock,
+      stockStatusLabel: stockCheck.statusLabel,
+      qtyOnHand: stockCheck.qtyOnHand,
+      warehouseBin: stockCheck.bin,
+      sourceDoc: dbMatch.sourceReference,
+    };
+  }
+
+  const profA = lookupThreadProfile(stdA, `-${normDash}`);
+  const profB = lookupThreadProfile(stdB, `-${normDash}`);
+  const partCode = `ADP-${stdA.substring(0, 3)}-${stdB.substring(0, 3)}-${normDash}`;
+  const stockCheck = lookupRealStockStatus([partCode], ctx);
+  const ratedBar = Math.min(profA?.maxRecommendedBar || 310, profB?.maxRecommendedBar || 310);
+
+  return {
+    id: `adp-${stdA.toLowerCase()}-to-${stdB.toLowerCase()}-${normDash}`,
+    role: 'ADAPTER',
+    name: `${formatStandardName(stdA)} ${formatGenderLabel(needA)} × ${formatStandardName(stdB)} ${formatGenderLabel(needB)} (-${normDash})`,
+    partNumber: stockCheck.inStock && stockCheck.hazmatCode ? stockCheck.hazmatCode : partCode,
+    hazmatCode: stockCheck.hazmatCode,
+    description: `${profA?.threadDesignation || formatStandardName(stdA)} ${formatGenderLabel(needA)} × ${profB?.threadDesignation || formatStandardName(stdB)} ${formatGenderLabel(needB)}`,
+    sideAConnection: `${formatStandardName(stdA)} -${normDash} ${formatGenderLabel(needA)}`,
+    sideBConnection: `${formatStandardName(stdB)} -${normDash} ${formatGenderLabel(needB)}`,
+    sealNote: getSealGuidanceForStandard(stdA, needA),
+    ratedPressureBar: ratedBar,
+    inStock: stockCheck.inStock,
+    stockStatusLabel: stockCheck.statusLabel,
+    qtyOnHand: stockCheck.qtyOnHand,
+    warehouseBin: stockCheck.bin,
+    sourceDoc: 'Standard Conversion Adapter Spec (Verify Stock/Catalogue)',
+  };
+}
+
+/**
+ * Searches for a gender changer (Male Hex Nipple or Female Swivel Union).
+ */
+function findGenderChanger(
+  std: ThreadStandardKey,
+  dash: string,
+  targetGender: 'MALE' | 'FEMALE',
+  ctx: DesignerInventoryContext
+): FittingComponentItem {
+  const normDash = cleanDash(dash);
+  const prof = lookupThreadProfile(std, `-${normDash}`);
+  const isMale = targetGender === 'MALE';
+  const partGuess = isMale ? `NIP-${normDash}${std.substring(0, 3)}` : `UNN-${normDash}${std.substring(0, 3)}`;
+  const altCode = isMale ? `WC5315X${normDash}X${normDash}` : `WC5015X${normDash}X${normDash}`;
+  const stockCheck = lookupRealStockStatus([partGuess, altCode], ctx);
+
+  return {
+    id: `gc-${std.toLowerCase()}-${normDash}-${targetGender.toLowerCase()}`,
+    role: 'GENDER_CHANGER',
+    name: isMale
+      ? `${formatStandardName(std)} Male-to-Male Hex Nipple (-${normDash})`
+      : `${formatStandardName(std)} Female-to-Female Swivel Union (-${normDash})`,
+    partNumber: stockCheck.inStock && stockCheck.hazmatCode ? stockCheck.hazmatCode : partGuess,
+    hazmatCode: stockCheck.hazmatCode,
+    description: isMale
+      ? `Double Male Hex Nipple (${prof?.threadDesignation || `-${normDash}`})`
+      : `Double Female Swivel Union (${prof?.threadDesignation || `-${normDash}`})`,
+    sideAConnection: `${formatStandardName(std)} -${normDash} ${isMale ? 'Male' : 'Female'}`,
+    sideBConnection: `${formatStandardName(std)} -${normDash} ${isMale ? 'Male' : 'Female'}`,
+    sealNote: getSealGuidanceForStandard(std, targetGender),
+    ratedPressureBar: prof?.maxRecommendedBar || 345,
+    inStock: stockCheck.inStock,
+    stockStatusLabel: stockCheck.statusLabel,
+    qtyOnHand: stockCheck.qtyOnHand,
+    warehouseBin: stockCheck.bin,
+    sourceDoc: 'Hazmat Unions / Catalogue',
+  };
+}
+
+function applyPressureGate(
+  solution: FittingCombinationSolution,
+  requiredPressureBar: number
+): FittingCombinationSolution {
+  if (requiredPressureBar > 0 && solution.maxPressureBar < requiredPressureBar) {
+    const pressureWarning = `PRESSURE RATING EXCEEDED: Lowest component/thread limit is ${solution.maxPressureBar} bar, below required ${requiredPressureBar} bar. Do NOT use at ${requiredPressureBar} bar — upgrade fitting series or pressure class.`;
+    return {
+      ...solution,
+      verdict: 'RED',
+      pressureSufficient: false,
+      pressureWarning,
+      summaryExplanation: `${pressureWarning} ${solution.summaryExplanation}`,
+    };
+  }
+  return solution;
+}
+
+/**
+ * Main Solver for Fitting Combinations (No Hose).
+ * Given Side A and Side B, determines the best, safest way to join them:
+ * 1. Direct Mate (0 extra parts)
+ * 2. Jump-Size Fitting (1 part, fewest leak points)
+ * 3. Socket Reducer / Conversion Adapter Chain (when single jump fitting isn't applicable)
+ * 4. Gender Changer (Hex Nipple or Swivel Union)
+ * 5. Hard safety alerts on incompatible look-alikes or pressure shortfalls.
+ */
+export function solveFittingCombination(
+  sideA: FittingSideSpec,
+  sideB: FittingSideSpec,
+  ctx: DesignerInventoryContext,
+  requiredPressureBar: number = 250
+): FittingCombinationSolution {
+  const normA = cleanDash(sideA.dashSize);
+  const normB = cleanDash(sideB.dashSize);
+  const stdA = sideA.standard;
+  const stdB = sideB.standard;
+  const genderA = stdA === 'SAE_FLANGE_61' || stdA === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : sideA.gender;
+  const genderB = stdB === 'SAE_FLANGE_61' || stdB === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : sideB.gender;
+
+  const pairKey = `${stdA}|${stdB}`;
+  const lookalikeWarning = INCOMPATIBLE_LOOKALIKE_WARNINGS[pairKey];
+  const baseSealGuidance = getSealGuidanceForStandard(stdA, genderA);
+
+  // JIC 37° vs SAE 45° look-alike warning on -04, -06, -08, -10, -12
+  let angleWarning: string | undefined;
+  if (stdA === 'JIC_37' || stdB === 'JIC_37') {
+    if (normA === '08' || normB === '08' || normA === '04' || normB === '04') {
+      angleWarning = 'Confirm 37° JIC cone with angle gauge — 3/4-16 UNF (-08) and 7/16-20 (-04) share identical threads with SAE 45° refrigeration/brass flare.';
+    }
+  }
+
+  // CASE 0: Critical Non-Interchangeable Look-Alike Pair (e.g. NPT vs BSPP, Code 61 vs Code 62)
+  if (lookalikeWarning && stdA !== stdB) {
+    const convAdapter =
+      normA === normB
+        ? findConversionAdapter(stdA, genderA, stdB, genderB, normA, ctx)
+        : null;
+
+    if (!convAdapter) {
+      const reducer = findSocketReducer(sideA, { ...sideB, standard: stdA }, ctx);
+      const conv = findConversionAdapter(stdA, genderA, stdB, genderB, normB, ctx);
+      const maxBar = Math.min(reducer.ratedPressureBar, conv.ratedPressureBar);
+      return applyPressureGate(
+        {
+          solutionType: 'ADAPTER_CHAIN',
+          verdict: 'AMBER',
+          headline: 'Conversion Adapter Required (Never Direct Thread)',
+          summaryExplanation: lookalikeWarning,
+          leakPointsCount: 3,
+          maxPressureBar: maxBar,
+          pressureSufficient: maxBar >= requiredPressureBar,
+          lookalikeWarning,
+          sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+          components: [reducer, conv],
+          assemblySteps: [
+            `1. STOP: Never thread ${formatStandardName(stdA)} directly into ${formatStandardName(stdB)}.`,
+            `2. Step size from -${normA} to -${normB} using ${reducer.partNumber} (${reducer.sideAConnection} × ${reducer.sideBConnection}).`,
+            `3. Install conversion adapter ${conv.partNumber} to bridge ${formatStandardName(stdA)} to ${formatStandardName(stdB)}.`,
+            `4. Apply proper seal method (${conv.sealNote}) and tighten with backup wrench.`,
+          ],
+        },
+        requiredPressureBar
+      );
+    }
+
+    return applyPressureGate(
+      {
+        solutionType: 'ADAPTER_CHAIN',
+        verdict: 'AMBER',
+        headline: 'Conversion Adapter Required (Never Direct Thread)',
+        summaryExplanation: lookalikeWarning,
+        leakPointsCount: 2,
+        maxPressureBar: convAdapter.ratedPressureBar,
+        pressureSufficient: convAdapter.ratedPressureBar >= requiredPressureBar,
+        lookalikeWarning,
+        sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+        components: [convAdapter],
+        assemblySteps: [
+          `1. DO NOT thread ${formatStandardName(stdA)} directly onto ${formatStandardName(stdB)}.`,
+          `2. Install conversion adapter ${convAdapter.partNumber} (${convAdapter.sideAConnection} × ${convAdapter.sideBConnection}).`,
+          `3. Check seal: ${convAdapter.sealNote}.`,
+          `4. Tighten both connections with a backup wrench.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // CASE 1: Direct Mate (Same standard, same size, opposite genders or matching flange heads)
+  const isFlangeMate = genderA === 'FLANGE_HEAD' && genderB === 'FLANGE_HEAD';
+  if (stdA === stdB && normA === normB && (genderA !== genderB || isFlangeMate)) {
+    const prof = lookupThreadProfile(stdA, `-${normA}`);
+    const rated =
+      stdA === 'SAE_FLANGE_62'
+        ? 420
+        : stdA === 'SAE_FLANGE_61'
+          ? 210
+          : prof?.maxRecommendedBar || 350;
+
+    return applyPressureGate(
+      {
+        solutionType: 'DIRECT_MATE',
+        verdict: 'GREEN',
+        headline: isFlangeMate
+          ? `Direct Flange Mate (Add Split Flange Clamp + O-Ring -${normA})`
+          : 'Direct Mate (No Extra Fittings Required)',
+        summaryExplanation: isFlangeMate
+          ? `Both sides are ${formatStandardName(stdA)} -${normA} flange heads. Bolt directly with matched split flange halves, bolts, and new O-ring.`
+          : `${formatGenderLabel(genderA)} ${formatStandardName(stdA)} -${normA} mates directly with ${formatGenderLabel(genderB)} ${formatStandardName(stdB)} -${normB}. Zero intermediate adapters needed.`,
+        leakPointsCount: isFlangeMate ? 1 : 0,
+        maxPressureBar: rated,
+        pressureSufficient: rated >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: baseSealGuidance,
+        components: [
+          {
+            id: `direct-${stdA.toLowerCase()}-${normA}`,
+            role: isFlangeMate ? 'FLANGE_KIT' : 'DIRECT_MATE',
+            name: isFlangeMate
+              ? `${formatStandardName(stdA)} Split Flange Half Kit + O-Ring (-${normA})`
+              : `Direct Mating Connection (${formatStandardName(stdA)} -${normA})`,
+            partNumber: isFlangeMate ? `FLK-${stdA === 'SAE_FLANGE_62' ? '62' : '61'}-${normA}` : 'DIRECT-MATE',
+            description: isFlangeMate
+              ? `Code ${stdA === 'SAE_FLANGE_62' ? '62' : '61'} clamp halves, 4 bolts, washers & AS568 O-ring`
+              : `Direct mechanical engagement between ${formatGenderLabel(genderA)} and ${formatGenderLabel(genderB)}`,
+            sideAConnection: `${formatGenderLabel(genderA)} ${formatStandardName(stdA)} -${normA}`,
+            sideBConnection: `${formatGenderLabel(genderB)} ${formatStandardName(stdB)} -${normB}`,
+            sealNote: baseSealGuidance,
+            ratedPressureBar: rated,
+            inStock: true,
+            stockStatusLabel: isFlangeMate ? 'Workshop Clamp Kit' : 'No Additional Part Needed',
+            qtyOnHand: null,
+            warehouseBin: isFlangeMate ? 'Flange Bin' : 'Direct Connection',
+            sourceDoc: 'Standard Mating Engagement',
+          },
+        ],
+        assemblySteps: isFlangeMate
+          ? [
+              `1. Clean flange face groove and seat a new lubricated O-ring.`,
+              `2. Position Code ${stdA === 'SAE_FLANGE_62' ? '62 (heavy)' : '61 (standard)'} split flange halves over shoulder.`,
+              `3. Hand-tighten all 4 bolts evenly, then torque in a cross-pattern so gap remains equal.`,
+            ]
+          : [
+              `1. Inspect ${formatStandardName(stdA)} threads and sealing seat for burrs or galling.`,
+              `2. ${baseSealGuidance}`,
+              `3. Thread together by hand until finger-tight, then tighten using Flats From Finger Tight (FFFT) or backup wrench.`,
+            ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // CASE 2: Same Standard & Different Dash Sizes (Jump Size vs Socket Reducer)
+  if (stdA === stdB && normA !== normB) {
+    const jumpFitting = findJumpFittingInInventory(normA, normB, stdA, stdB, ctx);
+    if (jumpFitting) {
+      const rated = jumpFitting.ratedPressureBar || 345;
+      const isRed = jumpFitting.role === 'SOCKET_REDUCER';
+      const fallbackRed = findSocketReducer(sideA, sideB, ctx);
+      const fallbackNip = findGenderChanger(stdA, normB, 'MALE', ctx);
+
+      return applyPressureGate(
+        {
+          solutionType: isRed ? 'SOCKET_REDUCER_CHAIN' : 'JUMP_FITTING',
+          verdict: 'GREEN',
+          headline: isRed
+            ? `Use Socket Reducer (-${normA} to -${normB})`
+            : `Use 1× Jump-Size Fitting (-${normA} × -${normB})`,
+          summaryExplanation: isRed
+            ? `Step down cleanly using socket reducer ${jumpFitting.partNumber} from -${largeDash(normA, normB)} to -${smallDash(normA, normB)}.`
+            : `Single jump-size adapter connects -${normA} to -${normB} in 1 piece, eliminating extra couplings and keeping leak points to just 1.`,
+          leakPointsCount: isRed ? 2 : 1,
+          maxPressureBar: rated,
+          pressureSufficient: rated >= requiredPressureBar,
+          lookalikeWarning: angleWarning,
+          sealGuidance: baseSealGuidance,
+          components: [jumpFitting],
+          assemblySteps: isRed
+            ? [
+                `1. Select ${jumpFitting.partNumber} (${jumpFitting.stockStatusLabel}).`,
+                `2. Thread larger -${largeDash(normA, normB)} end cleanly into Side A/B mating connection.`,
+                `3. Connect -${smallDash(normA, normB)} fitting and tighten with backup wrench.`,
+              ]
+            : [
+                `1. Pull jump fitting ${jumpFitting.partNumber} (${jumpFitting.stockStatusLabel}).`,
+                `2. Verify ends: -${normA} mates Side A (${formatGenderLabel(genderA)}) and -${normB} mates Side B (${formatGenderLabel(genderB)}).`,
+                `3. ${baseSealGuidance}`,
+                `4. Tighten both sides cleanly with a backup wrench on the hex body.`,
+              ],
+          alternatives: isRed
+            ? undefined
+            : [
+                {
+                  title: '2-Piece Reducer + Union Alternative',
+                  description: 'Use a socket reducer bushing + union nipple if single-piece jump fitting is unavailable on shelf.',
+                  components: [fallbackRed, fallbackNip],
+                  leakPointsCount: 3,
+                },
+              ],
+        },
+        requiredPressureBar
+      );
+    }
+
+    const reducer = findSocketReducer(sideA, sideB, ctx);
+    const rated = reducer.ratedPressureBar || 310;
+    return applyPressureGate(
+      {
+        solutionType: 'SOCKET_REDUCER_CHAIN',
+        verdict: 'GREEN',
+        headline: `Use Socket Reducer (-${normA} to -${normB})`,
+        summaryExplanation: `Join -${largeDash(normA, normB)} and -${smallDash(normA, normB)} with a ${reducer.sideAConnection} × ${reducer.sideBConnection} reducer bushing.`,
+        leakPointsCount: 2,
+        maxPressureBar: rated,
+        pressureSufficient: rated >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: baseSealGuidance,
+        components: [reducer],
+        assemblySteps: [
+          `1. Inspect both ports/fittings and verify mating genders: ${reducer.sideAConnection} × ${reducer.sideBConnection}.`,
+          `2. ${reducer.sealNote}`,
+          `3. Seat the larger end first, then connect the smaller -${smallDash(normA, normB)} end using a counter-wrench.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // CASE 3: Same Standard & Same Dash Size, Gender Conflict (Male-to-Male or Female-to-Female)
+  if (stdA === stdB && normA === normB && genderA === genderB && genderA !== 'FLANGE_HEAD') {
+    const changer = findGenderChanger(stdA, normA, genderA === 'MALE' ? 'FEMALE' : 'MALE', ctx);
+    const rated = changer.ratedPressureBar || 345;
+    return applyPressureGate(
+      {
+        solutionType: 'GENDER_CHANGER',
+        verdict: 'GREEN',
+        headline: genderA === 'MALE' ? 'Use Female-to-Female Swivel Union' : 'Use Male Hex Nipple',
+        summaryExplanation: `Both sides are ${formatGenderLabel(genderA)} ${formatStandardName(stdA)} -${normA}. Bridge them cleanly with 1× ${changer.name}.`,
+        leakPointsCount: 2,
+        maxPressureBar: rated,
+        pressureSufficient: rated >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: baseSealGuidance,
+        components: [changer],
+        assemblySteps: [
+          `1. Pull ${changer.partNumber} (${changer.stockStatusLabel}).`,
+          `2. ${changer.sealNote}`,
+          `3. Thread onto Side A first, align Side B, and torque with a backup wrench on the center hex.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // CASE 4: Different Standards & Same Dash Size (Conversion Adapter)
+  if (stdA !== stdB && normA === normB) {
+    const conv = findConversionAdapter(stdA, genderA, stdB, genderB, normA, ctx);
+    const rated = conv.ratedPressureBar || 310;
+    return applyPressureGate(
+      {
+        solutionType: 'ADAPTER_CHAIN',
+        verdict: 'GREEN',
+        headline: `Use ${formatStandardName(stdA)} to ${formatStandardName(stdB)} Adapter (-${normA})`,
+        summaryExplanation: `Single conversion adapter bridges ${formatStandardName(stdA)} ${formatGenderLabel(genderA)} to ${formatStandardName(stdB)} ${formatGenderLabel(genderB)} at -${normA}.`,
+        leakPointsCount: 2,
+        maxPressureBar: rated,
+        pressureSufficient: rated >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+        components: [conv],
+        assemblySteps: [
+          `1. Pull ${conv.partNumber} (${conv.stockStatusLabel}) — verify ${conv.sideAConnection} × ${conv.sideBConnection}.`,
+          `2. ${conv.sealNote}`,
+          `3. Install into Side A first (especially O-ring boss or bonded seal side), then connect Side B.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // CASE 5: Different Standards AND Different Dash Sizes (e.g. BSPP -16 to JIC -12)
+  const jumpMulti = findJumpFittingInInventory(normA, normB, stdA, stdB, ctx);
+  if (jumpMulti) {
+    const rated = jumpMulti.ratedPressureBar || 310;
+    return applyPressureGate(
+      {
+        solutionType: 'JUMP_FITTING',
+        verdict: 'GREEN',
+        headline: `Use Jump Conversion Adapter (-${normA} ${formatStandardName(stdA)} × -${normB} ${formatStandardName(stdB)})`,
+        summaryExplanation: `Single jump-conversion adapter solves both the thread standard change and dash-size step in 1 fitting.`,
+        leakPointsCount: 2,
+        maxPressureBar: rated,
+        pressureSufficient: rated >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+        components: [jumpMulti],
+        assemblySteps: [
+          `1. Pull ${jumpMulti.partNumber} (${jumpMulti.stockStatusLabel}).`,
+          `2. ${jumpMulti.sealNote}`,
+          `3. Thread -${normA} end to Side A and -${normB} end to Side B; tighten with backup wrench.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
+
+  // Fallback: 2-piece chain (Socket Reducer on Side A standard -> Conversion Adapter at Side B size)
+  const redBushing = findSocketReducer(sideA, { ...sideB, standard: stdA, gender: oppositeGender(genderB) }, ctx);
+  const convAdp = findConversionAdapter(stdA, genderB, stdB, genderB, normB, ctx);
+  const rated = Math.min(redBushing.ratedPressureBar, convAdp.ratedPressureBar);
+
+  return applyPressureGate(
+    {
+      solutionType: 'SOCKET_REDUCER_CHAIN',
+      verdict: 'GREEN',
+      headline: `Use Socket Reducer (-${normA} to -${normB}) + Conversion Adapter`,
+      summaryExplanation: `Step 1 reduces -${normA} to -${normB} on ${formatStandardName(stdA)}. Step 2 converts ${formatStandardName(stdA)} to ${formatStandardName(stdB)} at -${normB}.`,
+      leakPointsCount: 3,
+      maxPressureBar: rated,
+      pressureSufficient: rated >= requiredPressureBar,
+      lookalikeWarning: angleWarning,
+      sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+      components: [redBushing, convAdp],
+      assemblySteps: [
+        `1. Thread reducer ${redBushing.partNumber} (${redBushing.sideAConnection} × ${redBushing.sideBConnection}) onto Side A.`,
+        `2. Attach conversion adapter ${convAdp.partNumber} (${convAdp.sideAConnection} × ${convAdp.sideBConnection}).`,
+        `3. Connect Side B and tighten every joint using a backup wrench to avoid over-torquing upstream threads.`,
+      ],
+    },
+    requiredPressureBar
+  );
+}

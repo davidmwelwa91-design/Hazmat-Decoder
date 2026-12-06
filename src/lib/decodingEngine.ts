@@ -68,6 +68,67 @@ export function expandCodeAliases(raw: string): string[] {
             out.add(`${pfx}-${a}`);
           }
         }
+
+        // Eaton/Hazmat C5015 / WC5015 <-> Jachris JIC Female x Male Reducer (RED xxFJSyyJ / xxF-JSyyJ)
+        if (basePrefix.replace(/^W/, '') === 'C5015' && paddedTokens.length >= 2) {
+          const a = paddedTokens[0];
+          const b = paddedTokens[1];
+          out.add(`RED ${a}FJS${b}J`);
+          out.add(`RED${a}FJS${b}J`);
+          out.add(`RED ${a}F-JS${b}J`);
+          out.add(`${a}FJS${b}J`);
+          out.add(`${a}F-JS${b}J`);
+        }
+      }
+    }
+
+    // Jachris JIC Female x Male Reducer (RED 10FJS06J / RED 10F-JS06J / 10F-JS06J) <-> Weatherhead/Hazmat WC5015
+    const jachRed = n.replace(/\s+/g, '').match(/^(?:RED)?(\d{1,2})F-?JS(\d{1,2})J$/);
+    if (jachRed) {
+      const a = jachRed[1].padStart(2, '0');
+      const b = jachRed[2].padStart(2, '0');
+      out.add(`RED ${a}FJS${b}J`);
+      out.add(`RED${a}FJS${b}J`);
+      out.add(`RED ${a}F-JS${b}J`);
+      out.add(`RED${a}F-JS${b}J`);
+      out.add(`${a}FJS${b}J`);
+      out.add(`${a}F-JS${b}J`);
+      out.add(`WC5015X${a}X${b}`);
+      out.add(`WC5015${a}${b}`);
+      out.add(`C5015X${a}X${b}`);
+      out.add(`C5015${a}${b}`);
+    }
+
+    // Gates Ferrules (32GSP1F-2, 32GS1F-2, 32GS1F-2-32MM-32, 24GSP1F-4, 20GS1F-6) <-> Hazmat / Intertraco Collars
+    const gatesFer = n.replace(/\s+/g, '').match(/^(\d{1,2})(GS?|GSP)1F-?(2|4|6)(?:[-/].*)?$/);
+    if (gatesFer) {
+      const dash = gatesFer[1].padStart(2, '0');
+      const wire = gatesFer[3];
+      out.add(`${dash}GSP1F-${wire}`);
+      out.add(`${dash}GS1F-${wire}`);
+      out.add(`${dash}GSP1F${wire}`);
+      out.add(`${dash}GS1F${wire}`);
+      if (wire === '2') {
+        out.add(`D220000-${dash}NS`);
+        out.add(`D220000${dash}NS`);
+        out.add(`SN03T-${dash}`);
+        out.add(`SN03T${dash}`);
+        if (dash === '08') {
+          out.add('D200000-08NS');
+          out.add('D20000008NS');
+        }
+      } else if (wire === '4') {
+        out.add(`D560000-${dash}NS`);
+        out.add(`D560000${dash}NS`);
+        out.add(`S0420-${dash}`);
+        out.add(`S0420${dash}`);
+      } else if (wire === '6') {
+        out.add(`D660022-${dash}`);
+        out.add(`D660022${dash}`);
+        out.add(`D660022-${dash}NS`);
+        out.add(`D660022${dash}NS`);
+        out.add(`S619-${dash}`);
+        out.add(`S619${dash}`);
       }
     }
 
@@ -79,6 +140,8 @@ export function expandCodeAliases(raw: string): string[] {
       if (ser === 'SN03T') {
         out.add(`D220000-${dash}NS`);
         out.add(`D220000${dash}NS`);
+        out.add(`${dash}GSP1F-2`);
+        out.add(`${dash}GS1F-2`);
         if (dash === '08') {
           out.add('D200000-08NS');
           out.add('D20000008NS');
@@ -86,9 +149,13 @@ export function expandCodeAliases(raw: string): string[] {
       } else if (ser === 'S0420') {
         out.add(`D560000-${dash}NS`);
         out.add(`D560000${dash}NS`);
+        out.add(`${dash}GSP1F-4`);
+        out.add(`${dash}GS1F-4`);
       } else if (ser === 'S619') {
         out.add(`D660022-${dash}`);
         out.add(`D660022${dash}`);
+        out.add(`${dash}GSP1F-6`);
+        out.add(`${dash}GS1F-6`);
         if (dash === '20') {
           out.add('D660022-20NS');
           out.add('D66002220NS');
@@ -106,13 +173,19 @@ export function expandCodeAliases(raw: string): string[] {
         out.add(`SN03T-${dash}`);
         out.add(`SN03T${dash}`);
         out.add(`D220000-${dash}NS`);
+        out.add(`${dash}GSP1F-2`);
+        out.add(`${dash}GS1F-2`);
         if (dash === '08') out.add('D200000-08NS');
       } else if (ser === 'D560000') {
         out.add(`S0420-${dash}`);
         out.add(`S0420${dash}`);
+        out.add(`${dash}GSP1F-4`);
+        out.add(`${dash}GS1F-4`);
       } else if (ser === 'D660022') {
         out.add(`S619-${dash}`);
         out.add(`S619${dash}`);
+        out.add(`${dash}GSP1F-6`);
+        out.add(`${dash}GS1F-6`);
       } else if (ser === 'D770000') {
         out.add(`S00TK-${dash}`);
         out.add(`S00TK${dash}`);
@@ -878,13 +951,25 @@ export function interpretFittingPattern(
       detectedStandard = s1 === s2 ? s1 : `${s1} / ${s2}`;
     }
   }
-  if (upper.startsWith('RED ')) {
-    tokens.push({ token: 'RED', meaning: 'Hydraulic Reducer / Expander Adapter' });
-    detectedConnectionType = detectedConnectionType || 'Reducer Adapter';
-    const redPorts = upper.match(/\bRED\s*\d{2}([A-Z]{1,3})\d{2}([A-Z]{1,3})\b/);
+  if (upper.startsWith('RED ') || /\b(?:\d{2}F-?JS\d{2}J)\b/.test(upper)) {
+    const isHyphenJicRed = /\b(?:RED\s*)?\d{2}F-?JS\d{2}J\b/.test(upper);
+    tokens.push({
+      token: isHyphenJicRed ? 'F-JS..J / RED' : 'RED',
+      meaning: isHyphenJicRed
+        ? 'Jachris Female JIC 37° × Male JIC 37° Reducer (Hazmat WC5015 / Weatherhead C5015 equiv)'
+        : 'Hydraulic Reducer / Expander Adapter',
+    });
+    detectedConnectionType =
+      detectedConnectionType ||
+      (isHyphenJicRed ? 'Female JIC 37° × Male JIC 37° Reducer' : 'Reducer Adapter');
+    const redPorts =
+      upper.match(/\b(?:RED\s*)?(\d{2})(F-?JS)(\d{2})(J)\b/) ||
+      upper.match(/\bRED\s*\d{2}([A-Z]{1,3})\d{2}([A-Z]{1,3})\b/);
     if (redPorts) {
+      const p1Std = redPorts.length >= 5 ? redPorts[2] : redPorts[1];
+      const p2Std = redPorts.length >= 5 ? redPorts[4] : redPorts[2];
       const codeStd = (s: string) =>
-        s.startsWith('J') || s.startsWith('FJ')
+        s.startsWith('J') || s.startsWith('F')
           ? 'JIC 37°'
           : s.startsWith('N')
             ? 'NPT'
@@ -893,9 +978,13 @@ export function interpretFittingPattern(
               : s.startsWith('O')
                 ? 'ORFS'
                 : 'SAE';
-      const s1 = codeStd(redPorts[1]);
-      const s2 = codeStd(redPorts[2]);
+      const s1 = codeStd(p1Std);
+      const s2 = codeStd(p2Std);
       detectedStandard = s1 === s2 ? s1 : `${s1} / ${s2}`;
+      if (isHyphenJicRed) {
+        detectedBrand = detectedBrand || 'Jachris / Hazmat';
+        detectedAngle = detectedAngle || 'Straight';
+      }
     }
   }
   if (upper.startsWith('CDGMS') || upper.startsWith('CDGM') || upper.startsWith('CDGG')) {
@@ -951,6 +1040,35 @@ export function interpretFittingPattern(
       detectedBrand = detectedBrand || 'Hazmat';
       tokens.push({ token: 'XC2', meaning: 'Hazmat Flame Resistant Hose (Alfagomma 857 equiv)' });
       detectedHoseType = 'Flame Resistant (XC2)';
+    } else if (/\b\d{1,2}GSP?1F-?(2|4|6)\b/.test(upper)) {
+      const fMatch = upper.match(/\b(\d{1,2})(GS?|GSP)1F-?(2|4|6)\b/);
+      const fDash = fMatch?.[1]?.padStart(2, '0') || '';
+      const fWire = fMatch?.[3] || '2';
+      detectedBrand = detectedBrand || 'Gates';
+      detectedStandard = 'Crimp Ferrule';
+      detectedConnectionType = 'Swaged Hose Ferrule / No-Skive Collar';
+      if (fDash && DASH_INCH_MAP[fDash]) {
+        detectedSize = detectedSize || DASH_INCH_MAP[fDash];
+      }
+      if (fWire === '2') {
+        detectedHoseType = '2-Wire No-Skive Ferrule';
+        tokens.push({
+          token: `${fMatch?.[2] || 'GSP'}1F-2`,
+          meaning: 'Gates 2-Wire No-Skive Ferrule (Hazmat D220000 / Intertraco SN03T equiv)',
+        });
+      } else if (fWire === '4') {
+        detectedHoseType = '4-Spiral Ferrule';
+        tokens.push({
+          token: `${fMatch?.[2] || 'GSP'}1F-4`,
+          meaning: 'Gates 4-Spiral Non-Skive Ferrule (Hazmat D560000 / Intertraco S0420 equiv)',
+        });
+      } else {
+        detectedHoseType = '6-Spiral Ferrule';
+        tokens.push({
+          token: `${fMatch?.[2] || 'GSP'}1F-6`,
+          meaning: 'Gates 6-Spiral Non-Skive Ferrule (Hazmat D660022 / Intertraco S619 equiv)',
+        });
+      }
     } else if (/\b\d{1,2}GS/.test(upper) || upper.includes('GSP')) {
       detectedBrand = detectedBrand || 'Gates';
       tokens.push({ token: 'GS / GSP', meaning: 'Gates GlobalSpiral (4-Spiral / High Pressure) Coupling' });
@@ -2025,7 +2143,85 @@ export function decodeSingleCodeFast(
     };
   }
 
-  const hazmatStockMatches = getHazmatMatches();
+  // 6. Multi-token pasted specification fallback (e.g. "32GS1F-2 FERRULE: NO-SKIVE..." or "10F-JS06J ... RED 10F-JS06J")
+  const rawTokens = queryTrimmed.split(/[\s,;:/|()]+/).filter((t) => t.length >= 4);
+  if (rawTokens.length > 1) {
+    const tokenCandidates: string[] = [];
+    for (let i = 0; i < rawTokens.length - 1; i++) {
+      if (/^(?:RED|NIP)$/i.test(rawTokens[i])) {
+        tokenCandidates.push(`${rawTokens[i]} ${rawTokens[i + 1]}`);
+      }
+    }
+    for (const t of rawTokens) {
+      if (/[A-Z]/i.test(t) && /\d/.test(t)) {
+        tokenCandidates.push(t);
+      }
+    }
+
+    for (const cand of tokenCandidates) {
+      const candAliases = expandCodeAliases(cand);
+      const lookupCand = (map: Map<string, FittingRecord>): FittingRecord | undefined => {
+        for (const k of candAliases) {
+          const hit = map.get(k);
+          if (hit) return hit;
+        }
+        return undefined;
+      };
+      const hitEntries: Array<{ rec: FittingRecord; matchType: SingleDecodeResult['matchType'] }> = [];
+      const jHit = lookupCand(index.exactJachris);
+      if (jHit) hitEntries.push({ rec: jHit, matchType: 'EXACT_JACHRIS' });
+      const sHit = lookupCand(index.exactSupplier);
+      if (sHit) hitEntries.push({ rec: sHit, matchType: 'EXACT_SUPPLIER' });
+      const gHit = lookupCand(index.exactGates);
+      if (gHit) hitEntries.push({ rec: gHit, matchType: 'EXACT_GATES' });
+      const rHit = lookupCand(index.exactRegular);
+      if (rHit) hitEntries.push({ rec: rHit, matchType: 'EXACT_REGULAR' });
+      const stHit = lookupCand(index.exactStockApn);
+      if (stHit) hitEntries.push({ rec: stHit, matchType: 'EXACT_SUPPLIER' });
+
+      if (hitEntries.length > 0) {
+        const chosen = hitEntries[0];
+        const cross = includeSimilar
+          ? findCrossBrandAndSimilar(queryTrimmed, index, chosen.rec)
+          : { similarMatches: [], crossBrandMatches: [] };
+        const hazHits = new Set<HazmatStockRecord>(getHazmatMatches());
+        for (const k of candAliases) {
+          const hm = index.hazmatByCode.get(k);
+          if (hm) {
+            for (const item of hm) hazHits.add(item);
+          }
+        }
+        return {
+          query: queryTrimmed,
+          matchType: chosen.matchType,
+          confidence: 'CONFIRMED',
+          exactMatch: chosen.rec,
+          partialMatches: [],
+          similarMatches: cross.similarMatches,
+          crossBrandMatches: cross.crossBrandMatches,
+          hazmatStockMatches: Array.from(hazHits).slice(0, 8),
+          missingFields: getMissingFields(chosen.rec),
+        };
+      }
+    }
+  }
+
+  let hazmatStockMatches = getHazmatMatches();
+  if (hazmatStockMatches.length === 0 && rawTokens.length > 1) {
+    const tokenHaz = new Set<HazmatStockRecord>();
+    for (const t of rawTokens) {
+      if (!(/[A-Z]/i.test(t) && /\d/.test(t))) continue;
+      for (const k of expandCodeAliases(t)) {
+        const hm = index.hazmatByCode.get(k);
+        if (hm) {
+          for (const item of hm) tokenHaz.add(item);
+        }
+      }
+    }
+    if (tokenHaz.size > 0) {
+      hazmatStockMatches = Array.from(tokenHaz).slice(0, 8);
+    }
+  }
 
   // Only perform slower partial & similar scans when requested (Single-Code UI lookup)
   if (!includeSimilar) {

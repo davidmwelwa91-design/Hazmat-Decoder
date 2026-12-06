@@ -366,6 +366,95 @@ describe('Fast local resolution, inverted-index description match & compact AI r
     expect(metf?.detectedConnectionType).toContain('Female DIN 24° Swivel');
     expect(metf?.tokenBreakdown.some((t) => t.token === '15L' && t.meaning.includes('M22×1.5'))).toBe(true);
   });
+
+  it('resolves Gates 32GS1F-2 ferrule and Jachris 10F-JS06J reducer strings to verified Hazmat codes', () => {
+    const ferruleRec = makeFitting({
+      id: 'ferrule-32',
+      jachrisCode: 'CDGMM000000050',
+      gatesCode: '32GSP1F-2',
+      supplierItemCode: 'D220000-32NS',
+      stockItemCode: 'F70579',
+      category: 'Hose ferrule',
+      description: '2" (-32) 2-Wire No-Skive Crimp Ferrule / Collar (Gates 32GSP1F-2)',
+      size: '-32 (2")',
+      threadType: '',
+      connectionType: 'Crimp Ferrule',
+      brand: 'Gates',
+    });
+
+    const reducerRec = makeFitting({
+      id: 'red-10-06',
+      jachrisCode: 'CJXMAHJJS1006',
+      regularCode: 'RED 10FJS06J',
+      supplierItemCode: 'WC5015X10X06',
+      stockItemCode: 'F69208',
+      category: 'JIC',
+      description: '7/8"-14 JIC Female × 9/16"-18 JIC Male Tube Reducer (-10 × -06)',
+      size: '-10 × -06 (5/8" × 3/8")',
+      threadType: 'JIC 37°',
+      connectionType: 'Female JIC 37° × Male JIC 37° Reducer',
+      brand: 'Hazmat',
+    });
+
+    const hzItems: HazmatStockRecord[] = [
+      {
+        id: 'hz-collar-32',
+        stockCode: 'D220000-32NS',
+        customerStockCode: 'CDGMM000000050',
+        hazmatCode: 'D220000-32NS',
+        itemDescription: '2 WIRE COLLARS',
+        section: '2 WIRE COLLARS',
+        createdBy: 'test',
+      },
+      {
+        id: 'hz-red-1006',
+        stockCode: 'WC5015X10X06',
+        customerStockCode: 'CJXMAHJJS1006',
+        hazmatCode: 'WC5015X10X06',
+        itemDescription: 'WC5015X10X06',
+        section: 'ADAPTORS',
+        createdBy: 'test',
+      },
+    ];
+
+    const idx = createCatalogueDecoderIndex([ferruleRec, reducerRec], hzItems, []);
+
+    // 1. Gates ferrule variant 32GS1F-2 (and full pasted string)
+    const fAliases = expandCodeAliases('32GS1F-2');
+    expect(fAliases).toContain('32GSP1F-2');
+    expect(fAliases).toContain('D220000-32NS');
+
+    const fPattern = interpretFittingPattern('32GS1F-2');
+    expect(fPattern?.recommendedCategory).toBe('Hose ferrule');
+    expect(fPattern?.detectedSize).toBe('-32 (2")');
+
+    const fDecoded = decodeSingleCodeFast(
+      '32GS1F-2 FERRULE: NO-SKIVE: 32GS1F-2-32MM-32: 32GS1F-2',
+      idx
+    );
+    expect(fDecoded.exactMatch?.supplierItemCode).toBe('D220000-32NS');
+    expect(fDecoded.confidence).toBe('CONFIRMED');
+    expect(fDecoded.hazmatStockMatches?.some((h) => h.hazmatCode === 'D220000-32NS')).toBe(true);
+
+    // 2. Jachris reducer 10F-JS06J (and full pasted string)
+    const rAliases = expandCodeAliases('10F-JS06J');
+    expect(rAliases).toContain('WC5015X10X06');
+    expect(rAliases).toContain('RED 10FJS06J');
+
+    const rPattern = interpretFittingPattern('10F-JS06J');
+    expect(rPattern?.recommendedCategory).toBe('JIC');
+    expect(rPattern?.isJumpSize).toBe(true);
+    expect(rPattern?.detectedSize).toContain('-10 × -06');
+
+    const rDecoded = decodeSingleCodeFast(
+      '10F-JS06J 7/8IN JIC FEMALE X 9/16IN JIC MALE REDUCER: JACHRIS: RED 10F-JS06J',
+      idx
+    );
+    expect(rDecoded.exactMatch?.supplierItemCode).toBe('WC5015X10X06');
+    expect(rDecoded.confidence).toBe('CONFIRMED');
+    expect(rDecoded.hazmatStockMatches?.some((h) => h.hazmatCode === 'WC5015X10X06')).toBe(true);
+  });
 });
+
 
 

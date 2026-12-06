@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   FileText,
+  Flag,
   Loader2,
   RotateCw,
   Sparkles,
@@ -38,6 +39,8 @@ interface OrderBatchDecoderPanelProps {
   aiError: string | null;
   onAiDecode: () => Promise<void>;
   aiResults: AiOrderLineResult[];
+  flaggedRowNumbers?: number[];
+  onFlagRow?: (row: AiOrderLineResult) => void;
   autoAddedCount: number;
   autoAddedCategories: string[];
   canViewPrices: boolean;
@@ -78,6 +81,8 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
   aiError,
   onAiDecode,
   aiResults,
+  flaggedRowNumbers = [],
+  onFlagRow,
   autoAddedCount,
   autoAddedCategories,
   canViewPrices,
@@ -523,6 +528,29 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                             <Copy className="w-4 h-4 inline" />
                           )}
                         </button>
+                        {onFlagRow && (
+                          <button
+                            type="button"
+                            disabled={flaggedRowNumbers.includes(row.lineNumber)}
+                            onClick={() => onFlagRow(row)}
+                            className={`p-1 ${
+                              flaggedRowNumbers.includes(row.lineNumber)
+                                ? 'text-amber-400 cursor-default'
+                                : 'text-slate-400 hover:text-amber-300 cursor-pointer'
+                            }`}
+                            title={
+                              flaggedRowNumbers.includes(row.lineNumber)
+                                ? 'Flagged for Main Admin review'
+                                : 'Flag line for Main Admin review'
+                            }
+                          >
+                            {flaggedRowNumbers.includes(row.lineNumber) ? (
+                              <Check className="w-4 h-4 inline" />
+                            ) : (
+                              <Flag className="w-4 h-4 inline" />
+                            )}
+                          </button>
+                        )}
                         {isAdmin && row.matchSource !== 'CATALOGUE_EXACT' && !row.autoAddedToCatalogue && (
                           <button
                             type="button"

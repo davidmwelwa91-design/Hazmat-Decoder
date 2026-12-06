@@ -75,8 +75,8 @@ export function inferFittingCategory(input: {
     /\bG60(?:401|402|410|413|417|420|422|424|442|445|446|447|469|470|471|472|473|575)-/.test(
       hay
     ) ||
-    // Jachris pure-JIC reducers (e.g., RED 16FJS12J, RED 06FJS04J)
-    /\bRED\s*\d+FJS\d+J\b/.test(hay) ||
+    // Jachris pure-JIC reducers (e.g., RED 16FJS12J, RED 10F-JS06J, 10F-JS06J)
+    /\b(?:RED\s*)?\d+F-?JS\d+J\b/.test(hay) ||
     descUpper.includes('JIC REDUCER') ||
     (descUpper.includes('REDUCER JIC') && !/\b(NPT|BSP|ORFS|DIN|METRIC|SAE|ORB|KOMATSU)\b/.test(descUpper)) ||
     // Hazmat Stock pure-JIC Weatherhead/Jachris series (5015 union, 5129 cap, 5229 plug, 5325 bulkhead, 5506 elbow, 5705/5706/5707 tees)

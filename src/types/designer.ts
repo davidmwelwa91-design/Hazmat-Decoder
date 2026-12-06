@@ -1,3 +1,5 @@
+import type { StockItemRecord } from './fitting';
+
 export type FittingStandardId =
   | 'JIC_37'
   | 'SAE_ORB'
@@ -559,5 +561,467 @@ export interface ScenarioRecommendationReport {
   endB: RecommendedFittingOption;
   accessories: RecommendedAccessoryOption[];
 }
+
+// ============================================================================
+// HYDRAFORGE ASSEMBLY DESIGNER — VERSIONED DATA LAYER, RULES ENGINE & STATE
+// ============================================================================
+
+export type Provenance =
+  | 'customer_stated'
+  | 'tech_confirmed'
+  | 'measured'
+  | 'layline_read'
+  | 'inventory_record'
+  | 'manufacturer_data'
+  | 'ai_inferred'
+  | 'assumption';
+
+export const HARD_CHECK_OK: readonly Provenance[] = [
+  'manufacturer_data',
+  'measured',
+  'layline_read',
+] as const;
+
+export type AssemblyReadiness = 'Draft' | 'Compatible' | 'Verified' | 'Released';
+
+export type RuleStatus = 'Pass' | 'Pending' | 'Fail';
+export type RuleSeverity = 'hard' | 'advisory';
+
+export type RuleId =
+  | 'R-INT-01'
+  | 'R-INT-02'
+  | 'R-INT-03'
+  | 'R-INT-04'
+  | 'R-APP-01'
+  | 'R-APP-02'
+  | 'R-PRS-01'
+  | 'R-PRS-02'
+  | 'R-PRS-03'
+  | 'R-FLD-01'
+  | 'R-TMP-01'
+  | 'R-IMP-01'
+  | 'R-GEO-01'
+  | 'R-GEO-02'
+  | 'R-CRP-01'
+  | 'R-REL-01'
+  | 'R-REL-02'
+  | 'R-REL-03';
+
+export interface CheckResult {
+  ruleId: RuleId;
+  group: 'A' | 'B' | 'C' | 'D' | 'E';
+  title: string;
+  status: RuleStatus;
+  severity: RuleSeverity;
+  message: string;
+  evidence: string[];
+  requiredAction?: string;
+  blockedBy?: RuleId;
+}
+
+export interface DataRecordMeta {
+  source: string; // manufacturer name, "Hazmat inventory", or "PLACEHOLDER"
+  sourceDoc: string; // catalogue / datasheet ref + page
+  effectiveDate: string; // ISO date
+  dataVersion: string;
+  retired?: boolean;
+  retiredAt?: string;
+}
+
+export type SealMethod =
+  | 'flare'
+  | 'oring-face'
+  | 'oring-boss'
+  | 'bonded-seal'
+  | 'taper-thread'
+  | 'cone24'
+  | 'flange'
+  | 'other';
+
+export interface ConnectionSpec {
+  standard: string; // "JIC", "SAE45", "ORFS", "BSPP", "BSPT", "NPT", "ISO6149", "SAE_J1926", "DIN24L", "DIN24S", "SAE_C61", "SAE_C62", "KOMATSU30", "UNKNOWN"
+  threadSize: string; // e.g. "3/4-16 UNF", "G 1/2", "1/2 NPT", "M22x1.5"
+  pitchOrTpi: string; // e.g. "16 TPI", "14 TPI", "1.5 mm"
+  gender: 'male' | 'female' | 'flange' | 'unknown';
+  seatAngleDeg?: number | null;
+  sealMethod: SealMethod | 'unknown';
+  dashSize?: number | null; // e.g. 8, 12, 16
+  measuredOdMm?: number | null;
+  measuredIdMm?: number | null;
+  measuredPitchOrTpi?: string | null;
+  sealSpec?: string; // e.g. "NBR" | "FKM" | "PTFE"
+  tempMinC?: number;
+  tempMaxC?: number;
+}
+
+export interface DataLayerHose extends DataRecordMeta {
+  id: string;
+  manufacturer: string;
+  series: string;
+  partNumber: string;
+  standard: string; // e.g. "SAE 100R2", "EN 857 2SC"
+  dashSize: number;
+  idMm: number;
+  odMm: number;
+  workingPressureBar: number;
+  burstPressureBar: number;
+  tempMinC: number;
+  tempMaxC: number;
+  minBendRadiusMm: number;
+  fluidCompat: string[]; // tube/cover compatibility tags
+  impulseRated?: boolean;
+  pressureDeratingByTemp?: { tempC: number; factor: number }[];
+  lengthChangePctAtMaxWp?: number; // +/- elongation/contraction factor if provided by datasheet
+  abrasionCover?: string;
+}
+
+export interface DataLayerFitting extends DataRecordMeta {
+  id: string;
+  manufacturerCode: string;
+  description: string;
+  hoseDash: number; // 0 for non-hose adapters/reducers/elbows
+  role: 'hose_end' | 'adapter' | 'reducer' | 'elbow';
+  connection: ConnectionSpec; // primary / hose-facing or port-A connection
+  secondaryConnection?: ConnectionSpec; // for adapters/reducers/elbows (port-B / mating end)
+  angleDeg?: 0 | 45 | 90 | 135 | 180;
+  stemType: string;
+  ratedPressureBar: number;
+  deductionMm: number; // length deduction (cut-off factor)
+  straightLengthBehindMm: number;
+  sealMaterial?: string; // e.g. "Carbon Steel / NBR", "Carbon Steel / FKM", "Metal-to-Metal"
+  sealTempMinC?: number;
+  sealTempMaxC?: number;
+}
+
+export interface ApprovedCombo extends DataRecordMeta {
+  id: string;
+  hoseId: string;
+  fittingId: string;
+  ferruleId?: string;
+  assemblyRatedPressureBar: number;
+  notes?: string;
+}
+
+export interface CrimpSpec extends DataRecordMeta {
+  id: string;
+  hoseId: string;
+  fittingId: string;
+  ferruleId?: string;
+  dieSet: string;
+  machine: string;
+  crimpDiameterMm: number;
+  tolMm: number;
+  insertionDepthMm?: number;
+  skiveRequirement?: string;
+  assemblySteps?: string[];
+  inspectionSteps?: string[];
+}
+
+export type ExactStockStatus =
+  | 'in_stock'
+  | 'qty_unverified'
+  | 'out_of_stock'
+  | 'not_listed'
+  | 'catalogue_only';
+
+export const EXACT_STOCK_STATUS_LABELS: Record<ExactStockStatus, string> = {
+  in_stock: 'In stock and available',
+  qty_unverified: 'In stock quantity unverified',
+  out_of_stock: 'Out of stock',
+  not_listed: 'Not in inventory',
+  catalogue_only: 'In manufacturer catalogue only',
+};
+
+export interface DataLayerStockItem {
+  sku: string;
+  description: string;
+  attributes: Partial<ConnectionSpec> & {
+    hoseSeries?: string;
+    dashSize?: number;
+    angleDeg?: number;
+  };
+  fittingId?: string;
+  hoseId?: string;
+  ferruleId?: string;
+  qtyOnHand?: number;
+  warehouseLocation?: string;
+  binLocation?: string;
+  status: ExactStockStatus;
+  lastSyncedAt: string;
+}
+
+export interface StockImportUnmatchedRow {
+  rowNumber: number;
+  rawSummary: string;
+  sku?: string;
+  description?: string;
+  reason: string;
+}
+
+export interface StockImportReport {
+  fileName: string;
+  importedAt: string;
+  totalRows: number;
+  matchedCount: number;
+  items: DataLayerStockItem[];
+  legacyRecords: StockItemRecord[];
+  unmatchedRows: StockImportUnmatchedRow[];
+}
+
+export interface VersionedDataLayer {
+  version: string;
+  updatedAt: string;
+  isSampleData: boolean;
+  hoses: DataLayerHose[];
+  fittings: DataLayerFitting[];
+  approvedCombos: ApprovedCombo[];
+  crimpSpecs: CrimpSpec[];
+}
+
+export interface TrackedField<T> {
+  value: T | null;
+  provenance: Provenance;
+  confidence?: number;
+  evidence?: string;
+  needsConfirmation?: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface LaylineReading {
+  manufacturer: TrackedField<string>;
+  type: TrackedField<string>;
+  size: TrackedField<string>;
+  standard: TrackedField<string>;
+  pressure: TrackedField<string>;
+  dateCode: TrackedField<string>;
+  rawText?: string;
+}
+
+export interface FailureRecord {
+  observedDamage: TrackedField<string>;
+  suspectedCause: TrackedField<string>;
+  confirmedCause: TrackedField<string>; // AI may NEVER write this field
+  rootCauseCategory: 'abrasion' | 'heat' | 'over_bending' | 'pressure_spikes' | 'wrong_hose' | 'other' | null;
+  preventiveActionTaken: string;
+}
+
+export interface IntakeField<T> {
+  value: T | null;
+  confidence: number;
+  evidence: string;
+  provenance: 'customer_stated' | 'ai_inferred' | 'layline_read';
+}
+
+export interface IntakeExtraction {
+  equipment: IntakeField<string>;
+  application: IntakeField<string>;
+  hoseFunction: IntakeField<string>;
+  reportedPressure: IntakeField<{ value: number; unit: 'bar' | 'psi' | 'MPa' }>;
+  hoseSize: IntakeField<string>;
+  endA: IntakeField<Partial<ConnectionSpec>>;
+  endB: IntakeField<Partial<ConnectionSpec>>;
+  fluid: IntakeField<string>;
+  tempC: IntakeField<number>;
+  lengthMm: IntakeField<number>;
+  failure: {
+    observed: string | null;
+    suspected: string | null;
+    // confirmed is NEVER set by AI
+  };
+  layline?: {
+    manufacturer: { value: string | null; confidence: number };
+    type: { value: string | null; confidence: number };
+    size: { value: string | null; confidence: number };
+    standard: { value: string | null; confidence: number };
+    pressure: { value: string | null; confidence: number };
+    dateCode: { value: string | null; confidence: number };
+  } | null;
+  urgency: 'breakdown' | 'planned' | 'unknown';
+  missing: { field: string; question: string; blocks: string[] }[];
+}
+
+export interface CaliperMeasurementInput {
+  end: 'A' | 'B';
+  measuredOdMm: number | null;
+  measuredIdMm: number | null;
+  pitchOrTpi: string;
+  seatAngleDeg: number | null;
+  sealHint: SealMethod | 'unknown';
+  usedThreadGauge: boolean;
+}
+
+export interface ThreadCandidateMatch {
+  standard: string;
+  threadSize: string;
+  pitchOrTpi: string;
+  dashSize: number;
+  seatAngleDeg: number | null;
+  sealMethod: SealMethod;
+  nominalMaleOdMm: number;
+  confidence: number; // 0..100
+  matchNotes: string;
+  lookalikeWarning?: string;
+}
+
+export interface EndAssemblyChain {
+  portSpec: TrackedField<ConnectionSpec>;
+  adapterIds: string[]; // adapter / reducer / elbow DataLayerFitting IDs from port -> hose-end
+  hoseEndFittingId: string | null;
+  ferruleId: string | null;
+  orientationDeg: number; // simple degrees 0..359
+  straightLengthBehindMm: number | null;
+  straightLengthProvenance: Provenance;
+  selectedDieSet: string | null;
+  selectedMachine: string | null;
+}
+
+export type UserRole = 'Builder' | 'Approver' | 'Admin';
+
+export interface DesignerUserIdentity {
+  id: string;
+  name: string;
+  role: UserRole;
+}
+
+export interface DesignerPolicy {
+  approved_combinations_only: boolean; // default true
+}
+
+export interface OverrideRecord {
+  id: string;
+  ruleId: RuleId;
+  approverId: string;
+  approverName: string;
+  reason: string;
+  timestamp: string;
+  active: boolean;
+}
+
+export interface PostBuildRecord {
+  measuredCrimpOdEndAMm: number | null;
+  measuredCrimpOdEndBMm: number | null;
+  measuredLengthMm: number | null;
+  proofTestPassed: boolean;
+  proofTestPressureBar: number | null;
+  proofTestStandard: string;
+  cleanlinessConfirmed: boolean;
+  traceabilityId: string;
+  recordedAt: string | null;
+  recordedBy: string | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole;
+  eventType: 'field_change' | 'check_change' | 'export' | 'override' | 'release' | 'ai_intake' | 'policy_change';
+  field?: string;
+  oldValue?: string;
+  newValue?: string;
+  provenance?: Provenance;
+  summary: string;
+}
+
+export interface InstrumentationMetrics {
+  intakeStartedAt: string | null;
+  buildSheetGeneratedAt: string | null;
+  aiPopulatedFieldsCount: number;
+  techCorrectedAiFieldsCount: number;
+  falseVerifiedAttemptsBlocked: number;
+  completedJobsCount: number;
+  firstPassCorrectCount: number;
+  noMissingFieldsAtReleaseCount: number;
+}
+
+export interface RulesEvaluationResult {
+  checks: CheckResult[];
+  readiness: AssemblyReadiness;
+  effectiveAssemblyRatingBar: number | null;
+  limitingComponent: string | null;
+  cutLengthResult: {
+    cutLengthMm: number | null;
+    formulaText: string;
+    sources: Array<{ label: string; value: string; provenance: Provenance }>;
+  };
+  crimpEndA: {
+    spec: CrimpSpec | null;
+    blocked: boolean;
+    reason: string;
+  };
+  crimpEndB: {
+    spec: CrimpSpec | null;
+    blocked: boolean;
+    reason: string;
+  };
+  nextRequiredAction: string;
+  counts: { pass: number; pending: number; fail: number };
+}
+
+export interface DesignerAssemblyState {
+  assemblyId: string;
+  builderId: string;
+  builderName: string;
+  approverId: string | null;
+  approverName: string | null;
+  releasedAt: string | null;
+  activePhase: 1 | 2 | 3 | 4 | 5;
+  noSampleAvailable: boolean;
+  rawIntakeText: string;
+  intakeAttachmentName: string | null;
+  intakeAttachmentPreviewUrl: string | null;
+  equipment: TrackedField<string>;
+  application: TrackedField<string>;
+  hoseFunction: TrackedField<string>;
+  customerName: TrackedField<string>;
+  urgency: 'breakdown' | 'planned' | 'unknown';
+  reportedPressureBar: TrackedField<number>;
+  reliefValveBar: TrackedField<number>;
+  expectedSurgeBar: TrackedField<number>;
+  dutyCycle: TrackedField<'impulse' | 'steady'>;
+  workingTempC: TrackedField<number>;
+  fluidType: TrackedField<string>;
+  overallLengthMm: TrackedField<number>;
+  routedBendRadiusMm: TrackedField<number>;
+  selectedHoseId: string | null;
+  endA: EndAssemblyChain;
+  endB: EndAssemblyChain;
+  failure: FailureRecord;
+  layline: LaylineReading | null;
+  missingQuestions: Array<{ field: string; question: string; blocks: string[] }>;
+  aiCorrectedFields: string[];
+  aiPopulatedFields: string[];
+  overrides: OverrideRecord[];
+  postBuild: PostBuildRecord;
+  auditLog: AuditLogEntry[];
+  metrics: InstrumentationMetrics;
+  lastCheckSnapshot: Record<string, RuleStatus>;
+  readiness: AssemblyReadiness;
+  evaluation: RulesEvaluationResult | null;
+  rejectedActionReason: string | null;
+}
+
+export interface AssemblyOptionCandidate {
+  optionId: string;
+  hose: DataLayerHose;
+  endAFitting: DataLayerFitting;
+  endBFitting: DataLayerFitting;
+  endAAdapters: DataLayerFitting[];
+  endBAdapters: DataLayerFitting[];
+  componentCount: number;
+  allInStock: boolean;
+  stockSummaryStatus: ExactStockStatus;
+  notes: string[];
+}
+
+export interface AssemblyRecommendationResult {
+  options: AssemblyOptionCandidate[];
+  noSafeStockSolution: boolean;
+  reasons: string[];
+  procurementAdvice: string[];
+}
+
 
 

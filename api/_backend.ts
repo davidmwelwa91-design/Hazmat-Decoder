@@ -732,188 +732,289 @@ export async function handleCategorizeFittings(req: ApiRequest, res: ApiResponse
   }
 }
 
+interface ValidatedIntakeField {
+  value: unknown;
+  confidence: number;
+  evidence: string;
+  provenance: 'customer_stated' | 'ai_inferred' | 'layline_read';
+}
+
+function isValidIntakeField(obj: unknown): obj is ValidatedIntakeField {
+  if (!obj || typeof obj !== 'object') return false;
+  const f = obj as Record<string, unknown>;
+  const hasVal = 'value' in f;
+  const confOk = typeof f.confidence === 'number' && !Number.isNaN(f.confidence) && f.confidence >= 0 && f.confidence <= 1;
+  const evOk = typeof f.evidence === 'string';
+  const provOk =
+    f.provenance === 'customer_stated' ||
+    f.provenance === 'ai_inferred' ||
+    f.provenance === 'layline_read';
+  return hasVal && confOk && evOk && provOk;
+}
+
+function validateIntakeExtractionJson(raw: unknown): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Root response must be a JSON object.' };
+  }
+  const r = raw as Record<string, unknown>;
+  const requiredFields = [
+    'equipment',
+    'application',
+    'hoseFunction',
+    'reportedPressure',
+    'hoseSize',
+    'endA',
+    'endB',
+    'fluid',
+    'tempC',
+    'lengthMm',
+  ];
+  for (const key of requiredFields) {
+    if (!isValidIntakeField(r[key])) {
+      return { ok: false, error: `Invalid or missing field object: ${key}` };
+    }
+  }
+  if (!r.failure || typeof r.failure !== 'object') {
+    return { ok: false, error: 'Missing failure object.' };
+  }
+  const failObj = r.failure as Record<string, unknown>;
+  if ('confirmed' in failObj) {
+    delete failObj.confirmed; // AI must NEVER set failure.confirmed
+  }
+  if (r.urgency !== 'breakdown' && r.urgency !== 'planned' && r.urgency !== 'unknown') {
+    return { ok: false, error: 'Invalid urgency value.' };
+  }
+  if (!Array.isArray(r.missing)) {
+    return { ok: false, error: 'Missing must be an array.' };
+  }
+  // Strip any forbidden readiness/verified keys
+  delete r.readiness;
+  delete r.verified;
+  delete r.approved;
+  return { ok: true, data: r };
+}
+
+function buildFieldSchema(valueSchema: Record<string, unknown>, nullable = true) {
+  return {
+    type: Type.OBJECT,
+    properties: {
+      value: { ...valueSchema, nullable },
+      confidence: { type: Type.NUMBER },
+      evidence: { type: Type.STRING },
+      provenance: {
+        type: Type.STRING,
+        enum: ['customer_stated', 'ai_inferred', 'layline_read'],
+      },
+    },
+    required: ['value', 'confidence', 'evidence', 'provenance'],
+  };
+}
+
 export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
     await verifyActiveUserRequest(req);
-    const { description, currentRequirements } = parseJsonBody<{
+    const { description, attachment, noSampleAvailable } = parseJsonBody<{
       description?: string;
-      currentRequirements?: Record<string, unknown>;
+      attachment?: { mimeType?: string; base64Data?: string; kind?: 'hose' | 'fitting' | 'layline' };
+      noSampleAvailable?: boolean;
     }>(req);
 
     const trimmed = typeof description === 'string' ? description.trim() : '';
-    if (!trimmed) {
-      res.status(400).json({ error: 'Provide a plain-language hydraulic connection description to interpret.' });
+    const hasAttachment = Boolean(attachment?.base64Data && attachment?.mimeType);
+
+    if (!trimmed && !hasAttachment) {
+      res.status(400).json({ error: 'Provide a client requirement description and/or a hose/fitting/layline photo.' });
       return;
     }
     if (trimmed.length > 3000) {
       res.status(400).json({ error: 'Description too long (max 3000 characters).' });
       return;
     }
+    if (hasAttachment) {
+      const mime = String(attachment?.mimeType || '');
+      if (!mime.startsWith('image/')) {
+        res.status(400).json({ error: 'Only image/* attachments are permitted.' });
+        return;
+      }
+      if (String(attachment?.base64Data || '').length > 8_000_000) {
+        res.status(400).json({ error: 'Uploaded image exceeds maximum size limit.' });
+        return;
+      }
+    }
 
     const ai = getGeminiClient();
 
     const systemInstruction = [
-      'You are a senior Hydraulic Hose & Fittings Engineer in the HydraForge Workbench interpreting a client scenario and requirements description into structured engineering specifications and parts recommendations.',
-      'NON-NEGOTIABLE ENGINEERING SAFETY RULES:',
-      '1. NEVER invent, guess, or assume thread standards on unspecified block/manifold ports (e.g. "a hydraulic block with a -12 port"). If a port standard or sealing geometry is missing, set threadStandard to "UNSPECIFIED", portConfirmed to false, and add targeted clarificationQuestions asking whether the port is SAE ORB, JIC Male, BSPP, NPT, Metric ISO 6149, DIN 24° L/S, or SAE Code 61/62 Flange.',
-      '2. NEVER treat JIC 37° as interchangeable with SAE ORFS; NEVER treat BSP (BSPP/BSPT) as interchangeable with NPT; ALWAYS distinguish BSPP (parallel G-thread) from BSPT (tapered R-thread) and DIN Light (L) from DIN Heavy (S). If user writes "BSP or NPT", set threadStandard to "UNSPECIFIED", portConfirmed to false, and ask them to verify pitch & taper.',
-      '3. NEVER fabricate crimp diameters, die sizes, insertion depths, or stock quantities — deterministic engineering & crimp tables handle those.',
-      '4. Allowed threadStandard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, JIS_30_BSPP, BANJO_BSP, BANJO_METRIC, QUICK_COUPLING_ISO_A, QUICK_COUPLING_FLAT_FACE, UNSPECIFIED.',
-      '5. Allowed standard values: JIC_37, SAE_ORB, SAE_ORFS, NPT, BSPP, BSPT, DIN_24_LIGHT, DIN_24_HEAVY, METRIC_STRAIGHT, SAE_FLANGE_61, SAE_FLANGE_62, KOMATSU_30, BANJO, QUICK_COUPLING, ADAPTER_STRAIGHT, ELBOW_45, ELBOW_90, TEE_CROSS, REDUCER_ENLARGER, BULKHEAD, UNSPECIFIED.',
-      '6. Format dash sizes strictly with leading hyphen and two digits (e.g. -04, -06, -08, -10, -12, -16, -20, -24, -32). Convert fractional inches like 3/4" -> -12, 1" -> -16, 1/2" -> -08, 3/8" -> -06, 1/4" -> -04, 2" -> -32. Convert MPa to BAR (1 MPa = 10 BAR).',
-      '7. Allowed geometry values: Straight, 45°, 90°, Tee, Cross, Reducer, Bulkhead, Banjo. Allowed gender: FEMALE, MALE, FLANGE_HEAD, UNSPECIFIED.',
-      '8. Allowed hydraulicMedium values: HYDRAULIC_OIL, WATER_GLYCOL, SYNTHETIC_ESTER, PHOSPHATE_ESTER, DIESEL_FUEL, COMPRESSED_AIR, WATER_EMULSION.',
-      '9. Allowed abrasionEnvironment values: STANDARD, HIGH_ABRASION_MINING, UNDERGROUND_MSHA, NON_CONDUCTIVE_ELECTRICAL, HIGH_HEAT_EXHAUST. Infer from client scenario (e.g., excavator/mining/rock/quarry/crusher -> HIGH_ABRASION_MINING + highImpulseDuty=true; underground/shaft/coal/tunnel -> UNDERGROUND_MSHA + highImpulseDuty=true; exhaust/turbo/furnace/kiln/hot -> HIGH_HEAT_EXHAUST + operatingTempMaxC=125; cherry picker/bucket truck/high-voltage/aerial -> NON_CONDUCTIVE_ELECTRICAL; pump intake/suction -> vacuumRequired=true).',
-      '10. Identify failureSymptom if the hose burst/ruptured/rubbed/kinked/overheated/vibrated, populate missingCriticalFields (from OPERATING_PRESSURE, HOSE_LENGTH, END_A_STANDARD, END_B_STANDARD, HYDRAULIC_MEDIUM, HOSE_SIZE) ONLY when omitted by the customer (never turn an assumption into a confirmed fact), list assumptions clearly, provide scenarioCategory, 2-4 practical scenarioInsights, and recommendedAccessories (SPIRAL_GUARD, SPRING_GUARD, FIRE_SLEEVE, FLANGE_CLAMP_KIT, SEAL_OR_ORING_KIT, THREAD_SEALANT, PROTECTION_SLEEVE).',
+      'You extract and organise hydraulic requirements. You must not state pressure ratings, crimp values, thread dimensions or compatibility as facts. If a value is not stated by the user or visible in the image, return null. Mark every field with a confidence 0 to 1 and a one-line evidence quote.',
+      'ADDITIONAL RULES:',
+      '- Never set assembly readiness, Verified status, or failure.confirmed.',
+      '- For failure, extract only failure.observed (what the user saw or is visible in the photo) and failure.suspected (likely mechanism such as abrasion, heat, over-bending, pressure spikes, wrong hose, or null).',
+      '- If reading hose layline text or photo markings, extract layline {manufacturer, type, size, standard, pressure, dateCode} with confidence 0..1, and use provenance "layline_read" on fields read from the photo/layline.',
+      '- Order missing[] questions strictly by how much each missing item blocks engineering validation (e.g. R-INT-01/R-INT-03 port standard & seat angle, R-PRS-02 relief valve setting, R-FLD-01 fluid, R-TMP-01 temp, R-GEO-02 length).',
+      '- For endA and endB connection fields: use standard names such as JIC, SAE45, ORFS, BSPP, BSPT, NPT, DIN24L, DIN24S, ISO6149, SAE_J1926, SAE_C61, SAE_C62, KOMATSU30, or UNKNOWN when ambiguous (e.g. "BSP" without specifying BSPP vs BSPT, or an unidentified hydraulic block port).',
     ].join('\n');
 
-    const response = await generateContentWithRetry(
-      ai,
-      {
-        contents: JSON.stringify({
-          customerDescription: trimmed,
-          existingContext: currentRequirements || {},
+    const connectionPartialSchema = {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        standard: { type: Type.STRING, nullable: true },
+        threadSize: { type: Type.STRING, nullable: true },
+        pitchOrTpi: { type: Type.STRING, nullable: true },
+        gender: { type: Type.STRING, enum: ['male', 'female', 'flange', 'unknown'], nullable: true },
+        seatAngleDeg: { type: Type.NUMBER, nullable: true },
+        sealMethod: {
+          type: Type.STRING,
+          enum: ['flare', 'oring-face', 'oring-boss', 'bonded-seal', 'taper-thread', 'cone24', 'flange', 'other', 'unknown'],
+          nullable: true,
+        },
+        dashSize: { type: Type.INTEGER, nullable: true },
+      },
+    };
+
+    const laylineEntrySchema = {
+      type: Type.OBJECT,
+      properties: {
+        value: { type: Type.STRING, nullable: true },
+        confidence: { type: Type.NUMBER },
+      },
+      required: ['value', 'confidence'],
+    };
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        equipment: buildFieldSchema({ type: Type.STRING }),
+        application: buildFieldSchema({ type: Type.STRING }),
+        hoseFunction: buildFieldSchema({ type: Type.STRING }),
+        reportedPressure: buildFieldSchema({
+          type: Type.OBJECT,
+          properties: {
+            value: { type: Type.NUMBER },
+            unit: { type: Type.STRING, enum: ['bar', 'psi', 'MPa'] },
+          },
+          required: ['value', 'unit'],
         }),
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
+        hoseSize: buildFieldSchema({ type: Type.STRING }),
+        endA: buildFieldSchema(connectionPartialSchema),
+        endB: buildFieldSchema(connectionPartialSchema),
+        fluid: buildFieldSchema({ type: Type.STRING }),
+        tempC: buildFieldSchema({ type: Type.NUMBER }),
+        lengthMm: buildFieldSchema({ type: Type.NUMBER }),
+        failure: {
+          type: Type.OBJECT,
+          properties: {
+            observed: { type: Type.STRING, nullable: true },
+            suspected: { type: Type.STRING, nullable: true },
+          },
+          required: ['observed', 'suspected'],
+        },
+        layline: {
+          type: Type.OBJECT,
+          nullable: true,
+          properties: {
+            manufacturer: laylineEntrySchema,
+            type: laylineEntrySchema,
+            size: laylineEntrySchema,
+            standard: laylineEntrySchema,
+            pressure: laylineEntrySchema,
+            dateCode: laylineEntrySchema,
+          },
+          required: ['manufacturer', 'type', 'size', 'standard', 'pressure', 'dateCode'],
+        },
+        urgency: { type: Type.STRING, enum: ['breakdown', 'planned', 'unknown'] },
+        missing: {
+          type: Type.ARRAY,
+          items: {
             type: Type.OBJECT,
             properties: {
-              customerName: { type: Type.STRING },
-              machineModel: { type: Type.STRING },
-              applicationLocation: { type: Type.STRING },
-              hydraulicMedium: {
-                type: Type.STRING,
-                enum: [
-                  'HYDRAULIC_OIL',
-                  'WATER_GLYCOL',
-                  'SYNTHETIC_ESTER',
-                  'PHOSPHATE_ESTER',
-                  'DIESEL_FUEL',
-                  'COMPRESSED_AIR',
-                  'WATER_EMULSION',
-                ],
-              },
-              operatingPressure: { type: Type.NUMBER },
-              pressureUnit: { type: Type.STRING, enum: ['PSI', 'BAR'] },
-              maxSpikePressure: { type: Type.NUMBER },
-              operatingTempMinC: { type: Type.NUMBER },
-              operatingTempMaxC: { type: Type.NUMBER },
-              abrasionEnvironment: {
-                type: Type.STRING,
-                enum: [
-                  'STANDARD',
-                  'HIGH_ABRASION_MINING',
-                  'UNDERGROUND_MSHA',
-                  'NON_CONDUCTIVE_ELECTRICAL',
-                  'HIGH_HEAT_EXHAUST',
-                ],
-              },
-              highImpulseDuty: { type: Type.BOOLEAN },
-              vacuumRequired: { type: Type.BOOLEAN },
-              hoseLengthValue: { type: Type.NUMBER },
-              hoseLengthUnit: { type: Type.STRING, enum: ['MM', 'M', 'IN', 'FT'] },
-              preferredHoseDash: { type: Type.STRING },
-              routingBendNote: { type: Type.STRING },
-              quantity: { type: Type.INTEGER },
-              endA: {
-                type: Type.OBJECT,
-                properties: {
-                  standard: { type: Type.STRING },
-                  threadStandard: { type: Type.STRING },
-                  gender: { type: Type.STRING, enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
-                  dashSize: { type: Type.STRING },
-                  geometry: { type: Type.STRING, enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
-                  portOrMatingDetail: { type: Type.STRING },
-                  adapterRequiredNote: { type: Type.STRING },
-                  portConfirmed: { type: Type.BOOLEAN },
-                },
-              },
-              endB: {
-                type: Type.OBJECT,
-                properties: {
-                  standard: { type: Type.STRING },
-                  threadStandard: { type: Type.STRING },
-                  gender: { type: Type.STRING, enum: ['FEMALE', 'MALE', 'FLANGE_HEAD', 'UNSPECIFIED'] },
-                  dashSize: { type: Type.STRING },
-                  geometry: { type: Type.STRING, enum: ['Straight', '45°', '90°', 'Tee', 'Cross', 'Reducer', 'Bulkhead', 'Banjo'] },
-                  portOrMatingDetail: { type: Type.STRING },
-                  adapterRequiredNote: { type: Type.STRING },
-                  portConfirmed: { type: Type.BOOLEAN },
-                },
-              },
-              scenarioCategory: { type: Type.STRING },
-              scenarioInsights: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              recommendedAccessories: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    category: {
-                      type: Type.STRING,
-                      enum: [
-                        'SPIRAL_GUARD',
-                        'SPRING_GUARD',
-                        'FIRE_SLEEVE',
-                        'FLANGE_CLAMP_KIT',
-                        'SEAL_OR_ORING_KIT',
-                        'THREAD_SEALANT',
-                        'QUICK_COUPLING',
-                        'PROTECTION_SLEEVE',
-                      ],
-                    },
-                    title: { type: Type.STRING },
-                    reason: { type: Type.STRING },
-                    searchKeywords: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                    },
-                  },
-                },
-              },
-              failureSymptom: { type: Type.STRING },
-              missingCriticalFields: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.STRING,
-                  enum: [
-                    'OPERATING_PRESSURE',
-                    'HOSE_LENGTH',
-                    'END_A_STANDARD',
-                    'END_B_STANDARD',
-                    'HYDRAULIC_MEDIUM',
-                    'HOSE_SIZE',
-                  ],
-                },
-              },
-              assumptions: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              clarificationQuestions: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              engineeringSummary: { type: Type.STRING },
-              confidence: { type: Type.STRING, enum: ['HIGH', 'MEDIUM', 'LOW'] },
+              field: { type: Type.STRING },
+              question: { type: Type.STRING },
+              blocks: { type: Type.ARRAY, items: { type: Type.STRING } },
             },
-            required: ['clarificationQuestions', 'engineeringSummary', 'confidence'],
+            required: ['field', 'question', 'blocks'],
           },
         },
       },
-      false
-    );
+      required: [
+        'equipment',
+        'application',
+        'hoseFunction',
+        'reportedPressure',
+        'hoseSize',
+        'endA',
+        'endB',
+        'fluid',
+        'tempC',
+        'lengthMm',
+        'failure',
+        'urgency',
+        'missing',
+      ],
+    };
 
-    const parsed = parseModelJson<Record<string, unknown>>(response.text, {
-      clarificationQuestions: [],
-      engineeringSummary: 'Parsed hydraulic requirements.',
-      confidence: 'MEDIUM',
-    });
-    res.status(200).json(parsed);
+    const userParts: Array<Record<string, unknown>> = [
+      {
+        text: JSON.stringify({
+          customerDescription: trimmed || '(No text entered — inspect uploaded photo/layline only)',
+          noSampleAvailable: Boolean(noSampleAvailable),
+          attachmentKind: attachment?.kind || null,
+        }),
+      },
+    ];
+
+    if (hasAttachment && attachment?.base64Data && attachment?.mimeType) {
+      userParts.push({
+        inlineData: {
+          mimeType: attachment.mimeType,
+          data: attachment.base64Data,
+        },
+      });
+    }
+
+    let lastValidationError = 'Invalid JSON structure from model.';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const promptParts =
+        attempt === 1
+          ? userParts
+          : [
+              ...userParts,
+              {
+                text: `Previous output failed strict JSON schema validation (${lastValidationError}). Re-emit valid JSON matching the exact IntakeExtraction schema with null for missing values.`,
+              },
+            ];
+
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          contents: [{ role: 'user', parts: promptParts as never }],
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        },
+        false
+      );
+
+      let parsedRaw: unknown = null;
+      try {
+        parsedRaw = JSON.parse(response.text || '');
+      } catch {
+        lastValidationError = 'Model output was not valid JSON.';
+        continue;
+      }
+
+      const validation = validateIntakeExtractionJson(parsedRaw);
+      if (validation.ok) {
+        res.status(200).json(validation.data);
+        return;
+      }
+      lastValidationError = validation.error;
+    }
+
+    res.status(502).json({ error: `AI output failed schema validation after retry: ${lastValidationError}` });
   } catch (error) {
     if (error instanceof HttpAuthError) {
       res.status(error.status).json({ error: error.message });
