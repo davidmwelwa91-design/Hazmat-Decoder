@@ -140,6 +140,7 @@ export function inferFittingCategory(input: {
     descUpper.includes('COLLAR') ||
     codeUpper.includes('LAROX') ||
     hay.includes('1F-') ||
+    /\b\d{1,2}G(?:SP|S)?1F-?[246]\b/.test(hay) ||
     hay.includes('M00910') ||
     /\b(?:00)?M034\d{2}-/.test(hay) ||
     /\bF(?:1A|2A|4S)-\d{2}\b/.test(hay) ||
@@ -157,8 +158,8 @@ export function inferFittingCategory(input: {
   if (
     /\bKOMF\d/.test(codeUpper) ||
     codeUpper.startsWith('KOMF') ||
-    /\b\d{1,2}G-?\d{1,2}FKX\b/.test(hay) ||
-    descUpper.includes('KOMATSU') && !/\b(?:07102|07097|07114|07371|07372|07000)-/.test(hay)
+    /\b\d{1,2}G(?:SP|S)?-?\d{1,2}FKX(?:45|90)?\b/.test(hay) ||
+    (descUpper.includes('KOMATSU') && !/\b(?:07102|07097|07114|07371|07372|07000)-/.test(hay))
   ) {
     return 'Komatsu / Japanese cone';
   }
@@ -220,6 +221,7 @@ export function inferFittingCategory(input: {
       sectionUpper === 'HOSE' ||
       hay.includes('HOSE') ||
       /\b(R2AT|R1AT|4SP|4SH|4ST|R15|R4-\d+|EFG|1SN|2SN|421SN|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|XT-?[356]|HHWC\d*|HIHF[A-Z0-9]+|LEMMTH\d+M)\b/.test(hay) ||
+      /^\d{1,2}(?:G1|G2|M2T|EX2SC|G2XH|EFG[3-6]K|MXG4K)$/.test(codeUpper) ||
       /^(R2AT|R1AT|4SP|4SH|4ST|R15|GST|R8-|R4-|XC2|XC-|PTFE|NWA|AK04GOR|HHWB|HHWC|HHWD|HHWE|HHS4|HHS5|HHS6|HHPL|HIHF|421SN|462-|471TC|301SN|721TC|787TC|797TC|T1AT|T2SN|T2SC|T4SP|T4SH|T50-|T60-|T62-|857-|505-|XT-?[356]|07102-|07097-|07114-)/.test(
         codeUpper
       ))
@@ -235,6 +237,7 @@ export function inferFittingCategory(input: {
     hay.includes('6000PSI') ||
     hay.includes('FLH') ||
     hay.includes('FLC') ||
+    /\bAX[149]2B-?/.test(hay) ||
     /\b1(?:6[AFN]|X[AFN])(?:43|77|79)-/.test(hay) ||
     codeUpper.startsWith('FL6') ||
     codeUpper.startsWith('FL9')
@@ -325,7 +328,8 @@ export function inferFittingCategory(input: {
     hay.includes('FORFS') ||
     hay.includes('FACE SEAL') ||
     hay.includes('SEAL-LOK') ||
-    /\b1J[C79](?:43|77)-/.test(hay) ||
+    /\bF?OM19B-?/.test(hay) ||
+    /\b1J[C79](?:43|77|79)-/.test(hay) ||
     /\b\d+B?OR\d+/.test(hay) ||
     /\bCP\d{4}FORS\b/.test(hay) ||
     /LORF\d{2}\b/.test(hay) ||
@@ -355,7 +359,8 @@ export function inferFittingCategory(input: {
     hay.includes('FDHOR') ||
     hay.includes('METRIC') ||
     hay.includes('ERMETO') ||
-    /\b1C[AF934](?:43|77)-/.test(hay) ||
+    /\bM[LS]10B-?/.test(hay) ||
+    /\b1C[AF9345](?:43|77)-/.test(hay) ||
     /\bCP\d{2}FOS\d{1,2}[LS](?:45|90)?\b/.test(hay) ||
     /\b[WG]E\d{1,2}LL?(?:\d{2})?\b/.test(hay) ||
     /\bG\d{1,2}[LS]\b/.test(hay) ||
@@ -367,6 +372,7 @@ export function inferFittingCategory(input: {
   if (
     codeUpper.startsWith('BSPF') ||
     codeUpper.startsWith('BSPM') ||
+    /\bMB10B-?/.test(hay) ||
     /\b(?:192|1B1|1B2|1D9)43-/.test(hay) ||
     codeAndDesc.includes('BSP') ||
     descUpper.includes('BRITISH STANDARD PIPE') ||
@@ -382,6 +388,7 @@ export function inferFittingCategory(input: {
     descUpper.includes('37 DEG FLARE') ||
     descUpper.includes('SAE J514') ||
     threadUpper.includes('JIC') ||
+    /\bMJ10B-?/.test(hay) ||
     hay.includes('FJX') ||
     /\d{2}MJ/.test(hay) ||
     /\d{2}J/.test(hay)

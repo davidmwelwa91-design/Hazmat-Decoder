@@ -54,6 +54,7 @@ import {
   syncAeroquipCatalog,
   syncGates24G1CatalogEntry,
   syncGatesAdaptersCatalog,
+  syncGatesAndJachrisExpandedCatalog,
   syncHawIntertracoWeatherheadCatalog,
   syncHazmatPdfCatalog,
   syncJicCategoryCatalogue,
@@ -80,6 +81,7 @@ import { inferFittingCategory } from './lib/fittingClassifier';
 import { DEFAULT_FAST_MOVER_SETTINGS } from './lib/stockClassifier';
 import { isStockEligibleForFittingsCatalogue } from './lib/stockToCatalogue';
 import { isGenericBrandLabel, normalizeBrandName } from './lib/brandNormalization';
+import { compactCode } from './lib/codeNormalization';
 import type { ClientStockAnalysisResult } from './lib/clientStock';
 import { getUserCapabilities } from './lib/permissions';
 import {
@@ -169,6 +171,7 @@ function computeStartupSyncNeeds(
       needsManuliSync: false,
       needsHawIntertracoWeatherheadSync: false,
       needsOemAndPeerBrandsSync: false,
+      needsGatesJachrisExpandedSync: false,
       needsGates24G1Sync: false,
       needsDefaultStockSeed: false,
       needsStockToCatalogueSync: false,
@@ -268,11 +271,13 @@ function computeStartupSyncNeeds(
 
   const needsHawIntertracoWeatherheadSync =
     hasRecords &&
-    (localStorage.getItem('haw_intertraco_weatherhead_synced_v1') !== '1' ||
+    (localStorage.getItem('haw_intertraco_weatherhead_synced_v2') !== '1' ||
       !records.some(
         (f) => f.regularCode === 'C5205X04X02' && f.brand === 'Eaton / Weatherhead'
       ) ||
+      !records.some((f) => f.regularCode === 'AX42B-12-12' && f.brand === 'Intertraco') ||
       !records.some((f) => f.regularCode === 'SN03T-08' && f.brand === 'Intertraco') ||
+      !records.some((f) => f.regularCode === 'KOMF45-04-04' && f.brand === 'HAW') ||
       !records.some((f) => f.regularCode === 'BSPF-04-06' && f.brand === 'HAW'));
 
   const needsGates24G1Sync =
@@ -287,14 +292,17 @@ function computeStartupSyncNeeds(
 
   const needsOemAndPeerBrandsSync =
     hasRecords &&
-    (localStorage.getItem('oem_peer_brands_synced_v2') !== '1' ||
+    (localStorage.getItem('oem_peer_brands_synced_v3') !== '1' ||
       !records.some((f) => f.regularCode === '2TJ/16' && f.brand === 'Fluiconnecto') ||
-      !records.some((f) => f.regularCode === '10643-8-8' && f.brand === 'Parker') ||
+      !records.some((f) => f.regularCode === '10643-32-32' && f.brand === 'Parker') ||
       !records.some((f) => f.regularCode === 'T2SN-08' && f.brand === 'Alfagomma') ||
+      !records.some((f) => f.regularCode === 'F1A-32' && f.brand === 'Alfagomma') ||
       !records.some((f) => f.regularCode === 'XT3-16' && f.brand === 'Caterpillar (CAT)') ||
+      !records.some((f) => f.regularCode === '24GSP-24FLC' && f.brand === 'Caterpillar (CAT)') ||
       !records.some((f) => f.regularCode === '1P-4577' && f.brand === 'Caterpillar (CAT)') ||
       !records.some((f) => f.regularCode === '8T-0076' && f.brand === 'Caterpillar (CAT)') ||
-      !records.some((f) => f.regularCode === '12G-12FKX' && f.brand === 'Komatsu') ||
+      !records.some((f) => f.regularCode === '4G-4FKX90' && f.brand === 'Komatsu') ||
+      !records.some((f) => f.supplierItemCode === 'G65700-0404' && f.brand === 'Komatsu') ||
       records.some((f) => f.regularCode === '8T-6870' && f.brand === 'Caterpillar (CAT)') ||
       records.some(
         (f) =>
@@ -302,6 +310,14 @@ function computeStartupSyncNeeds(
           (f.stockItemCode === '61507' && (!f.brand || isGenericBrandLabel(f.brand))) ||
           (f.brand && (normalizeBrandName(f.brand) !== f.brand.trim() || isGenericBrandLabel(f.brand)))
       ));
+
+  const needsGatesJachrisExpandedSync =
+    hasRecords &&
+    (localStorage.getItem('gates_jachris_expanded_v1') !== '1' ||
+      !records.some((f) => f.regularCode === '32GS1F-2' && f.brand === 'Gates') ||
+      !records.some((f) => f.regularCode === '32EFG6K' && f.brand === 'Gates') ||
+      !records.some((f) => f.regularCode === '16GS-16FLH' && f.brand === 'Gates') ||
+      !records.some((f) => compactCode(f.regularCode) === 'RED10FJS06J'));
 
   const needsDefaultStockSeed = stockList.length === 0;
   const needsStockToCatalogueSync =
@@ -320,6 +336,7 @@ function computeStartupSyncNeeds(
     needsManuliSync ||
     needsHawIntertracoWeatherheadSync ||
     needsOemAndPeerBrandsSync ||
+    needsGatesJachrisExpandedSync ||
     needsGates24G1Sync ||
     needsDefaultStockSeed ||
     needsStockToCatalogueSync;
@@ -334,6 +351,7 @@ function computeStartupSyncNeeds(
     needsManuliSync,
     needsHawIntertracoWeatherheadSync,
     needsOemAndPeerBrandsSync,
+    needsGatesJachrisExpandedSync,
     needsGates24G1Sync,
     needsDefaultStockSeed,
     needsStockToCatalogueSync,
@@ -739,6 +757,7 @@ function AppShell() {
           needsManuliSync,
           needsHawIntertracoWeatherheadSync,
           needsOemAndPeerBrandsSync,
+          needsGatesJachrisExpandedSync,
           needsGates24G1Sync,
         } = computeStartupSyncNeeds(
           indexRecords,
@@ -787,13 +806,23 @@ function AppShell() {
             if (hawRes.inserted > 0 || hawRes.updatedExisting > 0) {
               workingIndex = await fetchCatalogueSearchIndex();
             }
-            await syncOemAndPeerBrandsCatalog(
+            const peerRes = await syncOemAndPeerBrandsCatalog(
               workingIndex,
               stockRecords,
               (stage, processed, total) => {
                 setSyncStatus({ active: true, stage, processed, total });
               },
               loadedStockItems
+            );
+            if (peerRes.inserted > 0 || peerRes.updatedExisting > 0) {
+              workingIndex = await fetchCatalogueSearchIndex();
+            }
+            await syncGatesAndJachrisExpandedCatalog(
+              workingIndex,
+              stockRecords,
+              (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              }
             );
             try {
               localStorage.setItem('hazmat_pdf_synced_v1', '1');
@@ -804,8 +833,11 @@ function AppShell() {
               localStorage.setItem('aeroquip_catalogue_synced_v1', '1');
               localStorage.setItem('manuli_catalogue_synced_v1', '1');
               localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
+              localStorage.setItem('haw_intertraco_weatherhead_synced_v2', '1');
               localStorage.setItem('oem_peer_brands_synced_v1', '1');
               localStorage.setItem('oem_peer_brands_synced_v2', '1');
+              localStorage.setItem('oem_peer_brands_synced_v3', '1');
+              localStorage.setItem('gates_jachris_expanded_v1', '1');
             } catch {
               // Ignore storage errors
             }
@@ -837,6 +869,7 @@ function AppShell() {
           needsManuliSync ||
           needsHawIntertracoWeatherheadSync ||
           needsOemAndPeerBrandsSync ||
+          needsGatesJachrisExpandedSync ||
           needsGates24G1Sync
         ) {
           autoImportedRef.current = true;
@@ -998,6 +1031,7 @@ function AppShell() {
               }
               try {
                 localStorage.setItem('haw_intertraco_weatherhead_synced_v1', '1');
+                localStorage.setItem('haw_intertraco_weatherhead_synced_v2', '1');
               } catch {
                 // Ignore storage errors
               }
@@ -1025,6 +1059,32 @@ function AppShell() {
               try {
                 localStorage.setItem('oem_peer_brands_synced_v1', '1');
                 localStorage.setItem('oem_peer_brands_synced_v2', '1');
+                localStorage.setItem('oem_peer_brands_synced_v3', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
+            if (needsGatesJachrisExpandedSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Syncing expanded Gates & Jachris manufacturer dash catalogues...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncGatesAndJachrisExpandedCatalog(
+                workingIndex,
+                stockRecords,
+                (stage, processed, total) => {
+                  setSyncStatus({ active: true, stage, processed, total });
+                }
+              );
+              if (r.inserted > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
+              try {
+                localStorage.setItem('gates_jachris_expanded_v1', '1');
               } catch {
                 // Ignore storage errors
               }

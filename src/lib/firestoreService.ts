@@ -90,7 +90,7 @@ export * from './services/workspaceReconcile';
 export * from './services/flaggedItemsService';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
-export const CURRENT_CATALOGUE_SEED_VERSION = 6;
+export const CURRENT_CATALOGUE_SEED_VERSION = 7;
 
 // --- User Profiles & RBAC ---
 

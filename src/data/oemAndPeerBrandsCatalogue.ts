@@ -4,6 +4,8 @@ import { inferFittingCategory } from '../lib/fittingClassifier';
 import { normalizeBrandName } from '../lib/brandNormalization';
 
 const DASH_INCH: Record<string, string> = {
+  '02': '1/8"',
+  '03': '3/16"',
   '04': '1/4"',
   '05': '5/16"',
   '06': '3/8"',
@@ -20,6 +22,8 @@ const DASH_INCH: Record<string, string> = {
 };
 
 const DASH_SIZE_LABEL: Record<string, string> = {
+  '02': '-02 (1/8")',
+  '03': '-03 (3/16")',
   '04': '-04 (1/4")',
   '05': '-05 (5/16")',
   '06': '-06 (3/8")',
@@ -141,7 +145,7 @@ function buildFluiconnectoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
   const items: FittingInput[] = [];
 
   // 2TJ/* Steel JIC 37° Tee Adaptors (matches Mining Stock 102933 = 2TJ/16)
-  for (const dash of ['04', '06', '08', '10', '12', '16', '20']) {
+  for (const dash of ['04', '06', '08', '10', '12', '16', '20', '24', '32']) {
     const code = `2TJ/${dash}`;
     const haz = findStockedHazmatCode([`WTF5705X${dash}X${dash}`], hazmatIndex);
     items.push(
@@ -168,14 +172,33 @@ function buildFluiconnectoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
 
   // 5TB/*-* Steel BSP Reducing Bushes / Jump-Size Adaptors (matches Mining Stock 102935 = 5TB/48-32)
   const bushPairs: Array<[string, string, string?]> = [
+    ['04', '02'],
+    ['06', '02'],
+    ['06', '04'],
     ['08', '04'],
+    ['08', '06'],
+    ['10', '06'],
+    ['10', '08'],
+    ['12', '04'],
+    ['12', '06'],
     ['12', '08'],
+    ['12', '10'],
+    ['16', '06'],
+    ['16', '08'],
+    ['16', '10'],
     ['16', '12'],
+    ['20', '08'],
+    ['20', '12'],
     ['20', '16'],
+    ['24', '12'],
     ['24', '16'],
     ['24', '20'],
+    ['32', '16'],
+    ['32', '20'],
     ['32', '24'],
+    ['40', '32'],
     ['48', '32', '102935'],
+    ['48', '40'],
   ];
   for (const [a, b, stockCode] of bushPairs) {
     const code = `5TB/${a}-${b}`;
@@ -202,58 +225,88 @@ function buildFluiconnectoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
   }
 
   // A562409-* Steel Adaptors (matches Mining Stock 100426 = A562409-1616)
-  for (const dash of ['08', '12', '16', '20']) {
-    const code = `A562409-${dash}${dash}`;
+  const a562409Pairs: Array<[string, string, string?]> = [
+    ['04', '04'],
+    ['06', '06'],
+    ['08', '06'],
+    ['08', '08'],
+    ['10', '10'],
+    ['12', '08'],
+    ['12', '10'],
+    ['12', '12'],
+    ['16', '12'],
+    ['16', '16', '100426'],
+    ['20', '16'],
+    ['20', '20'],
+    ['24', '24'],
+    ['32', '32'],
+  ];
+  for (const [a, b, stockCode] of a562409Pairs) {
+    const code = `A562409-${a}${b}`;
+    const isJump = a !== b;
     items.push(
       buildEntry({
         jachrisCode: '',
         regularCode: code,
         category: 'Adapter / plug',
-        description: `Fluiconnecto Steel Hydraulic Adaptor ${code} (${DASH_SIZE_LABEL[dash]})`,
-        size: fmtSize(dash),
+        description: `Fluiconnecto Steel Hydraulic Adaptor ${code} (${fmtSize(a, isJump ? b : undefined)})`,
+        size: fmtSize(a, isJump ? b : undefined),
         angle: 'Straight',
         hoseType: '',
         gatesCode: '',
         supplierItemCode: code,
         threadType: 'Hydraulic Adapter',
-        connectionType: 'Steel Hydraulic Adaptor',
-        technicalNotes: `Fluiconnecto A562409 Steel Adaptor series (${code}).${dash === '16' ? ' Mining stock item 100426.' : ''}`,
-        stockItemCode: dash === '16' ? '100426' : '',
+        connectionType: isJump ? 'Steel Hydraulic Adaptor (Jump Size)' : 'Steel Hydraulic Adaptor',
+        technicalNotes: `Fluiconnecto A562409 Steel Adaptor series (${code}).${stockCode ? ` Mining stock item ${stockCode}.` : ''}`,
+        stockItemCode: stockCode || '',
         brand: 'Fluiconnecto',
         mainCategory: 'Hydraulic fittings and adapters',
-        subcategory: 'Straight adapters',
+        subcategory: isJump ? 'Jump-size / reducer adapters' : 'Straight adapters',
       })
     );
   }
 
   // CPXP* Steel 1-Piece Crimp Fittings (matches Mining Stock 102934 = CPXP2020FP90L180)
-  const cpxpEntries: Array<{ code: string; dash: string; angle: string; desc: string; stockCode?: string }> = [
-    {
-      code: 'CPXP1212FP90L',
-      dash: '12',
-      angle: '90° (Long Drop)',
-      desc: 'Fluiconnecto CPXP Steel Crimp Fitting 90° Long Drop (-12 / 3/4")',
-    },
-    {
-      code: 'CPXP1616FP90L',
-      dash: '16',
-      angle: '90° (Long Drop)',
-      desc: 'Fluiconnecto CPXP Steel Crimp Fitting 90° Long Drop (-16 / 1")',
-    },
-    {
-      code: 'CPXP2020FP90L180',
-      dash: '20',
-      angle: '90° (Long Drop)',
-      desc: 'Fluiconnecto CPXP Steel One-Piece Crimp Fitting 90° Long Drop (-20 / 1-1/4", 180mm)',
-      stockCode: '102934',
-    },
-  ];
+  const cpxpEntries: Array<{ code: string; dash: string; angle: string; subcat: string; desc: string; stockCode?: string }> = [];
+  for (const d of ['04', '06', '08', '10', '12', '16', '20']) {
+    cpxpEntries.push(
+      {
+        code: `CPXP${d}${d}FP`,
+        dash: d,
+        angle: 'Straight',
+        subcat: 'BSP fittings',
+        desc: `Fluiconnecto CPXP Steel One-Piece Crimp Fitting Straight (${DASH_SIZE_LABEL[d]})`,
+      },
+      {
+        code: `CPXP${d}${d}FP45`,
+        dash: d,
+        angle: '45°',
+        subcat: '45-degree fittings',
+        desc: `Fluiconnecto CPXP Steel One-Piece Crimp Fitting 45° (${DASH_SIZE_LABEL[d]})`,
+      },
+      {
+        code: `CPXP${d}${d}FP90L`,
+        dash: d,
+        angle: '90° (Long Drop)',
+        subcat: '90-degree fittings',
+        desc: `Fluiconnecto CPXP Steel Crimp Fitting 90° Long Drop (${DASH_SIZE_LABEL[d]})`,
+      }
+    );
+  }
+  cpxpEntries.push({
+    code: 'CPXP2020FP90L180',
+    dash: '20',
+    angle: '90° (Long Drop)',
+    subcat: '90-degree fittings',
+    desc: 'Fluiconnecto CPXP Steel One-Piece Crimp Fitting 90° Long Drop (-20 / 1-1/4", 180mm)',
+    stockCode: '102934',
+  });
   for (const item of cpxpEntries) {
     items.push(
       buildEntry({
         jachrisCode: '',
         regularCode: item.code,
-        category: 'Adapter / plug',
+        category: 'BSP',
         description: item.desc,
         size: fmtSize(item.dash),
         angle: item.angle,
@@ -261,12 +314,12 @@ function buildFluiconnectoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
         gatesCode: '',
         supplierItemCode: item.code,
         threadType: 'BSPP / Female Swivel',
-        connectionType: 'One-Piece Crimp 90° Long Drop',
+        connectionType: `One-Piece Crimp ${item.angle}`,
         technicalNotes: `Fluiconnecto CPXP one-piece steel crimp series.${item.stockCode ? ` Mining stock item ${item.stockCode}.` : ''}`,
         stockItemCode: item.stockCode || '',
         brand: 'Fluiconnecto',
         mainCategory: 'Hydraulic fittings and adapters',
-        subcategory: '90-degree fittings',
+        subcategory: item.subcat,
       })
     );
   }
@@ -354,7 +407,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     })
   );
 
-  // Parker 43 Series No-Skive Crimp Fittings
+  // Parker 43 Series No-Skive Crimp Fittings (Full Catalog 4400 Standard & Jump Ranges)
   const p43Configs: Array<{
     prefix: string;
     category: string;
@@ -376,15 +429,10 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'JICF',
       gatesSuffix: 'FJX',
       pairs: [
-        ['4', '4'],
-        ['6', '6'],
-        ['8', '8'],
-        ['10', '10'],
-        ['12', '12'],
-        ['16', '16'],
-        ['20', '20'],
-        ['12', '10'],
-        ['16', '12'],
+        ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['14', '14'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['6', '4'], ['8', '6'], ['10', '8'], ['12', '10'], ['12', '16'],
+        ['16', '12'], ['16', '20'], ['20', '16'], ['24', '20'],
       ],
     },
     {
@@ -397,10 +445,9 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'JICF45',
       gatesSuffix: 'FJX45',
       pairs: [
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'],
+        ['6', '4'], ['8', '6'], ['12', '10'], ['16', '12'],
       ],
     },
     {
@@ -413,10 +460,9 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'JICF90',
       gatesSuffix: 'FJX90',
       pairs: [
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['6', '4'], ['8', '6'], ['10', '8'], ['12', '10'], ['16', '12'], ['20', '16'],
       ],
     },
     {
@@ -429,11 +475,9 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'NPTM',
       gatesSuffix: 'MP',
       pairs: [
-        ['4', '4'],
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['2', '4'], ['4', '4'], ['4', '6'], ['6', '4'], ['6', '6'],
+        ['8', '6'], ['8', '8'], ['12', '8'], ['12', '12'], ['16', '12'],
+        ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
       ],
     },
     {
@@ -446,11 +490,9 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'BSPF',
       gatesSuffix: 'FBSPORX',
       pairs: [
-        ['4', '4'],
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'], ['12', '12'],
+        ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['6', '4'], ['8', '6'], ['12', '10'], ['16', '12'],
       ],
     },
     {
@@ -463,10 +505,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'BSPF45',
       gatesSuffix: 'FBSPORX45',
       pairs: [
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
       ],
     },
     {
@@ -479,10 +519,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'BSPF90',
       gatesSuffix: 'FBSPORX90',
       pairs: [
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
       ],
     },
     {
@@ -495,11 +533,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'BSPM',
       gatesSuffix: 'MBSP',
       pairs: [
-        ['4', '4'],
-        ['6', '6'],
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
       ],
     },
     {
@@ -512,12 +547,9 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'ORFSF',
       gatesSuffix: 'FFORX',
       pairs: [
-        ['4', '4'],
-        ['6', '6'],
-        ['8', '8'],
-        ['10', '10'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
+        ['6', '4'], ['8', '6'], ['10', '8'], ['12', '10'], ['16', '12'],
       ],
     },
     {
@@ -530,9 +562,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'ORFSF45',
       gatesSuffix: 'FFORX45',
       pairs: [
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'],
       ],
     },
     {
@@ -545,9 +576,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'ORFSF90',
       gatesSuffix: 'FFORX90',
       pairs: [
-        ['8', '8'],
-        ['12', '12'],
-        ['16', '16'],
+        ['4', '4'], ['6', '6'], ['8', '8'], ['10', '10'],
+        ['12', '12'], ['16', '16'], ['20', '20'],
       ],
     },
     {
@@ -560,8 +590,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'FL3',
       gatesSuffix: 'FL',
       pairs: [
-        ['12', '12'],
-        ['16', '16'],
+        ['8', '8'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['12', '16'], ['16', '12'], ['16', '20'], ['20', '16'], ['24', '20'],
       ],
     },
     {
@@ -574,8 +604,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'FL345',
       gatesSuffix: 'FL45',
       pairs: [
-        ['12', '12'],
-        ['16', '16'],
+        ['8', '8'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['12', '16'], ['16', '12'], ['20', '16'],
       ],
     },
     {
@@ -588,8 +618,8 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hazPrefix: 'FL390',
       gatesSuffix: 'FL90',
       pairs: [
-        ['12', '12'],
-        ['16', '16'],
+        ['8', '8'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+        ['12', '16'], ['16', '12'], ['16', '20'], ['20', '16'], ['24', '20'],
       ],
     },
   ];
@@ -624,24 +654,35 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     }
   }
 
-  // Parker 43 Series DIN 24° (DKOL 1CA43/1CF43, DKOS 1C943)
-  const p43Din: Array<{ prefix: string; mm: string; hose: string; angle: string; heavy: boolean }> = [
-    { prefix: '1CA43', mm: '10', hose: '6', angle: 'Straight', heavy: false },
-    { prefix: '1CA43', mm: '12', hose: '6', angle: 'Straight', heavy: false },
-    { prefix: '1CA43', mm: '15', hose: '8', angle: 'Straight', heavy: false },
-    { prefix: '1CA43', mm: '18', hose: '10', angle: 'Straight', heavy: false },
-    { prefix: '1CA43', mm: '22', hose: '12', angle: 'Straight', heavy: false },
-    { prefix: '1CF43', mm: '15', hose: '8', angle: '90°', heavy: false },
-    { prefix: '1CF43', mm: '22', hose: '12', angle: '90°', heavy: false },
-    { prefix: '1C943', mm: '12', hose: '6', angle: 'Straight', heavy: true },
-    { prefix: '1C943', mm: '16', hose: '8', angle: 'Straight', heavy: true },
-    { prefix: '1C943', mm: '20', hose: '12', angle: 'Straight', heavy: true },
-    { prefix: '1C943', mm: '25', hose: '16', angle: 'Straight', heavy: true },
+  // Parker 43 Series DIN 24° (DKOL 1CA43/1CE43/1CF43, DKOS 1C943/1C343/1C543)
+  const p43DinPairsL: Array<[string, string]> = [
+    ['06', '4'], ['08', '4'], ['10', '5'], ['10', '6'], ['12', '6'],
+    ['15', '8'], ['18', '10'], ['22', '12'], ['28', '16'], ['35', '20'], ['42', '24'],
   ];
+  const p43DinPairsS: Array<[string, string]> = [
+    ['08', '4'], ['10', '4'], ['10', '6'], ['12', '6'], ['14', '8'],
+    ['16', '8'], ['20', '10'], ['20', '12'], ['25', '16'], ['30', '20'], ['38', '24'],
+  ];
+  const p43Din: Array<{ prefix: string; mm: string; hose: string; angle: string; heavy: boolean }> = [];
+  for (const [mm, hose] of p43DinPairsL) {
+    p43Din.push(
+      { prefix: '1CA43', mm, hose, angle: 'Straight', heavy: false },
+      { prefix: '1CE43', mm, hose, angle: '45°', heavy: false },
+      { prefix: '1CF43', mm, hose, angle: '90°', heavy: false }
+    );
+  }
+  for (const [mm, hose] of p43DinPairsS) {
+    p43Din.push(
+      { prefix: '1C943', mm, hose, angle: 'Straight', heavy: true },
+      { prefix: '1C343', mm, hose, angle: '45°', heavy: true },
+      { prefix: '1C543', mm, hose, angle: '90°', heavy: true }
+    );
+  }
   for (const d of p43Din) {
     const code = `${d.prefix}-${d.mm}-${d.hose}`;
     const hPad = d.hose.padStart(2, '0');
-    const hazCand = `METF${d.angle === '90°' ? '90' : ''}${d.mm}${d.heavy ? 'S' : 'L'}${hPad}`;
+    const angToken = d.angle === '90°' ? '90' : d.angle === '45°' ? '45' : '';
+    const hazCand = `METF${angToken}${d.mm}${d.heavy ? 'S' : 'L'}${hPad}`;
     const haz = findStockedHazmatCode([hazCand], hazmatIndex);
     items.push(
       buildEntry({
@@ -652,7 +693,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
         size: `${d.mm}mm × -${hPad}`,
         angle: d.angle,
         hoseType: 'Parker 43 Series (1-Piece No-Skive)',
-        gatesCode: `${d.hose}G-${d.mm}${d.heavy ? 'FDHORX' : 'FDLORX'}${d.angle === '90°' ? '90' : ''}`,
+        gatesCode: `${d.hose}G-${Number(d.mm)}${d.heavy ? 'FDHORX' : 'FDLORX'}${angToken}`,
         supplierItemCode: haz.hazmatCode || code,
         threadType: d.heavy ? 'DIN Heavy Series' : 'DIN Light Series',
         connectionType: 'Female 24° Cone O-Ring',
@@ -664,246 +705,276 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     );
   }
 
-  // Parker 77 & 79 Series Heavy Spiral Interlock Fittings (Code 62, CAT Flange, JIC, ORFS)
-  const p77Entries: Array<{
-    code: string;
-    dash: string;
+  // Parker 77 & 79 Series Heavy Spiral Interlock Fittings (Full OEM dash specs across JIC, ORFS, Code 62 & CAT FLC)
+  const p77SeriesSpecs: Array<{
+    prefix: string;
+    hose: string;
+    dashes: string[];
     cat: string;
     sub: string;
     thread: string;
     conn: string;
     ang: string;
-    hose: string;
-    hazCand: string;
-    gates: string;
+    hazPrefix: string;
+    gatesSuffix: string;
   }> = [
     {
-      code: '10677-12-12',
-      dash: '12',
+      prefix: '10677',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['8', '10', '12', '16', '20', '24', '32'],
       cat: 'JIC',
       sub: 'JIC fittings',
       thread: 'JIC 37°',
       conn: 'Female JIC 37° Swivel',
       ang: 'Straight',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'JICF1212',
-      gates: '12GS-12FJX',
+      hazPrefix: 'JICF',
+      gatesSuffix: 'FJX',
     },
     {
-      code: '10677-16-16',
-      dash: '16',
-      cat: 'JIC',
-      sub: 'JIC fittings',
-      thread: 'JIC 37°',
-      conn: 'Female JIC 37° Swivel',
-      ang: 'Straight',
+      prefix: '1JC77',
       hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'JICF1616',
-      gates: '16GS-16FJX',
-    },
-    {
-      code: '1JC77-12-12',
-      dash: '12',
+      dashes: ['8', '10', '12', '16', '20', '24'],
       cat: 'ORFS',
       sub: 'ORFS fittings',
       thread: 'ORFS',
       conn: 'Female ORFS Swivel (Seal-Lok)',
       ang: 'Straight',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'ORFSF1212',
-      gates: '12GS-12FFORX',
+      hazPrefix: 'ORFSF',
+      gatesSuffix: 'FFORX',
     },
     {
-      code: '1J977-12-12',
-      dash: '12',
+      prefix: '1J777',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['8', '10', '12', '16', '20', '24'],
+      cat: 'ORFS',
+      sub: 'ORFS fittings',
+      thread: 'ORFS',
+      conn: 'Female ORFS Swivel (Seal-Lok)',
+      ang: '45°',
+      hazPrefix: 'ORFSF45',
+      gatesSuffix: 'FFORX45S',
+    },
+    {
+      prefix: '1J977',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['8', '10', '12', '16', '20', '24'],
       cat: 'ORFS',
       sub: 'ORFS fittings',
       thread: 'ORFS',
       conn: 'Female ORFS Swivel (Seal-Lok)',
       ang: '90°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'ORFSF901212',
-      gates: '12GS-12FFORX90S',
+      hazPrefix: 'ORFSF90',
+      gatesSuffix: 'FFORX90S',
     },
     {
-      code: '16A77-12-12',
-      dash: '12',
+      prefix: '16A77',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['8', '10', '12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62',
       conn: '4-Bolt Heavy Flange (6000 PSI)',
       ang: 'Straight',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL61212',
-      gates: '12GS-12FLH',
+      hazPrefix: 'FL6',
+      gatesSuffix: 'FLH',
     },
     {
-      code: '16A77-16-16',
-      dash: '16',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: 'Straight',
+      prefix: '16F77',
       hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL61616',
-      gates: '16GS-16FLH',
-    },
-    {
-      code: '16F77-16-16',
-      dash: '16',
+      dashes: ['12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62',
       conn: '4-Bolt Heavy Flange (6000 PSI)',
       ang: '45°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL6451616',
-      gates: '16GS-16FLH45M',
+      hazPrefix: 'FL645',
+      gatesSuffix: 'FLH45M',
     },
     {
-      code: '16N77-12-12',
-      dash: '12',
+      prefix: '16N77',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['8', '10', '12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62',
       conn: '4-Bolt Heavy Flange (6000 PSI)',
       ang: '90°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL6901212',
-      gates: '12GS-12FLH90M',
+      hazPrefix: 'FL690',
+      gatesSuffix: 'FLH90M',
     },
     {
-      code: '16N77-16-16',
-      dash: '16',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: '90°',
+      prefix: '1XA77',
       hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL6901616',
-      gates: '16GS-16FLH90M',
-    },
-    {
-      code: '16N77-20-20',
-      dash: '20',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: '90°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL6902020',
-      gates: '20GS-20FLH90M',
-    },
-    {
-      code: '1XA77-12-12',
-      dash: '12',
+      dashes: ['12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62 (CAT Heavy Lip)',
       conn: 'CAT-Style Heavy 4-Bolt Flange',
       ang: 'Straight',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL91212',
-      gates: '12GS-12FLC',
+      hazPrefix: 'FL9',
+      gatesSuffix: 'FLC',
     },
     {
-      code: '1XA77-16-16',
-      dash: '16',
+      prefix: '1XF77',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62 (CAT Heavy Lip)',
+      conn: 'CAT-Style Heavy 4-Bolt Flange',
+      ang: '45°',
+      hazPrefix: 'FL945',
+      gatesSuffix: 'FLC45M',
+    },
+    {
+      prefix: '1XN77',
+      hose: 'Parker 77 Series Interlock (4-Spiral)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62 (CAT Heavy Lip)',
+      conn: 'CAT-Style Heavy 4-Bolt Flange',
+      ang: '90°',
+      hazPrefix: 'FL990',
+      gatesSuffix: 'FLC90M',
+    },
+    {
+      prefix: '1JC79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24'],
+      cat: 'ORFS',
+      sub: 'ORFS fittings',
+      thread: 'ORFS',
+      conn: 'Female ORFS Swivel (Seal-Lok)',
+      ang: 'Straight',
+      hazPrefix: 'ORFSF',
+      gatesSuffix: 'FFORX',
+    },
+    {
+      prefix: '1J779',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24'],
+      cat: 'ORFS',
+      sub: 'ORFS fittings',
+      thread: 'ORFS',
+      conn: 'Female ORFS Swivel (Seal-Lok)',
+      ang: '45°',
+      hazPrefix: 'ORFSF45',
+      gatesSuffix: 'FFORX45S',
+    },
+    {
+      prefix: '1J979',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24'],
+      cat: 'ORFS',
+      sub: 'ORFS fittings',
+      thread: 'ORFS',
+      conn: 'Female ORFS Swivel (Seal-Lok)',
+      ang: '90°',
+      hazPrefix: 'ORFSF90',
+      gatesSuffix: 'FFORX90S',
+    },
+    {
+      prefix: '16A79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62',
+      conn: '4-Bolt Heavy Flange (6000 PSI)',
+      ang: 'Straight',
+      hazPrefix: 'FL6',
+      gatesSuffix: 'FLH',
+    },
+    {
+      prefix: '16F79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62',
+      conn: '4-Bolt Heavy Flange (6000 PSI)',
+      ang: '45°',
+      hazPrefix: 'FL645',
+      gatesSuffix: 'FLH45M',
+    },
+    {
+      prefix: '16N79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62',
+      conn: '4-Bolt Heavy Flange (6000 PSI)',
+      ang: '90°',
+      hazPrefix: 'FL690',
+      gatesSuffix: 'FLH90M',
+    },
+    {
+      prefix: '1XA79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62 (CAT Heavy Lip)',
       conn: 'CAT-Style Heavy 4-Bolt Flange',
       ang: 'Straight',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL91616',
-      gates: '16GS-16FLC',
+      hazPrefix: 'FL9',
+      gatesSuffix: 'FLC',
     },
     {
-      code: '1XN77-12-12',
-      dash: '12',
+      prefix: '1XF79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
+      cat: 'SAE flange (C62)',
+      sub: 'SAE flange fittings',
+      thread: 'SAE Code 62 (CAT Heavy Lip)',
+      conn: 'CAT-Style Heavy 4-Bolt Flange',
+      ang: '45°',
+      hazPrefix: 'FL945',
+      gatesSuffix: 'FLC45M',
+    },
+    {
+      prefix: '1XN79',
+      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
+      dashes: ['12', '16', '20', '24', '32'],
       cat: 'SAE flange (C62)',
       sub: 'SAE flange fittings',
       thread: 'SAE Code 62 (CAT Heavy Lip)',
       conn: 'CAT-Style Heavy 4-Bolt Flange',
       ang: '90°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL9901212',
-      gates: '12GS-12FLC90M',
-    },
-    {
-      code: '1XN77-16-16',
-      dash: '16',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62 (CAT Heavy Lip)',
-      conn: 'CAT-Style Heavy 4-Bolt Flange',
-      ang: '90°',
-      hose: 'Parker 77 Series Interlock (4-Spiral)',
-      hazCand: 'FL9901616',
-      gates: '16GS-16FLC90M',
-    },
-    {
-      code: '16N79-16-16',
-      dash: '16',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: '90°',
-      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
-      hazCand: 'FL6901616',
-      gates: '16GS-16FLH90M',
-    },
-    {
-      code: '16N79-20-20',
-      dash: '20',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: '90°',
-      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
-      hazCand: 'FL6902020',
-      gates: '20GS-20FLH90M',
-    },
-    {
-      code: '16N79-24-24',
-      dash: '24',
-      cat: 'SAE flange (C62)',
-      sub: 'SAE flange fittings',
-      thread: 'SAE Code 62',
-      conn: '4-Bolt Heavy Flange (6000 PSI)',
-      ang: '90°',
-      hose: 'Parker 79 Series (6-Spiral 6000 PSI)',
-      hazCand: 'FL6902424',
-      gates: '24GSP-24FLH90M',
+      hazPrefix: 'FL990',
+      gatesSuffix: 'FLC90M',
     },
   ];
 
-  for (const e of p77Entries) {
-    const haz = findStockedHazmatCode([e.hazCand], hazmatIndex);
-    items.push(
-      buildEntry({
-        jachrisCode: haz.jachrisCode,
-        regularCode: e.code,
-        category: e.cat,
-        description: `Parker ${e.code} (${e.hose}) ${e.conn} ${e.ang} (${DASH_SIZE_LABEL[e.dash]})`,
-        size: fmtSize(e.dash),
-        angle: e.ang,
-        hoseType: e.hose,
-        gatesCode: e.gates,
-        supplierItemCode: haz.hazmatCode || e.code,
-        threadType: e.thread,
-        connectionType: e.conn,
-        technicalNotes: `Parker Spiral Interlock coupling (${e.code}). Cross-ref Gates ${e.gates}${haz.hazmatCode ? ` / Hazmat ${haz.hazmatCode}` : ''}.`,
-        brand: 'Parker',
-        mainCategory: 'Hydraulic fittings and adapters',
-        subcategory: e.sub,
-      })
-    );
+  for (const s of p77SeriesSpecs) {
+    for (const d of s.dashes) {
+      const pad = d.padStart(2, '0');
+      const code = `${s.prefix}-${d}-${d}`;
+      const gsPrefix = d === '24' || d === '32' ? 'GSP' : 'GS';
+      const gates = `${d}${gsPrefix}-${d}${s.gatesSuffix}`;
+      const haz = findStockedHazmatCode([`${s.hazPrefix}${pad}${pad}`], hazmatIndex);
+      items.push(
+        buildEntry({
+          jachrisCode: haz.jachrisCode,
+          regularCode: code,
+          category: s.cat,
+          description: `Parker ${code} (${s.hose}) ${s.conn} ${s.ang} (${DASH_SIZE_LABEL[pad]})`,
+          size: fmtSize(pad),
+          angle: s.ang,
+          hoseType: s.hose,
+          gatesCode: gates,
+          supplierItemCode: haz.hazmatCode || code,
+          threadType: s.thread,
+          connectionType: s.conn,
+          technicalNotes: `Parker Spiral Interlock coupling (${code}). Cross-ref Gates ${gates}${haz.hazmatCode ? ` / Hazmat ${haz.hazmatCode}` : ''}.`,
+          brand: 'Parker',
+          mainCategory: 'Hydraulic fittings and adapters',
+          subcategory: s.sub,
+        })
+      );
+    }
   }
 
   // Parker Hydraulic Hoses (421SN, 462, 471TC, 301SN, 721TC, 787TC, 797TC)
@@ -921,7 +992,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker No-Skive 421SN 1-Wire Braid Hose',
       spec: 'SAE 100R1AT / EN 853 1SN',
       subcat: '1-wire braid hoses',
-      dashes: ['4', '6', '8', '10', '12', '16', '20', '24', '32'],
+      dashes: ['4', '5', '6', '8', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R1AT',
       gatesPrefix: 'G1',
     },
@@ -930,7 +1001,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker 462 Compact 2-Wire Braid Hose',
       spec: 'EN 857 2SC',
       subcat: '2-wire braid hoses',
-      dashes: ['4', '6', '8', '10', '12', '16'],
+      dashes: ['4', '5', '6', '8', '10', '12', '16', '20'],
       hazPrefix: 'R2AT',
       gatesPrefix: 'EX2SC',
     },
@@ -939,7 +1010,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker ToughCover 471TC Compact 2-Wire Hose',
       spec: 'SAE 100R16 / EN 857 2SC',
       subcat: '2-wire braid hoses',
-      dashes: ['4', '6', '8', '10', '12', '16'],
+      dashes: ['4', '5', '6', '8', '10', '12', '16', '20'],
       hazPrefix: 'R2AT',
       gatesPrefix: 'M2T',
     },
@@ -948,7 +1019,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker No-Skive 301SN 2-Wire Braid Hose',
       spec: 'SAE 100R2AT / EN 853 2SN',
       subcat: '2-wire braid hoses',
-      dashes: ['8', '12', '16', '20', '24', '32'],
+      dashes: ['4', '5', '6', '8', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R2AT',
       gatesPrefix: 'G2',
     },
@@ -957,7 +1028,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker 721TC 4000 PSI Spiral Hose',
       spec: 'SAE 100R12 / 4000 PSI',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20'],
+      dashes: ['6', '8', '10', '12', '16', '20', '24', '32'],
       hazPrefix: '4SH',
       gatesPrefix: 'EFG4K',
     },
@@ -966,7 +1037,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker GlobalCore 787TC 5000 PSI Compact Spiral Hose',
       spec: 'SAE 100R13 / ISO 18752 DC (5000 PSI)',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20', '24'],
+      dashes: ['4', '6', '8', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R15',
       gatesPrefix: 'EFG5K',
     },
@@ -975,7 +1046,7 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Parker GlobalCore 797TC 6000 PSI Isobaric Spiral Hose',
       spec: 'SAE 100R15 / ISO 18752 DC (6000 PSI)',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20', '24', '32'],
+      dashes: ['6', '8', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R15',
       gatesPrefix: 'EFG6K',
     },
@@ -1008,121 +1079,74 @@ function buildParkerInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     }
   }
 
-  // Parker Triple-Lok JIC 37° Adapters (CTX, F5OX, VTX, F6X)
-  const tripleLok: Array<{
-    code: string;
-    a: string;
-    b: string;
-    ang: string;
-    thread: string;
-    conn: string;
-    desc: string;
-    hazCand: string;
-  }> = [
+  // Parker Triple-Lok JIC 37° Adapters (CTX, F5OX, VTX, F6X across full standard + jump ranges)
+  const tlPairs: Array<[string, string]> = [
+    ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['10', '10'],
+    ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+    ['4', '2'], ['6', '4'], ['6', '8'], ['8', '4'], ['8', '6'],
+    ['8', '10'], ['8', '12'], ['10', '8'], ['10', '12'], ['12', '8'],
+    ['12', '10'], ['12', '16'], ['16', '12'], ['16', '20'], ['20', '16'],
+  ];
+  const tlFamilies = [
     {
-      code: '8-8 CTX',
-      a: '08',
-      b: '08',
+      suffix: 'CTX',
       ang: '90°',
       thread: 'JIC 37° / NPT',
       conn: '90° Male JIC 37° × Male NPTF Elbow',
-      desc: 'Parker Triple-Lok 8-8 CTX 90° Male JIC (-08) × Male NPTF (-08) Elbow',
-      hazCand: 'WTF5405X08X08',
+      hazPrefix: 'WTF5405X',
     },
     {
-      code: '12-12 CTX',
-      a: '12',
-      b: '12',
-      ang: '90°',
-      thread: 'JIC 37° / NPT',
-      conn: '90° Male JIC 37° × Male NPTF Elbow',
-      desc: 'Parker Triple-Lok 12-12 CTX 90° Male JIC (-12) × Male NPTF (-12) Elbow',
-      hazCand: 'WTF5405X12X12',
-    },
-    {
-      code: '12-10 CTX',
-      a: '12',
-      b: '10',
-      ang: '90°',
-      thread: 'JIC 37° / NPT',
-      conn: '90° Male JIC 37° × Male NPTF Elbow (Jump Size)',
-      desc: 'Parker Triple-Lok 12-10 CTX Jump-Size 90° Male JIC (-12) × Male NPTF (-10) Elbow',
-      hazCand: 'WTF5405X12X10',
-    },
-    {
-      code: '16-12 CTX',
-      a: '16',
-      b: '12',
-      ang: '90°',
-      thread: 'JIC 37° / NPT',
-      conn: '90° Male JIC 37° × Male NPTF Elbow (Jump Size)',
-      desc: 'Parker Triple-Lok 16-12 CTX Jump-Size 90° Male JIC (-16) × Male NPTF (-12) Elbow',
-      hazCand: 'WTF5405X16X12',
-    },
-    {
-      code: '8-8 F5OX',
-      a: '08',
-      b: '08',
+      suffix: 'F5OX',
       ang: 'Straight',
       thread: 'JIC 37° / SAE ORB',
       conn: 'Male JIC 37° × Male SAE O-Ring Boss',
-      desc: 'Parker Triple-Lok 8-8 F5OX Male JIC (-08) × Male SAE ORB (-08) Straight Adaptor',
-      hazCand: 'WC5315X08X08',
+      hazPrefix: 'WC5315X',
     },
     {
-      code: '12-10 F5OX',
-      a: '12',
-      b: '10',
-      ang: 'Straight',
-      thread: 'JIC 37° / SAE ORB',
-      conn: 'Male JIC 37° × Male SAE O-Ring Boss (Jump Size)',
-      desc: 'Parker Triple-Lok 12-10 F5OX Jump-Size Male JIC (-12) × Male SAE ORB (-10) Adaptor',
-      hazCand: 'WC5315X12X10',
-    },
-    {
-      code: '8-8 VTX',
-      a: '08',
-      b: '08',
+      suffix: 'VTX',
       ang: '45°',
       thread: 'JIC 37° / NPT',
       conn: '45° Male JIC 37° × Male NPTF Elbow',
-      desc: 'Parker Triple-Lok 8-8 VTX 45° Male JIC (-08) × Male NPTF (-08) Elbow',
-      hazCand: 'WTF5355X08X08',
+      hazPrefix: 'WTF5355X',
     },
     {
-      code: '8-8 F6X',
-      a: '08',
-      b: '08',
+      suffix: 'F6X',
       ang: 'Straight',
       thread: 'JIC 37° / NPT',
       conn: 'Female JIC 37° Swivel × Male NPTF Adaptor',
-      desc: 'Parker Triple-Lok 8-8 F6X Female JIC Swivel (-08) × Male NPTF (-08) Adaptor',
-      hazCand: '',
+      hazPrefix: '',
     },
   ];
-
-  for (const tl of tripleLok) {
-    const haz = findStockedHazmatCode(tl.hazCand ? [tl.hazCand] : [], hazmatIndex);
-    const isJump = tl.a !== tl.b;
-    items.push(
-      buildEntry({
-        jachrisCode: haz.jachrisCode,
-        regularCode: tl.code,
-        category: 'Adapter / plug',
-        description: tl.desc,
-        size: fmtSize(tl.a, isJump ? tl.b : undefined),
-        angle: tl.ang,
-        hoseType: '',
-        gatesCode: '',
-        supplierItemCode: haz.hazmatCode || tl.code,
-        threadType: tl.thread,
-        connectionType: tl.conn,
-        technicalNotes: `Parker Triple-Lok SAE J514 JIC 37° Steel Adaptor (${tl.code}).${haz.hazmatCode ? ` Hazmat equiv: ${haz.hazmatCode}.` : ''}`,
-        brand: 'Parker',
-        mainCategory: 'Hydraulic fittings and adapters',
-        subcategory: isJump ? 'Jump-size / reducer adapters' : 'Straight adapters',
-      })
-    );
+  for (const fam of tlFamilies) {
+    for (const [aRaw, bRaw] of tlPairs) {
+      if (fam.suffix !== 'F5OX' && bRaw === '2' && aRaw !== '4') continue;
+      if (fam.suffix === 'F6X' && ['32'].includes(aRaw)) continue;
+      const a = aRaw.padStart(2, '0');
+      const b = bRaw.padStart(2, '0');
+      const code = `${aRaw}-${bRaw} ${fam.suffix}`;
+      const isJump = a !== b;
+      const hazCand = fam.hazPrefix ? `${fam.hazPrefix}${a}X${b}` : '';
+      const haz = findStockedHazmatCode(hazCand ? [hazCand] : [], hazmatIndex);
+      items.push(
+        buildEntry({
+          jachrisCode: haz.jachrisCode,
+          regularCode: code,
+          category: 'Adapter / plug',
+          description: `Parker Triple-Lok ${code}${isJump ? ' Jump-Size' : ''} ${fam.conn} (-${a} × -${b})`,
+          size: fmtSize(a, isJump ? b : undefined),
+          angle: fam.ang,
+          hoseType: '',
+          gatesCode: '',
+          supplierItemCode: haz.hazmatCode || code,
+          threadType: fam.thread,
+          connectionType: isJump ? `${fam.conn} (Jump Size)` : fam.conn,
+          technicalNotes: `Parker Triple-Lok SAE J514 JIC 37° Steel Adaptor (${code}).${haz.hazmatCode ? ` Hazmat equiv: ${haz.hazmatCode}.` : ''}`,
+          brand: 'Parker',
+          mainCategory: 'Hydraulic fittings and adapters',
+          subcategory: isJump ? 'Jump-size / reducer adapters' : 'Straight adapters',
+        })
+      );
+    }
   }
 
   return items;
@@ -1148,7 +1172,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma 857 MSHA Flame-Resistant Mining Hose',
       spec: 'MSHA Flame Resistant (XC2)',
       subcat: 'Special application hoses',
-      dashes: ['04', '06', '08', '10', '12', '16', '24'],
+      dashes: ['04', '06', '08', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'XC2-',
     },
     {
@@ -1156,7 +1180,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma Flexopak / T1AT 1-Wire Braid Hose',
       spec: 'SAE 100R1AT / EN 853 1SN',
       subcat: '1-wire braid hoses',
-      dashes: ['04', '06', '08', '10', '12', '16', '20', '24', '32'],
+      dashes: ['04', '05', '06', '08', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R1AT',
     },
     {
@@ -1164,7 +1188,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma Flexopak 2SC Compact 2-Wire Hose',
       spec: 'EN 857 2SC',
       subcat: '2-wire braid hoses',
-      dashes: ['04', '06', '08', '10', '12', '16'],
+      dashes: ['04', '05', '06', '08', '10', '12', '16', '20'],
       hazPrefix: 'R2AT',
     },
     {
@@ -1172,7 +1196,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma Alfatech 2SN 2-Wire Braid Hose',
       spec: 'SAE 100R2AT / EN 853 2SN',
       subcat: '2-wire braid hoses',
-      dashes: ['04', '06', '08', '10', '12', '16', '20', '24', '32'],
+      dashes: ['04', '05', '06', '08', '10', '12', '16', '20', '24', '32'],
       hazPrefix: 'R2AT',
     },
     {
@@ -1196,7 +1220,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma SAE 100R12 (T50) 4-Spiral Hose',
       spec: 'SAE 100R12',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20'],
+      dashes: ['06', '08', '10', '12', '16', '20', '24', '32'],
       hazPrefix: '4SH',
     },
     {
@@ -1204,7 +1228,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma SAE 100R13 (T60) 5000 PSI Spiral Hose',
       spec: 'SAE 100R13 (5000 PSI)',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20', '24'],
+      dashes: ['12', '16', '20', '24', '32'],
       hazPrefix: 'R15',
     },
     {
@@ -1212,7 +1236,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma SAE 100R15 (T62) 6000 PSI Spiral Hose',
       spec: 'SAE 100R15 (6000 PSI)',
       subcat: '4-wire spiral hoses',
-      dashes: ['12', '16', '20', '24'],
+      dashes: ['12', '16', '20', '24', '32'],
       hazPrefix: 'R15',
     },
     {
@@ -1220,7 +1244,7 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       name: 'Alfagomma 505 Suction & Return Hydraulic Hose',
       spec: 'SAE 100R4 Suction',
       subcat: 'Suction and return hoses',
-      dashes: ['12', '16', '20', '24', '32', '48'],
+      dashes: ['12', '16', '20', '24', '32', '40', '48'],
       hazPrefix: 'R4-',
     },
   ];
@@ -1251,11 +1275,11 @@ function buildAlfagommaInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     }
   }
 
-  // Alfagomma Ferrules (F1A, F2A, F4S)
+  // Alfagomma Ferrules (F1A 03..32, F2A 04..32, F4S 06..32)
   const ferrules: Array<{ prefix: string; hoseSpec: string; hazPrefix: string; dashes: string[] }> = [
-    { prefix: 'F1A', hoseSpec: '1-Wire Braid Ferrule (1SN/1SC)', hazPrefix: 'D1B', dashes: ['04', '06', '08', '12', '16'] },
-    { prefix: 'F2A', hoseSpec: '2-Wire No-Skive Ferrule (2SN/2SC)', hazPrefix: 'D220000-', dashes: ['04', '06', '08', '10', '12', '16', '20', '24', '32'] },
-    { prefix: 'F4S', hoseSpec: '4-Spiral Interlock Ferrule (4SP/4SH)', hazPrefix: 'D560000-', dashes: ['08', '10', '12', '16', '20', '24', '32'] },
+    { prefix: 'F1A', hoseSpec: '1-Wire Braid Ferrule (1SN/1SC)', hazPrefix: 'D1B', dashes: ['03', '04', '05', '06', '08', '10', '12', '16', '20', '24', '32'] },
+    { prefix: 'F2A', hoseSpec: '2-Wire No-Skive Ferrule (2SN/2SC)', hazPrefix: 'D220000-', dashes: ['04', '05', '06', '08', '10', '12', '16', '20', '24', '32'] },
+    { prefix: 'F4S', hoseSpec: '4-Spiral Interlock Ferrule (4SP/4SH)', hazPrefix: 'D560000-', dashes: ['06', '08', '10', '12', '16', '20', '24', '32'] },
   ];
   for (const f of ferrules) {
     for (const d of f.dashes) {
@@ -1306,7 +1330,7 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       series: 'XT3',
       name: 'Caterpillar XT-3 ES 4000 PSI 4-Spiral Hose',
       spec: 'CAT XT-3 ES (4-Spiral / R12 equiv)',
-      dashes: ['06', '08', '12', '16', '20', '24', '32'],
+      dashes: ['06', '08', '10', '12', '16', '20', '24', '32'],
       hazCands: (d) => [`4ST${d}+`, `4SH${d}`],
       gatesPrefix: 'EFG4K',
     },
@@ -1353,7 +1377,7 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     }
   }
 
-  // CAT Code 62 Heavy Lip (14.2mm) Flange Couplings, Split Halves, D-Rings & ORFS Seals/Adapters
+  // CAT Code 62 Heavy Lip (14.2mm) Flange Couplings across all GS/GSP spiral sizes (12GS, 16GS, 20GS, 24GSP, 32GSP), Split Halves, D-Rings & ORFS Seals
   const catHardware: Array<{
     code: string;
     category: string;
@@ -1368,91 +1392,57 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     hazCand?: string;
     stockCode?: string;
     notes: string;
-  }> = [
-    {
-      code: '12GS-12FLC',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange Straight Coupling 12GS-12FLC (3/4" · 14.2mm Flange Head)',
-      size: fmtSize('12'),
-      angle: 'Straight',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '12GS-12FLC',
-      hazCand: 'FL91212',
-      notes: 'Gates FLC Ref #400 (CAT 14.2mm flange head). Cross-ref Parker 1XA77-12-12.',
-    },
-    {
-      code: '12GS-12FLC90M',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange 90° Medium Drop 12GS-12FLC90M (3/4")',
-      size: fmtSize('12'),
-      angle: '90° (Medium Drop)',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '12GS-12FLC90M',
-      hazCand: 'FL9901212',
-      notes: 'Gates FLC90 Ref #415 (CAT 14.2mm flange head). Cross-ref Parker 1XN77-12-12.',
-    },
-    {
-      code: '16GS-16FLC',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange Straight Coupling 16GS-16FLC (1" · 14.2mm Flange Head)',
-      size: fmtSize('16'),
-      angle: 'Straight',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '16GS-16FLC',
-      hazCand: 'FL91616',
-      notes: 'Gates FLC Ref #400 (CAT 14.2mm flange head). Cross-ref Parker 1XA77-16-16.',
-    },
-    {
-      code: '16GS-16FLC45M',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange 45° Elbow 16GS-16FLC45M (1")',
-      size: fmtSize('16'),
-      angle: '45°',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '16GS-16FLC45M',
-      hazCand: 'FL9451616',
-      notes: 'Gates FLC45 Ref #407 (CAT 14.2mm flange head). Cross-ref Parker 1XF77-16-16.',
-    },
-    {
-      code: '16GS-16FLC90M',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange 90° Medium Drop 16GS-16FLC90M (1")',
-      size: fmtSize('16'),
-      angle: '90° (Medium Drop)',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '16GS-16FLC90M',
-      hazCand: 'FL9901616',
-      notes: 'Gates FLC90 Ref #415 (CAT 14.2mm flange head). Cross-ref Parker 1XN77-16-16.',
-    },
-    {
-      code: '20GS-20FLC90M',
-      category: 'SAE flange (C62)',
-      subcategory: 'SAE flange fittings',
-      mainCategory: 'Hydraulic fittings and adapters',
-      desc: 'CAT Style Code 62 Heavy Flange 90° Medium Drop 20GS-20FLC90M (1-1/4")',
-      size: fmtSize('20'),
-      angle: '90° (Medium Drop)',
-      threadType: 'SAE Code 62 (CAT Heavy Lip)',
-      connectionType: 'CAT-Style Heavy 4-Bolt Flange',
-      gatesCode: '20GS-20FLC90M',
-      hazCand: 'FL9902020',
-      notes: 'Gates FLC90 Ref #415 (CAT 14.2mm flange head). Cross-ref Parker 1XN77-20-20.',
-    },
+  }> = [];
+
+  for (const d of ['12', '16', '20', '24', '32']) {
+    const gsPrefix = d === '24' || d === '32' ? 'GSP' : 'GS';
+    const parkerPrefix = d === '24' || d === '32' ? '79' : '77';
+    catHardware.push(
+      {
+        code: `${d}${gsPrefix}-${d}FLC`,
+        category: 'SAE flange (C62)',
+        subcategory: 'SAE flange fittings',
+        mainCategory: 'Hydraulic fittings and adapters',
+        desc: `CAT Style Code 62 Heavy Flange Straight Coupling ${d}${gsPrefix}-${d}FLC (${DASH_SIZE_LABEL[d]} · 14.2mm Flange Head)`,
+        size: fmtSize(d),
+        angle: 'Straight',
+        threadType: 'SAE Code 62 (CAT Heavy Lip)',
+        connectionType: 'CAT-Style Heavy 4-Bolt Flange',
+        gatesCode: `${d}${gsPrefix}-${d}FLC`,
+        hazCand: `FL9${d}${d}`,
+        notes: `Gates FLC Ref #400 (CAT 14.2mm flange head). Cross-ref Parker 1XA${parkerPrefix}-${d}-${d}.`,
+      },
+      {
+        code: `${d}${gsPrefix}-${d}FLC45M`,
+        category: 'SAE flange (C62)',
+        subcategory: 'SAE flange fittings',
+        mainCategory: 'Hydraulic fittings and adapters',
+        desc: `CAT Style Code 62 Heavy Flange 45° Elbow ${d}${gsPrefix}-${d}FLC45M (${DASH_SIZE_LABEL[d]})`,
+        size: fmtSize(d),
+        angle: '45°',
+        threadType: 'SAE Code 62 (CAT Heavy Lip)',
+        connectionType: 'CAT-Style Heavy 4-Bolt Flange',
+        gatesCode: `${d}${gsPrefix}-${d}FLC45M`,
+        hazCand: `FL945${d}${d}`,
+        notes: `Gates FLC45 Ref #407 (CAT 14.2mm flange head). Cross-ref Parker 1XF${parkerPrefix}-${d}-${d}.`,
+      },
+      {
+        code: `${d}${gsPrefix}-${d}FLC90M`,
+        category: 'SAE flange (C62)',
+        subcategory: 'SAE flange fittings',
+        mainCategory: 'Hydraulic fittings and adapters',
+        desc: `CAT Style Code 62 Heavy Flange 90° Medium Drop ${d}${gsPrefix}-${d}FLC90M (${DASH_SIZE_LABEL[d]})`,
+        size: fmtSize(d),
+        angle: '90° (Medium Drop)',
+        threadType: 'SAE Code 62 (CAT Heavy Lip)',
+        connectionType: 'CAT-Style Heavy 4-Bolt Flange',
+        gatesCode: `${d}${gsPrefix}-${d}FLC90M`,
+        hazCand: `FL990${d}${d}`,
+        notes: `Gates FLC90 Ref #415 (CAT 14.2mm flange head). Cross-ref Parker 1XN${parkerPrefix}-${d}-${d}.`,
+      }
+    );
+  }
+  catHardware.push(
     {
       code: '1P-3702',
       category: 'Other',
@@ -1741,8 +1731,8 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       connectionType: 'Hose Mounting Clamp',
       stockCode: 'F7194',
       notes: 'CAT OEM hydraulic hose clamp. Mining stock item F7194.',
-    },
-  ];
+    }
+  );
 
   for (const ch of catHardware) {
     const haz = findStockedHazmatCode(ch.hazCand ? [ch.hazCand] : [], hazmatIndex);
@@ -1768,34 +1758,73 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     );
   }
 
-  // Komatsu 30° Metric Flare Swivels (Gates FKX cross-refs; Hazmat KOMF* merged cleanly without duplicating HAW KOMF-xx-xx)
+  // Komatsu 30° Metric Flare Swivels (MegaCrimp G Straight/45°/90° + GlobalSpiral GS/GSP Straight/45°/90°)
   for (const dash of ['04', '06', '08', '10', '12', '16', '20', '24']) {
-    const gatesFk = `${Number(dash)}G-${Number(dash)}FKX`;
-    const komfCode = `KOMF${dash}${dash}`;
-    const haz = findStockedHazmatCode([gatesFk], hazmatIndex);
-    items.push(
-      buildEntry({
-        jachrisCode: haz.jachrisCode,
-        regularCode: gatesFk,
-        category: 'Komatsu / Japanese cone',
-        description: `Komatsu 30° Metric Flare Female Swivel ${gatesFk} (${DASH_SIZE_LABEL[dash]})`,
-        size: fmtSize(dash),
-        angle: 'Straight',
-        hoseType: 'Wire Braid / Spiral',
-        gatesCode: gatesFk,
-        supplierItemCode: haz.hazmatCode || gatesFk,
-        threadType: 'Komatsu metric 30°',
-        connectionType: 'Female Komatsu 30° Metric Swivel',
-        technicalNotes: `Komatsu 30° flare (JIS B 8363 Metric). Gates FKX (#910) ${gatesFk} · Cross-ref ${komfCode}${haz.hazmatCode && haz.hazmatCode !== gatesFk ? ` · Hazmat ${haz.hazmatCode}` : ''}.`,
-        brand: 'Komatsu',
-        mainCategory: 'Hydraulic fittings and adapters',
-        subcategory: 'Metric fittings',
-      })
-    );
+    for (const [angSuffix, angLabel, hazAng] of [
+      ['', 'Straight', ''],
+      ['45', '45°', '45'],
+      ['90', '90°', '90'],
+    ] as const) {
+      const gatesFk = `${Number(dash)}G-${Number(dash)}FKX${angSuffix}`;
+      const komfCode = `KOMF${hazAng}${dash}${dash}`;
+      const haz = findStockedHazmatCode([gatesFk, `${Number(dash)}G${Number(dash)}FKX${angSuffix}`], hazmatIndex);
+      items.push(
+        buildEntry({
+          jachrisCode: haz.jachrisCode,
+          regularCode: gatesFk,
+          category: 'Komatsu / Japanese cone',
+          description: `Komatsu 30° Metric Flare Female Swivel ${angLabel} ${gatesFk} (${DASH_SIZE_LABEL[dash]})`,
+          size: fmtSize(dash),
+          angle: angLabel,
+          hoseType: 'MegaCrimp Wire Braid / Spiral',
+          gatesCode: gatesFk,
+          supplierItemCode: haz.hazmatCode || gatesFk,
+          threadType: 'Komatsu metric 30°',
+          connectionType: 'Female Komatsu 30° Metric Swivel',
+          technicalNotes: `Komatsu 30° flare (JIS B 8363 Metric). Gates FKX${angSuffix} (#910) ${gatesFk} · Cross-ref ${komfCode}${haz.hazmatCode && haz.hazmatCode !== gatesFk ? ` · Hazmat ${haz.hazmatCode}` : ''}.`,
+          brand: 'Komatsu',
+          mainCategory: 'Hydraulic fittings and adapters',
+          subcategory: 'Metric fittings',
+        })
+      );
+    }
   }
 
-  // Komatsu Caps & Plugs (verified G65597-00xx / G65599-00xx in Fittings CSV)
-  for (const dash of ['04', '06', '08', '10', '12', '16']) {
+  // Komatsu 30° GlobalSpiral Heavy Spiral Couplings (6GS..20GS-FKX & 24GSP-24FKX across Straight/45°/90°)
+  for (const dash of ['06', '08', '10', '12', '16', '20', '24']) {
+    const gsSeries = dash === '24' ? 'GSP' : 'GS';
+    for (const [angSuffix, angLabel, hazAng] of [
+      ['', 'Straight', ''],
+      ['45', '45°', '45'],
+      ['90', '90°', '90'],
+    ] as const) {
+      const gsCode = `${Number(dash)}${gsSeries}-${Number(dash)}FKX${angSuffix}`;
+      const komfCode = `KOMF${hazAng}${dash}${dash}`;
+      const haz = findStockedHazmatCode([gsCode, `${Number(dash)}${gsSeries}${Number(dash)}FKX${angSuffix}`], hazmatIndex);
+      items.push(
+        buildEntry({
+          jachrisCode: haz.jachrisCode,
+          regularCode: gsCode,
+          category: 'Komatsu / Japanese cone',
+          description: `Komatsu 30° GlobalSpiral Female Swivel ${angLabel} ${gsCode} (${DASH_SIZE_LABEL[dash]})`,
+          size: fmtSize(dash),
+          angle: angLabel,
+          hoseType: 'GlobalSpiral 4/6-Spiral Interlock',
+          gatesCode: gsCode,
+          supplierItemCode: haz.hazmatCode || gsCode,
+          threadType: 'Komatsu metric 30°',
+          connectionType: 'Female Komatsu 30° Metric Swivel (Spiral)',
+          technicalNotes: `Gates GlobalSpiral Komatsu 30° flare (${gsCode}) · Cross-ref ${komfCode}${haz.hazmatCode && haz.hazmatCode !== gsCode ? ` · Hazmat ${haz.hazmatCode}` : ''}.`,
+          brand: 'Komatsu',
+          mainCategory: 'Hydraulic fittings and adapters',
+          subcategory: 'Metric fittings',
+        })
+      );
+    }
+  }
+
+  // Komatsu Caps, Plugs & Steel Adapters (complete full Gates G65597..G65950 size range including -04..-20)
+  for (const dash of ['04', '06', '08', '10', '12', '16', '20']) {
     const capCode = `${Number(dash)}FK-CAP`;
     const plugCode = `${Number(dash)}MK-PLUG`;
     const gatesCapCode = `G65597-00${dash}`;
@@ -1831,6 +1860,69 @@ function buildCatAndKomatsuInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
         threadType: 'Komatsu metric 30°',
         connectionType: 'Male Komatsu 30° Metric Plug',
         technicalNotes: `Komatsu 30° male flare plug (${plugCode}). Gates/OEM ref ${gatesPlugCode}.`,
+        brand: 'Komatsu',
+        mainCategory: 'Hydraulic fittings and adapters',
+        subcategory: 'Metric fittings',
+      })
+    );
+  }
+
+  const komatsuAdapters: Array<{
+    code: string;
+    gatesCode: string;
+    dash: string;
+    desc: string;
+    conn: string;
+    ang: string;
+  }> = [
+    {
+      code: '20FK-20MJ',
+      gatesCode: 'G65600-2020',
+      dash: '20',
+      desc: 'Female Komatsu 30° Metric to Male JIC 37° Flare -20 x -20',
+      conn: 'Female Komatsu 30° × Male JIC 37°',
+      ang: 'Straight',
+    },
+    ...['04', '06', '12', '16'].map((d) => ({
+      code: `${Number(d)}MK-${Number(d)}MK`,
+      gatesCode: `G65700-${d}${d}`,
+      dash: d,
+      desc: `Male Komatsu 30° Metric Union -${Number(d)} x -${Number(d)}`,
+      conn: 'Male Komatsu 30° × Male Komatsu 30°',
+      ang: 'Straight',
+    })),
+    {
+      code: '20MK-20MJ',
+      gatesCode: 'G65750-2020',
+      dash: '20',
+      desc: 'Male Komatsu 30° Metric to Male JIC 37° Flare -20 x -20',
+      conn: 'Male Komatsu 30° × Male JIC 37°',
+      ang: 'Straight',
+    },
+    ...['10', '16'].map((d) => ({
+      code: `${Number(d)}MK-${Number(d)}FK-${Number(d)}MK`,
+      gatesCode: `G65950-${d}${d}`,
+      dash: d,
+      desc: `Male Komatsu to Female Komatsu Swivel Run Tee -${Number(d)}`,
+      conn: 'Male Komatsu × Female Komatsu Swivel Branch Tee',
+      ang: '90°',
+    })),
+  ];
+  for (const ka of komatsuAdapters) {
+    items.push(
+      buildEntry({
+        jachrisCode: '',
+        regularCode: ka.code,
+        category: 'Adapter / plug',
+        description: ka.desc,
+        size: fmtSize(ka.dash),
+        angle: ka.ang,
+        hoseType: '',
+        gatesCode: ka.code,
+        supplierItemCode: ka.gatesCode,
+        threadType: 'Komatsu metric 30°',
+        connectionType: ka.conn,
+        technicalNotes: `Komatsu 30° metric flare adapter (${ka.code}). Gates ref ${ka.gatesCode}.`,
         brand: 'Komatsu',
         mainCategory: 'Hydraulic fittings and adapters',
         subcategory: 'Metric fittings',
@@ -2178,12 +2270,12 @@ export function buildPeerOemHazmatCrossRefEnrichment(
       crossRefNote: `Gates ${d}G-${d}FKX${komf[1] || ''} Komatsu 30° Metric Swivel`,
     };
   }
-  const fkx = c.match(/^(\d{1,2})G\d{1,2}FKX(90|45)?$/);
+  const fkx = c.match(/^(\d{1,2})G(SP|S)?\d{1,2}FKX(90|45)?$/);
   if (fkx) {
     const dPad = fkx[1].padStart(2, '0');
     return {
       preferredBrand: 'Komatsu',
-      crossRefNote: `Komatsu 30° Metric Flare (JIS B 8363) · Cross-ref KOMF${fkx[2] || ''}${dPad}${dPad}`,
+      crossRefNote: `Komatsu 30° Metric Flare (JIS B 8363) · Cross-ref KOMF${fkx[3] || ''}${dPad}${dPad}`,
     };
   }
   const fkCap = c.match(/^(\d{1,2})FKCAP$/);

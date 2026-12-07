@@ -76,12 +76,14 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     aeroquipMod,
     hawMod,
     oemPeerMod,
+    gatesJachrisMod,
     manuliMod,
     spreadsheetMod,
   ] = await Promise.all([
     import('../data/aeroquipCatalogue'),
     import('../data/hawIntertracoWeatherheadCatalogue'),
     import('../data/oemAndPeerBrandsCatalogue'),
+    import('../data/gatesAndJachrisExpandedCatalogue'),
     import('./manuliCatalogue'),
     import('./spreadsheet'),
   ]);
@@ -95,6 +97,7 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     buildOemAndPeerBrandsCatalogueInputs,
     buildPeerOemHazmatCrossRefEnrichment,
   } = oemPeerMod;
+  const { buildGatesAndJachrisExpandedInputs } = gatesJachrisMod;
   const { loadAndBuildManuliCatalogueInputs } = manuliMod;
   const {
     buildStockImportPreview,
@@ -322,6 +325,9 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
   }
   for (const oemItem of buildOemAndPeerBrandsCatalogueInputs(masterHazmat)) {
     upsertUniqueInput(oemItem, true);
+  }
+  for (const gjItem of buildGatesAndJachrisExpandedInputs(masterHazmat)) {
+    upsertUniqueInput(gjItem, true);
   }
 
   const catalogue: FittingRecord[] = combinedInputs.map((input, idx) => ({

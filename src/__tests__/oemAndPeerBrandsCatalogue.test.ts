@@ -7,6 +7,7 @@ import {
 } from '../data/oemAndPeerBrandsCatalogue';
 import { buildHawIntertracoWeatherheadCatalogueInputs } from '../data/hawIntertracoWeatherheadCatalogue';
 import { buildAeroquipCatalogueInputs } from '../data/aeroquipCatalogue';
+import { buildGatesAndJachrisExpandedInputs } from '../data/gatesAndJachrisExpandedCatalogue';
 import {
   createCatalogueDecoderIndex,
   decodeSingleCodeFast,
@@ -221,8 +222,9 @@ describe('buildOemAndPeerBrandsCatalogueInputs & Hazmat cross-refs', () => {
     const hawInputs = buildHawIntertracoWeatherheadCatalogueInputs(masterHazmat);
     const aeroquipInputs = buildAeroquipCatalogueInputs();
     const peerOemInputs = buildOemAndPeerBrandsCatalogueInputs(masterHazmat);
+    const gatesJachrisInputs = buildGatesAndJachrisExpandedInputs(masterHazmat);
 
-    // Simulate Firestore syncOemAndPeerBrandsCatalog merge pipeline
+    // Simulate Firestore merge pipeline across all datasets
     const merged: FittingInput[] = [];
     const byBrandCode = new Map<string, FittingInput>();
     const byStockCode = new Map<string, FittingInput>();
@@ -255,7 +257,7 @@ describe('buildOemAndPeerBrandsCatalogueInputs & Hazmat cross-refs', () => {
       register(norm);
     }
 
-    for (const incoming of peerOemInputs) {
+    for (const incoming of [...peerOemInputs, ...gatesJachrisInputs]) {
       const bUp = normalizeBrandName(incoming.brand).toUpperCase();
       const prim = compactCode(incoming.regularCode || incoming.gatesCode || incoming.supplierItemCode);
       const st = compactCode(incoming.stockItemCode);
@@ -273,12 +275,24 @@ describe('buildOemAndPeerBrandsCatalogueInputs & Hazmat cross-refs', () => {
       }
     }
 
-    // Verify no duplicate (brand, primaryCompact) and no duplicate stockItemCode in branded records
+    // Verify no duplicate (brand, primaryCompact), no duplicate stockItemCode, and all LIMITS hold
     const peerKeys = new Set<string>();
     const peerStock = new Set<string>();
+    const mergedCodes = new Set<string>();
     for (const rec of merged) {
+      expect(rec.category.length).toBeLessThanOrEqual(LIMITS.category);
+      expect(rec.description.length).toBeLessThanOrEqual(LIMITS.description);
+      expect(rec.size.length).toBeLessThanOrEqual(LIMITS.size);
+      expect(rec.supplierItemCode.length).toBeLessThanOrEqual(LIMITS.supplierItemCode);
+      expect(rec.technicalNotes.length).toBeLessThanOrEqual(LIMITS.technicalNotes);
+      expect(isGenericHazmatLabel(rec.supplierItemCode)).toBe(false);
+
+      const primary = compactCode(rec.regularCode || rec.supplierItemCode || rec.gatesCode || rec.jachrisCode);
+      if (primary) mergedCodes.add(primary);
+      if (rec.supplierItemCode) mergedCodes.add(compactCode(rec.supplierItemCode));
+
       if (!rec.brand) continue;
-      const key = `${normalizeBrandName(rec.brand).toUpperCase()}|${compactCode(rec.regularCode || rec.supplierItemCode || rec.gatesCode || rec.jachrisCode)}`;
+      const key = `${normalizeBrandName(rec.brand).toUpperCase()}|${primary}`;
       expect(peerKeys.has(key)).toBe(false);
       peerKeys.add(key);
 
@@ -297,11 +311,54 @@ describe('buildOemAndPeerBrandsCatalogueInputs & Hazmat cross-refs', () => {
     expect(hawKomf08).toBeDefined();
     expect(gates8Fkx).toBeDefined();
     expect(compactCode(gates8Fkx?.supplierItemCode)).not.toBe('KOMF0808');
+
+    // Verify manufacturer-spec dash-size expansions across all catalogs are present in merged dataset
+    for (const expectedCode of [
+      'C5015X10X06',
+      'AX42B1212',
+      'FOM19B0808',
+      'KOMF0404',
+      'KOMF450404',
+      'KOMF902020',
+      '2TJ04',
+      '2TJ32',
+      '5TB0402',
+      '106433232',
+      '16N793232',
+      '1216F5OX',
+      'F1A32',
+      'F4S32',
+      '24GSP24FLC',
+      '32GSP32FLC90M',
+      '4G4FKX90',
+      '10GS10FKX',
+      '24GSP24FKX',
+      'G657000404',
+      '32GS1F2',
+      '32EFG6K',
+      '16GS16FLH',
+      '12GS12FLH90M',
+      'RED10FJS06J',
+    ]) {
+      expect(mergedCodes.has(expectedCode)).toBe(true);
+    }
+
+    // Verify Gates/Jachris catalog has zero internal brand|code duplicates and respects all schema limits
+    const gjKeys = new Set<string>();
+    for (const gj of gatesJachrisInputs) {
+      expect(gj.isSample).toBe(false);
+      expect(gj.supplierItemCode.length).toBeLessThanOrEqual(LIMITS.supplierItemCode);
+      expect(gj.technicalNotes.length).toBeLessThanOrEqual(LIMITS.technicalNotes);
+      expect(gj.size.length).toBeLessThanOrEqual(LIMITS.size);
+      const k = `${normalizeBrandName(gj.brand).toUpperCase()}|${compactCode(gj.regularCode || gj.gatesCode || gj.supplierItemCode)}`;
+      expect(gjKeys.has(k)).toBe(false);
+      gjKeys.add(k);
+    }
   });
 });
 
 describe('Fluiconnecto, Parker, Alfagomma, CAT & Komatsu decoding + jump sizes', () => {
-  it('expands aliases across Fluiconnecto, Parker, Alfagomma, CAT & Komatsu', () => {
+  it('expands aliases across Fluiconnecto, Parker, Alfagomma, CAT, Komatsu, Gates & Intertraco', () => {
     expect(expandCodeAliases('2TJ16')).toContain('2TJ/16');
     expect(expandCodeAliases('5TB4832')).toContain('5TB/48-32');
     expect(expandCodeAliases('G10L')).toContain('EO-G10L');
@@ -311,6 +368,11 @@ describe('Fluiconnecto, Parker, Alfagomma, CAT & Komatsu decoding + jump sizes',
     expect(expandCodeAliases('XC2-04')).toContain('857-04');
     expect(expandCodeAliases('XT-3-16')).toContain('XT3-16');
     expect(expandCodeAliases('KOMF-8-8')).toContain('KOMF0808');
+    expect(expandCodeAliases('KOMF45-04-04')).toContain('4G-4FKX45');
+    expect(expandCodeAliases('4G4FKX90')).toContain('4G-4FKX90');
+    expect(expandCodeAliases('12GS12FLH90M')).toContain('12GS-12FLH90M');
+    expect(expandCodeAliases('G657000404')).toContain('G65700-0404');
+    expect(expandCodeAliases('FOM19B-08-08')).toContain('OM19B-08-08');
   });
 
   it('decodes Parker patterns accurately and avoids 1CA43 vs Aeroquip 1CA collision', () => {
@@ -416,6 +478,15 @@ describe('Fluiconnecto, Parker, Alfagomma, CAT & Komatsu decoding + jump sizes',
     expect(inferFittingCategory({ code: '16N77-16-16' })).toBe('SAE flange (C62)');
     expect(inferFittingCategory({ code: '16GS-16FLC90M' })).toBe('SAE flange (C62)');
     expect(inferFittingCategory({ code: '12G-12FKX' })).toBe('Komatsu / Japanese cone');
+    expect(inferFittingCategory({ code: '10GS-10FKX' })).toBe('Komatsu / Japanese cone');
+    expect(inferFittingCategory({ code: '24GSP-24FKX' })).toBe('Komatsu / Japanese cone');
+    expect(inferFittingCategory({ code: '4G-4FKX45' })).toBe('Komatsu / Japanese cone');
+    expect(inferFittingCategory({ code: '32GS1F-2' })).toBe('Hose ferrule');
+    expect(inferFittingCategory({ code: 'AX42B-12-12' })).toBe('SAE flange (C62)');
+    expect(inferFittingCategory({ code: 'FOM19B-08-08' })).toBe('ORFS');
+    expect(inferFittingCategory({ code: '1J979-16-16' })).toBe('ORFS');
+    expect(inferFittingCategory({ code: '1C943-20-12' })).toBe('DIN');
+    expect(inferFittingCategory({ code: '32EFG6K' })).toBe('Hose');
     expect(inferFittingCategory({ code: 'F4S-16' })).toBe('Hose ferrule');
     expect(inferFittingCategory({ code: 'M03400-08' })).toBe('Hose ferrule');
     expect(inferFittingCategory({ code: 'CP06FOS10L' })).toBe('DIN');

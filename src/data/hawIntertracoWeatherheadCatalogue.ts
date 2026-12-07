@@ -152,10 +152,11 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Male NPTF × Male NPTF Hex Nipple',
     pairs: [
       ['02', '02'], ['04', '02'], ['04', '04'], ['04', '06'], ['04', '08'],
-      ['06', '04'], ['06', '06'], ['08', '04'], ['08', '06'], ['08', '08'],
-      ['12', '06'], ['12', '08'], ['12', '12'], ['16', '08'], ['16', '12'],
-      ['16', '16'], ['20', '16'], ['20', '20'], ['24', '16'], ['24', '20'],
-      ['24', '24'], ['32', '24'], ['32', '32'],
+      ['06', '02'], ['06', '04'], ['06', '06'], ['08', '02'], ['08', '04'],
+      ['08', '06'], ['08', '08'], ['12', '04'], ['12', '06'], ['12', '08'],
+      ['12', '12'], ['16', '06'], ['16', '08'], ['16', '12'], ['16', '16'],
+      ['20', '12'], ['20', '16'], ['20', '20'], ['24', '12'], ['24', '16'],
+      ['24', '20'], ['24', '24'], ['32', '24'], ['32', '32'],
     ],
   },
   {
@@ -170,9 +171,10 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Male NPTF × Female NPTF Reducer Bushing',
     pairs: [
       ['04', '02'], ['06', '02'], ['06', '04'], ['08', '02'], ['08', '04'],
-      ['08', '06'], ['12', '04'], ['12', '06'], ['12', '08'], ['16', '06'],
-      ['16', '08'], ['16', '12'], ['20', '12'], ['20', '16'], ['24', '16'],
-      ['24', '20'], ['32', '16'], ['32', '20'], ['32', '24'],
+      ['08', '06'], ['12', '04'], ['12', '06'], ['12', '08'], ['16', '04'],
+      ['16', '06'], ['16', '08'], ['16', '12'], ['20', '08'], ['20', '12'],
+      ['20', '16'], ['24', '16'], ['24', '20'], ['32', '16'], ['32', '20'],
+      ['32', '24'],
     ],
   },
   {
@@ -186,10 +188,12 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'ORFS / SAE ORB',
     connectionType: 'Male ORFS × Male SAE ORB / NPT Coupling',
     pairs: [
-      ['02', '02'], ['04', '02'], ['04', '04'], ['06', '04'], ['06', '06'],
-      ['06', '08'], ['08', '04'], ['08', '06'], ['08', '08'], ['10', '10'],
-      ['12', '08'], ['12', '10'], ['12', '12'], ['16', '12'], ['16', '16'],
-      ['20', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
+      ['02', '02'], ['04', '02'], ['04', '04'], ['04', '06'], ['06', '04'],
+      ['06', '06'], ['06', '08'], ['08', '04'], ['08', '06'], ['08', '08'],
+      ['08', '12'], ['10', '08'], ['10', '10'], ['12', '08'], ['12', '10'],
+      ['12', '12'], ['12', '16'], ['16', '12'], ['16', '16'], ['20', '12'],
+      ['20', '16'], ['20', '20'], ['24', '20'], ['24', '24'], ['32', '24'],
+      ['32', '32'],
     ],
   },
   {
@@ -203,10 +207,13 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: 'Female JIC × Male JIC Union / Reducer',
     pairs: [
-      ['04', '06'], ['06', '04'], ['08', '04'], ['08', '06'], ['08', '08'],
-      ['10', '06'], ['10', '08'], ['12', '06'], ['12', '08'], ['12', '10'],
-      ['12', '12'], ['16', '12'], ['16', '16'], ['20', '16'], ['20', '20'],
-      ['24', '16'], ['24', '20'], ['24', '24'],
+      ['04', '04'], ['04', '06'], ['06', '04'], ['06', '06'], ['06', '08'],
+      ['08', '04'], ['08', '06'], ['08', '08'], ['08', '10'], ['08', '12'],
+      ['10', '04'], ['10', '06'], ['10', '08'], ['10', '10'], ['12', '04'],
+      ['12', '06'], ['12', '08'], ['12', '10'], ['12', '12'], ['12', '16'],
+      ['16', '08'], ['16', '10'], ['16', '12'], ['16', '16'], ['20', '12'],
+      ['20', '16'], ['20', '20'], ['24', '16'], ['24', '20'], ['24', '24'],
+      ['32', '24'], ['32', '32'],
     ],
   },
   {
@@ -221,7 +228,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Female JIC 37° Cap',
     singlePort: true,
     pairs: [
-      ['02'], ['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32'],
+      ['02'], ['03'], ['04'], ['05'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32'],
     ],
   },
   {
@@ -236,13 +243,14 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Male JIC 37° × Male NPTF Pipe',
     pairs: [
       ['04', '02'], ['04', '04'], ['04', '06'], ['04', '08'],
+      ['05', '02'], ['05', '04'],
       ['06', '02'], ['06', '04'], ['06', '06'], ['06', '08'],
-      ['08', '04'], ['08', '06'], ['08', '08'], ['08', '12'], ['08', '16'],
+      ['08', '02'], ['08', '04'], ['08', '06'], ['08', '08'], ['08', '12'], ['08', '16'],
       ['10', '06'], ['10', '08'], ['10', '10'], ['10', '12'], ['10', '16'],
-      ['12', '08'], ['12', '12'], ['12', '16'],
-      ['16', '12'], ['16', '16'], ['16', '20'],
+      ['12', '04'], ['12', '06'], ['12', '08'], ['12', '12'], ['12', '16'],
+      ['16', '08'], ['16', '12'], ['16', '16'], ['16', '20'],
       ['20', '12'], ['20', '16'], ['20', '20'], ['20', '24'],
-      ['24', '20'], ['24', '24'], ['32', '32'],
+      ['24', '16'], ['24', '20'], ['24', '24'], ['32', '32'],
     ],
   },
   {
@@ -257,7 +265,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Male JIC 37° Plug',
     singlePort: true,
     pairs: [
-      ['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32'],
+      ['02'], ['03'], ['04'], ['05'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32'],
     ],
   },
   {
@@ -271,10 +279,11 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: 'Male JIC 37° × Male JIC 37° Union',
     pairs: [
-      ['04', '04'], ['06', '04'], ['06', '06'], ['08', '04'], ['08', '06'],
-      ['08', '08'], ['08', '10'], ['10', '08'], ['10', '10'], ['12', '08'],
-      ['12', '10'], ['12', '12'], ['16', '12'], ['16', '16'], ['20', '16'],
-      ['20', '20'], ['24', '20'], ['24', '24'], ['32', '32'],
+      ['02', '02'], ['03', '03'], ['04', '04'], ['05', '05'], ['06', '04'], ['06', '06'],
+      ['08', '04'], ['08', '06'], ['08', '08'], ['08', '10'], ['10', '06'], ['10', '08'],
+      ['10', '10'], ['12', '06'], ['12', '08'], ['12', '10'], ['12', '12'], ['16', '08'],
+      ['16', '10'], ['16', '12'], ['16', '16'], ['20', '12'], ['20', '16'], ['20', '20'],
+      ['24', '16'], ['24', '20'], ['24', '24'], ['32', '24'], ['32', '32'],
     ],
   },
   {
@@ -288,12 +297,14 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37° / SAE ORB',
     connectionType: 'Male JIC 37° × Male SAE ORB',
     pairs: [
-      ['04', '04'], ['04', '06'], ['04', '08'], ['06', '04'], ['06', '06'], ['06', '08'],
-      ['08', '06'], ['08', '08'], ['08', '10'], ['08', '12'],
-      ['10', '08'], ['10', '10'], ['10', '12'],
-      ['12', '08'], ['12', '10'], ['12', '12'], ['12', '16'],
-      ['16', '12'], ['16', '16'], ['16', '20'],
-      ['20', '16'], ['20', '20'], ['20', '24'], ['24', '24'],
+      ['04', '02'], ['04', '04'], ['04', '06'], ['04', '08'], ['05', '05'],
+      ['06', '04'], ['06', '05'], ['06', '06'], ['06', '08'], ['06', '10'],
+      ['08', '04'], ['08', '06'], ['08', '08'], ['08', '10'], ['08', '12'],
+      ['10', '06'], ['10', '08'], ['10', '10'], ['10', '12'],
+      ['12', '06'], ['12', '08'], ['12', '10'], ['12', '12'], ['12', '16'],
+      ['14', '14'], ['16', '08'], ['16', '10'], ['16', '12'], ['16', '16'], ['16', '20'],
+      ['20', '12'], ['20', '16'], ['20', '20'], ['20', '24'],
+      ['24', '16'], ['24', '20'], ['24', '24'], ['32', '32'],
     ],
   },
   {
@@ -307,7 +318,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: 'Male JIC 37° Bulkhead Union',
     singlePort: true,
-    pairs: [['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24']],
+    pairs: [['04'], ['05'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24']],
   },
   {
     cPrefix: 'C3507',
@@ -319,7 +330,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     angle: '90°',
     threadType: 'NPT',
     connectionType: '90° Female NPTF Elbow',
-    pairs: [['02', '02'], ['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16'], ['20', '20']],
+    pairs: [['02', '02'], ['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32']],
   },
   {
     cPrefix: 'C3708',
@@ -331,7 +342,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     angle: '90°',
     threadType: 'NPT',
     connectionType: '90° Male/Female NPTF Street Elbow',
-    pairs: [['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16']],
+    pairs: [['02', '02'], ['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32']],
   },
   {
     cPrefix: 'C3709',
@@ -343,7 +354,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     angle: '90°',
     threadType: 'NPT',
     connectionType: 'Female NPTF Pipe Tee',
-    pairs: [['02', '02'], ['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16'], ['24', '24'], ['32', '32']],
+    pairs: [['02', '02'], ['04', '04'], ['06', '06'], ['08', '08'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32']],
   },
   {
     cPrefix: 'C5355',
@@ -356,9 +367,10 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37° / NPT',
     connectionType: '45° Male JIC × Male NPTF Elbow',
     pairs: [
-      ['04', '02'], ['04', '04'], ['06', '04'], ['06', '06'],
-      ['08', '06'], ['08', '08'], ['08', '12'], ['10', '08'],
-      ['12', '08'], ['12', '12'], ['16', '16'], ['20', '20'],
+      ['04', '02'], ['04', '04'], ['04', '06'], ['06', '02'], ['06', '04'], ['06', '06'],
+      ['06', '08'], ['08', '04'], ['08', '06'], ['08', '08'], ['08', '12'], ['10', '06'],
+      ['10', '08'], ['10', '12'], ['12', '08'], ['12', '12'], ['12', '16'], ['16', '12'],
+      ['16', '16'], ['20', '20'], ['24', '24'],
     ],
   },
   {
@@ -372,9 +384,10 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37° / SAE ORB',
     connectionType: '45° Male JIC × Male SAE ORB Elbow',
     pairs: [
-      ['04', '02'], ['04', '04'], ['06', '04'], ['06', '06'],
-      ['08', '08'], ['08', '12'], ['10', '10'], ['12', '08'],
-      ['12', '12'], ['16', '16'], ['20', '20'],
+      ['04', '02'], ['04', '04'], ['04', '06'], ['06', '04'], ['06', '06'], ['06', '08'],
+      ['08', '06'], ['08', '08'], ['08', '10'], ['08', '12'], ['10', '08'], ['10', '10'],
+      ['10', '12'], ['12', '08'], ['12', '10'], ['12', '12'], ['12', '16'], ['16', '12'],
+      ['16', '16'], ['20', '20'], ['24', '24'],
     ],
   },
   {
@@ -388,9 +401,10 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37° / NPT',
     connectionType: '90° Male JIC × Male NPTF Elbow',
     pairs: [
-      ['04', '02'], ['04', '04'], ['04', '06'], ['06', '04'], ['06', '06'], ['06', '08'],
-      ['08', '06'], ['08', '08'], ['08', '10'], ['10', '08'], ['10', '10'],
-      ['12', '08'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
+      ['04', '02'], ['04', '04'], ['04', '06'], ['06', '02'], ['06', '04'], ['06', '06'], ['06', '08'],
+      ['08', '04'], ['08', '06'], ['08', '08'], ['08', '10'], ['08', '12'], ['10', '06'], ['10', '08'],
+      ['10', '10'], ['10', '12'], ['12', '06'], ['12', '08'], ['12', '12'], ['12', '16'],
+      ['16', '12'], ['16', '16'], ['20', '16'], ['20', '20'], ['24', '20'], ['24', '24'], ['32', '32'],
     ],
   },
   {
@@ -404,8 +418,9 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: '90° Male JIC × Female JIC Swivel Elbow',
     pairs: [
-      ['04', '04'], ['06', '06'], ['08', '06'], ['08', '08'],
-      ['10', '10'], ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
+      ['04', '04'], ['05', '05'], ['06', '04'], ['06', '06'], ['08', '06'], ['08', '08'],
+      ['08', '10'], ['10', '08'], ['10', '10'], ['12', '10'], ['12', '12'], ['16', '12'],
+      ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
     ],
   },
   {
@@ -420,7 +435,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     connectionType: 'Male JIC 37° Union Tee',
     pairs: [
       ['04', '04'], ['06', '06'], ['08', '08'], ['10', '10'],
-      ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'],
+      ['12', '12'], ['16', '16'], ['20', '20'], ['24', '24'], ['32', '32'],
     ],
   },
   {
@@ -434,7 +449,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: 'JIC 37° Swivel Nut Run Tee',
     singlePort: true,
-    pairs: [['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24']],
+    pairs: [['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32']],
   },
   {
     cPrefix: 'C5707',
@@ -447,7 +462,7 @@ const WEATHERHEAD_SERIES: WeatherheadSeriesDef[] = [
     threadType: 'JIC 37°',
     connectionType: 'JIC 37° Swivel Nut Branch Tee',
     singlePort: true,
-    pairs: [['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24']],
+    pairs: [['04'], ['06'], ['08'], ['10'], ['12'], ['16'], ['20'], ['24'], ['32']],
   },
 ];
 
@@ -539,7 +554,7 @@ const INTERTRACO_FERRULES: IntertracoFerruleDef[] = [
     hazmatSuffix: '',
     title: 'Intertraco External-Skive High-Pressure Interlock Ferrule (R13/R15)',
     hoseType: '6-Spiral External Skive Interlock (R13/R15)',
-    dashes: ['06', '08', '12', '16', '20', '24', '32'],
+    dashes: ['06', '08', '10', '12', '16', '20', '24', '32'],
     extraHazmatMap: {
       '20': ['D660022-20NS', 'D660022-20'],
     },
@@ -550,7 +565,7 @@ const INTERTRACO_FERRULES: IntertracoFerruleDef[] = [
     hazmatSuffix: '',
     title: 'Intertraco No-Skive Thermoplastic / Push-Lock Ferrule (R7/R8/R6)',
     hoseType: 'Thermoplastic Hose (SAE 100R7/R8/R6)',
-    dashes: ['04', '05', '06', '08', '10', '12', '16'],
+    dashes: ['02', '03', '04', '05', '06', '08', '10', '12', '16'],
   },
   {
     series: 'S0210',
@@ -558,7 +573,7 @@ const INTERTRACO_FERRULES: IntertracoFerruleDef[] = [
     hazmatSuffix: '',
     title: 'Intertraco Standard Skive Wire-Braid Ferrule (1ST/2ST/R1A/R2A)',
     hoseType: '1-Wire / 2-Wire Skive (1ST/2ST)',
-    dashes: ['04', '06', '08', '10', '12', '16', '20', '24', '32'],
+    dashes: ['03', '04', '05', '06', '08', '10', '12', '16', '20', '24', '32'],
   },
 ];
 
@@ -604,8 +619,9 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     }
   }
 
-  // Intertraco B-Series Hose Inserts matching Hazmat BSPF, JICF, ORFSF, METF, FL3, FL6
+  // Intertraco B-Series Hose Inserts matching Hazmat BSPF, BSPM, JICF, JICM, ORFSF, ORFSM, METF, METM, FL3, FL6
   const insertDashes = ['04', '06', '08', '10', '12', '16', '20', '24', '32'];
+  const insertDashesExtended = ['03', '04', '05', '06', '08', '10', '12', '16', '20', '24', '32'];
   const insertSpecs: Array<{
     prefix: string;
     hazPrefix: string;
@@ -616,7 +632,7 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     threadType: string;
     connectionType: string;
     title: string;
-    dashes: string[];
+    pairs: Array<[string, string]>;
   }> = [
     {
       prefix: 'FJH11B',
@@ -628,7 +644,11 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'JIC 37°',
       connectionType: 'Female JIC 37° Swivel',
       title: 'Intertraco B-Series JIC 37° Female Swivel Straight Hose Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashesExtended.map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '04'], ['06', '08'], ['08', '06'], ['08', '10'],
+        ['10', '08'], ['10', '12'], ['12', '10'], ['12', '16'], ['16', '12'], ['16', '20'], ['20', '16'],
+      ],
     },
     {
       prefix: 'FJH41B',
@@ -640,7 +660,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'JIC 37°',
       connectionType: 'Female JIC 37° Swivel 45°',
       title: 'Intertraco B-Series JIC 37° Female Swivel 45° Elbow Hose Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashes.map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'], ['16', '20'],
+      ],
     },
     {
       prefix: 'FJH91B',
@@ -652,7 +675,25 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'JIC 37°',
       connectionType: 'Female JIC 37° Swivel 90°',
       title: 'Intertraco B-Series JIC 37° Female Swivel 90° Elbow Hose Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashes.map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['10', '12'], ['12', '16'], ['16', '20'],
+      ],
+    },
+    {
+      prefix: 'MJ10B',
+      hazPrefix: 'JICM',
+      hazAngle: '',
+      angle: 'Straight',
+      category: 'JIC',
+      subcategory: 'JIC fittings',
+      threadType: 'JIC 37°',
+      connectionType: 'Male JIC 37° Flare',
+      title: 'Intertraco B-Series JIC 37° Male Rigid Straight Hose Insert',
+      pairs: [
+        ...['03', '04', '05', '06', '08', '10', '12', '16', '20', '24'].map((d): [string, string] => [d, d]),
+        ['03', '04'], ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
     },
     {
       prefix: 'FB13B',
@@ -664,7 +705,11 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'BSPP',
       connectionType: 'Female BSPP 60° Cone Swivel',
       title: 'Intertraco B-Series BSPP 60° Cone Female Swivel Straight Hose Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashesExtended.map((d): [string, string] => [d, d]),
+        ['03', '04'], ['04', '06'], ['06', '04'], ['06', '08'], ['08', '06'],
+        ['08', '10'], ['10', '12'], ['12', '16'],
+      ],
     },
     {
       prefix: 'FB43B',
@@ -676,7 +721,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'BSPP',
       connectionType: 'Female BSPP 60° Cone Swivel 45°',
       title: 'Intertraco B-Series BSPP 60° Cone Female Swivel 45° Elbow Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashes.map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
     },
     {
       prefix: 'FB93B',
@@ -688,7 +736,25 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'BSPP',
       connectionType: 'Female BSPP 60° Cone Swivel 90°',
       title: 'Intertraco B-Series BSPP 60° Cone Female Swivel 90° Elbow Insert',
-      dashes: insertDashes,
+      pairs: [
+        ...insertDashes.map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
+    },
+    {
+      prefix: 'MB10B',
+      hazPrefix: 'BSPM',
+      hazAngle: '',
+      angle: 'Straight',
+      category: 'BSP',
+      subcategory: 'BSP fittings',
+      threadType: 'BSPP',
+      connectionType: 'Male BSPP 60° Cone Rigid',
+      title: 'Intertraco B-Series BSPP 60° Cone Male Straight Hose Insert',
+      pairs: [
+        ...insertDashesExtended.map((d): [string, string] => [d, d]),
+        ['03', '04'], ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
     },
     {
       prefix: 'OR13B',
@@ -700,7 +766,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'ORFS',
       connectionType: 'Female ORFS Flat-Face Swivel',
       title: 'Intertraco B-Series ORFS Female Swivel Straight Hose Insert',
-      dashes: ['04', '06', '08', '10', '12', '16', '20', '24'],
+      pairs: [
+        ...['04', '06', '08', '10', '12', '16', '20', '24'].map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['10', '12'], ['12', '16'], ['16', '20'], ['20', '24'],
+      ],
     },
     {
       prefix: 'OR43B',
@@ -712,7 +781,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'ORFS',
       connectionType: 'Female ORFS Flat-Face Swivel 45°',
       title: 'Intertraco B-Series ORFS Female Swivel 45° Elbow Hose Insert',
-      dashes: ['04', '06', '08', '10', '12', '16', '20', '24'],
+      pairs: [
+        ...['04', '06', '08', '10', '12', '16', '20', '24'].map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
     },
     {
       prefix: 'OR93B',
@@ -724,7 +796,22 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'ORFS',
       connectionType: 'Female ORFS Flat-Face Swivel 90°',
       title: 'Intertraco B-Series ORFS Female Swivel 90° Elbow Hose Insert',
-      dashes: ['04', '06', '08', '10', '12', '16', '20', '24'],
+      pairs: [
+        ...['04', '06', '08', '10', '12', '16', '20', '24'].map((d): [string, string] => [d, d]),
+        ['04', '06'], ['06', '08'], ['08', '10'], ['12', '16'],
+      ],
+    },
+    {
+      prefix: 'FOM19B',
+      hazPrefix: 'ORFSM',
+      hazAngle: '',
+      angle: 'Straight',
+      category: 'ORFS',
+      subcategory: 'ORFS fittings',
+      threadType: 'ORFS',
+      connectionType: 'Male ORFS Flat-Face Rigid',
+      title: 'Intertraco B-Series ORFS Male Straight Hose Insert (OM19B)',
+      pairs: ['04', '06', '08', '10', '12', '16', '20', '24'].map((d): [string, string] => [d, d]),
     },
     {
       prefix: 'AX10B',
@@ -736,7 +823,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'SAE Code 61',
       connectionType: '4-Bolt Flange Code 61 (3000 PSI)',
       title: 'Intertraco B-Series SAE Code 61 (3000 PSI) Straight Flange Head',
-      dashes: ['08', '10', '12', '16', '20', '24', '32'],
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32', '40', '48'].map((d): [string, string] => [d, d]),
+        ['08', '12'], ['12', '16'], ['16', '20'], ['20', '24'], ['24', '32'],
+      ],
     },
     {
       prefix: 'AX40B',
@@ -748,7 +838,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'SAE Code 61',
       connectionType: '4-Bolt Flange Code 61 45° Elbow',
       title: 'Intertraco B-Series SAE Code 61 (3000 PSI) 45° Elbow Flange Head',
-      dashes: ['08', '10', '12', '16', '20', '24', '32'],
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32'].map((d): [string, string] => [d, d]),
+        ['08', '12'], ['12', '16'], ['16', '20'], ['20', '24'], ['24', '32'],
+      ],
     },
     {
       prefix: 'AX90B',
@@ -760,7 +853,10 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'SAE Code 61',
       connectionType: '4-Bolt Flange Code 61 90° Elbow',
       title: 'Intertraco B-Series SAE Code 61 (3000 PSI) 90° Elbow Flange Head',
-      dashes: ['08', '10', '12', '16', '20', '24', '32'],
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32'].map((d): [string, string] => [d, d]),
+        ['08', '12'], ['12', '16'], ['16', '20'], ['20', '24'], ['24', '32'],
+      ],
     },
     {
       prefix: 'AX12B',
@@ -772,22 +868,55 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       threadType: 'SAE Code 62',
       connectionType: '4-Bolt Heavy Flange Code 62 (6000 PSI)',
       title: 'Intertraco B-Series SAE Code 62 (6000 PSI) Straight Heavy Flange',
-      dashes: ['08', '12', '16', '20', '24', '32'],
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32'].map((d): [string, string] => [d, d]),
+        ['12', '16'], ['16', '20'], ['20', '24'], ['24', '32'],
+      ],
+    },
+    {
+      prefix: 'AX42B',
+      hazPrefix: 'FL6',
+      hazAngle: '45',
+      angle: '45°',
+      category: 'SAE flange (C62)',
+      subcategory: 'SAE Code 62 flanges',
+      threadType: 'SAE Code 62',
+      connectionType: '4-Bolt Heavy Flange Code 62 45° Elbow',
+      title: 'Intertraco B-Series SAE Code 62 (6000 PSI) 45° Elbow Heavy Flange',
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32'].map((d): [string, string] => [d, d]),
+        ['12', '16'], ['16', '20'], ['20', '24'],
+      ],
+    },
+    {
+      prefix: 'AX92B',
+      hazPrefix: 'FL6',
+      hazAngle: '90',
+      angle: '90°',
+      category: 'SAE flange (C62)',
+      subcategory: 'SAE Code 62 flanges',
+      threadType: 'SAE Code 62',
+      connectionType: '4-Bolt Heavy Flange Code 62 90° Elbow',
+      title: 'Intertraco B-Series SAE Code 62 (6000 PSI) 90° Elbow Heavy Flange',
+      pairs: [
+        ...['08', '10', '12', '16', '20', '24', '32'].map((d): [string, string] => [d, d]),
+        ['12', '16'], ['16', '20'], ['20', '24'],
+      ],
     },
   ];
 
   for (const ins of insertSpecs) {
-    for (const d of ins.dashes) {
-      const code = `${ins.prefix}-${d}-${d}`;
-      const hazCand = `${ins.hazPrefix}${ins.hazAngle}${d}${d}`;
+    for (const [hose, end] of ins.pairs) {
+      const code = `${ins.prefix}-${hose}-${end}`;
+      const hazCand = `${ins.hazPrefix}${ins.hazAngle}${end}${hose}`;
       const { hazmatCode, jachrisCode } = findStockedHazmatCode([hazCand], hazmatIndex);
-      const sizeLbl = DASH_SIZE_LABEL[d] || `-${d}`;
+      const sizeLbl = fmtSizeShort(hose, end);
 
       out.push({
         jachrisCode: '',
         regularCode: code,
         category: ins.category,
-        description: `${ins.title} ${sizeLbl}${hazmatCode ? ` · Hazmat ${hazmatCode}` : ''}`.slice(0, 500),
+        description: `${ins.title} ${fmtSizePair(hose, end)}${hazmatCode ? ` · Hazmat ${hazmatCode}` : ''}`.slice(0, 500),
         size: sizeLbl,
         angle: ins.angle,
         hoseType: 'Universal Two-Piece Hose Insert (B-Series)',
@@ -877,6 +1006,39 @@ function buildIntertracoInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
         uom: 'EA',
       });
     }
+
+    // Intertraco Metric Male B-Series Inserts (ML10B Light / MS10B Heavy)
+    const maleCode = `${mp.series === 'L' ? 'ML10B' : 'MS10B'}-${mp.hose}-${mp.tube}`;
+    const maleHazCand = `METM${mp.tube}${mp.series}${mp.hose}`;
+    const { hazmatCode: maleHaz, jachrisCode: maleJach } = findStockedHazmatCode([maleHazCand], hazmatIndex);
+    const maleThreadSpec =
+      mp.series === 'L' ? DIN_TUBE_TO_THREAD_L[mp.tube] || `${mp.tube}L` : DIN_TUBE_TO_THREAD_S[mp.tube] || `${mp.tube}S`;
+    const maleDinLabel = mp.series === 'L' ? 'DIN Light Series (CEL)' : 'DIN Heavy Series (CES)';
+    out.push({
+      jachrisCode: '',
+      regularCode: maleCode,
+      category: 'DIN',
+      description: `Intertraco B-Series ${maleDinLabel} Male ${maleThreadSpec} × ${DASH_INCH[mp.hose] || `-${mp.hose}`} Hose Straight${
+        maleHaz ? ` · Hazmat ${maleHaz}` : ''
+      }`.slice(0, 500),
+      size: `${mp.tube}mm × ${DASH_SIZE_LABEL[mp.hose] || `-${mp.hose}`}`,
+      angle: 'Straight',
+      hoseType: 'Universal Two-Piece Hose Insert (B-Series)',
+      gatesCode: '',
+      supplierItemCode: maleHaz,
+      threadType: mp.series === 'L' ? 'DIN Light Series' : 'DIN Heavy Series',
+      connectionType: `Male DIN 24° Cone (${mp.series})`,
+      technicalNotes: `Intertraco Metric ${maleDinLabel} Male · Thread ${maleThreadSpec}${
+        maleHaz
+          ? ` · Matches Hazmat ${maleHaz}${maleJach ? ` (${maleJach})` : ''}`
+          : ` · Matches Hazmat METM${mp.tube}${mp.series} series`
+      }`.slice(0, 1500),
+      isSample: false,
+      mainCategory: 'Hydraulic fittings and adapters',
+      subcategory: 'DIN fittings',
+      brand: 'Intertraco',
+      uom: 'EA',
+    });
   }
 
   return out;
@@ -932,11 +1094,14 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     });
   };
 
-  // Missing BSP jump/straight sizes in HAW catalogue
-  for (const [end, hose] of [
-    ['04', '06'], ['06', '04'], ['06', '08'], ['08', '04'], ['10', '08'],
-    ['12', '08'], ['16', '10'], ['16', '12'], ['20', '16'], ['24', '20'], ['32', '24'],
-  ]) {
+  // Full standard & jump BSP sizes in HAW catalogue (pushHaw skips any exact Hazmat Stock code duplicates)
+  const hawStdDashes = ['04', '06', '08', '10', '12', '16', '20', '24', '32'];
+  const hawBspPairs: Array<[string, string]> = [
+    ...hawStdDashes.map((d): [string, string] => [d, d]),
+    ['04', '06'], ['06', '04'], ['06', '08'], ['08', '04'], ['08', '06'], ['10', '08'],
+    ['12', '08'], ['12', '10'], ['16', '10'], ['16', '12'], ['20', '16'], ['24', '20'], ['32', '24'],
+  ];
+  for (const [end, hose] of hawBspPairs) {
     for (const [angCode, angLbl] of [['', 'Straight'], ['45', '45° Elbow'], ['90', '90° Elbow']] as const) {
       const code = angCode ? `BSPF${angCode}-${end}-${hose}` : `BSPF-${end}-${hose}`;
       pushHaw({
@@ -954,7 +1119,8 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
   }
 
   for (const [end, hose] of [
-    ['10', '10'], ['12', '08'], ['12', '12'], ['16', '12'], ['16', '16'], ['24', '24'], ['32', '32'],
+    ...hawStdDashes.map((d): [string, string] => [d, d]),
+    ['06', '04'], ['08', '06'], ['12', '08'], ['16', '12'], ['20', '16'],
   ]) {
     pushHaw({
       code: `BSPM-${end}-${hose}`,
@@ -969,9 +1135,12 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     });
   }
 
-  // Missing JIC male/female jump sizes
+  // Full standard & jump JIC male/female sizes
   for (const [end, hose] of [
-    ['04', '06'], ['06', '08'], ['08', '04'], ['08', '10'], ['10', '06'], ['10', '12'], ['12', '10'], ['16', '10'], ['20', '12'],
+    ...hawStdDashes.map((d): [string, string] => [d, d]),
+    ['04', '06'], ['06', '04'], ['06', '08'], ['08', '04'], ['08', '06'], ['08', '10'],
+    ['10', '06'], ['10', '08'], ['10', '12'], ['12', '08'], ['12', '10'], ['12', '16'],
+    ['16', '10'], ['16', '12'], ['20', '12'], ['20', '16'], ['24', '20'],
   ]) {
     pushHaw({
       code: `JICF-${end}-${hose}`,
@@ -983,6 +1152,17 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hoseType: 'Wire Braid / Spiral Hose Insert',
       threadType: 'JIC 37°',
       connectionType: 'Female JIC 37° Swivel',
+    });
+    pushHaw({
+      code: `JICF45-${end}-${hose}`,
+      category: 'JIC',
+      subcategory: 'JIC fittings',
+      description: `HAW JIC 37° Female Swivel 45° Elbow Hose Insert ${fmtSizePair(end, hose)}`,
+      size: fmtSizeShort(end, hose),
+      angle: '45°',
+      hoseType: 'Wire Braid / Spiral Hose Insert',
+      threadType: 'JIC 37°',
+      connectionType: 'Female JIC 37° Swivel 45°',
     });
     pushHaw({
       code: `JICF90-${end}-${hose}`,
@@ -1008,9 +1188,13 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
     });
   }
 
-  // Missing ORFS jump/size combinations
+  // Full standard & jump ORFS combinations (-04 to -24)
+  const hawOrfsDashes = ['04', '06', '08', '10', '12', '16', '20', '24'];
   for (const [end, hose] of [
-    ['04', '06'], ['06', '08'], ['08', '04'], ['08', '10'], ['10', '12'], ['12', '16'], ['16', '20'], ['20', '12'],
+    ...hawOrfsDashes.map((d): [string, string] => [d, d]),
+    ['04', '06'], ['06', '08'], ['08', '04'], ['08', '06'], ['08', '10'],
+    ['10', '08'], ['10', '12'], ['12', '08'], ['12', '10'], ['12', '16'],
+    ['16', '12'], ['16', '20'], ['20', '12'], ['20', '16'],
   ]) {
     for (const [angCode, angLbl] of [['', 'Straight'], ['45', '45° Elbow'], ['90', '90° Elbow']] as const) {
       const code = angCode ? `ORFSF${angCode}-${end}-${hose}` : `ORFSF-${end}-${hose}`;
@@ -1026,11 +1210,25 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
         connectionType: 'Female ORFS Swivel',
       });
     }
+    pushHaw({
+      code: `ORFSM-${end}-${hose}`,
+      category: 'ORFS',
+      subcategory: 'ORFS fittings',
+      description: `HAW ORFS Flat-Face Male Rigid Straight ${fmtSizePair(end, hose)}`,
+      size: fmtSizeShort(end, hose),
+      angle: 'Straight',
+      hoseType: 'Wire Braid / Spiral Hose Insert',
+      threadType: 'ORFS',
+      connectionType: 'Male ORFS Rigid',
+    });
   }
 
-  // Missing SAE Code 61 (FL3) & Code 62 (FL6) flange jump sizes
+  // Full SAE Code 61 (FL3) & Code 62 (FL6) flange straight & jump sizes (-08 to -32)
+  const hawFlangeDashes = ['08', '10', '12', '16', '20', '24', '32'];
   for (const [fl, hose] of [
-    ['08', '06'], ['08', '10'], ['10', '08'], ['12', '10'], ['16', '10'], ['20', '16'], ['32', '24'],
+    ...hawFlangeDashes.map((d): [string, string] => [d, d]),
+    ['08', '06'], ['08', '10'], ['10', '08'], ['12', '08'], ['12', '10'], ['12', '16'],
+    ['16', '10'], ['16', '12'], ['16', '20'], ['20', '16'], ['20', '24'], ['24', '20'], ['24', '32'], ['32', '24'],
   ]) {
     for (const [angCode, angLbl] of [['', 'Straight'], ['45', '45° Elbow'], ['90', '90° Elbow']] as const) {
       pushHaw({
@@ -1048,7 +1246,8 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
   }
 
   for (const [fl, hose] of [
-    ['08', '08'], ['10', '10'], ['12', '08'], ['12', '16'], ['16', '20'], ['20', '24'], ['32', '24'],
+    ...hawFlangeDashes.map((d): [string, string] => [d, d]),
+    ['10', '08'], ['12', '08'], ['12', '16'], ['16', '12'], ['16', '20'], ['20', '16'], ['20', '24'], ['24', '20'], ['32', '24'],
   ]) {
     for (const [angCode, angLbl] of [['', 'Straight'], ['45', '45° Elbow'], ['90', '90° Elbow']] as const) {
       pushHaw({
@@ -1067,8 +1266,9 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
 
   // D1BJ (JIC Male × BSPP Male), D1BJ90, D1B (BSPT/BSP Male), BF (BSPP M×F), KOMF (Komatsu 30°)
   for (const [jic, bsp] of [
-    ['04', '04'], ['06', '06'], ['08', '08'], ['12', '08'], ['12', '12'],
-    ['08', '10'], ['10', '04'], ['16', '08'], ['16', '16'], ['20', '24'], ['24', '16'], ['32', '24'],
+    ...hawStdDashes.map((d): [string, string] => [d, d]),
+    ['04', '02'], ['06', '04'], ['08', '06'], ['08', '10'], ['10', '04'], ['10', '08'],
+    ['12', '08'], ['12', '16'], ['16', '08'], ['16', '12'], ['20', '16'], ['20', '24'], ['24', '16'], ['32', '24'],
   ]) {
     const straightCode = `D1BJ-${jic}-${bsp}`;
     pushHaw({
@@ -1098,8 +1298,9 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
   }
 
   for (const [a, b] of [
-    ['04', '02'], ['04', '06'], ['08', '06'], ['08', '12'], ['10', '08'], ['10', '10'],
-    ['12', '04'], ['16', '12'], ['20', '16'], ['24', '20'],
+    ...['02', ...hawStdDashes].map((d): [string, string] => [d, d]),
+    ['04', '02'], ['04', '06'], ['06', '04'], ['06', '08'], ['08', '04'], ['08', '06'], ['08', '12'],
+    ['10', '08'], ['12', '04'], ['12', '08'], ['16', '12'], ['20', '16'], ['24', '20'],
   ]) {
     pushHaw({
       code: `D1B-${a}-${b}`,
@@ -1139,6 +1340,17 @@ function buildHawInputs(hazmatIndex?: HazmatIndex): FittingInput[] {
       hoseType: 'Wire Braid / Spiral Hose Insert',
       threadType: 'Komatsu metric 30°',
       connectionType: 'Female Komatsu 30° Flare Swivel',
+    });
+    pushHaw({
+      code: `KOMF45-${d}-${d}`,
+      category: 'Komatsu / Japanese cone',
+      subcategory: 'Komatsu 30° flare fittings',
+      description: `HAW Komatsu Metric 30° Flare Female Swivel 45° Elbow ${fmtSizePair(d)}`,
+      size: DASH_SIZE_LABEL[d] || `-${d}`,
+      angle: '45°',
+      hoseType: 'Wire Braid / Spiral Hose Insert',
+      threadType: 'Komatsu metric 30°',
+      connectionType: 'Female Komatsu 30° Flare 45° Elbow',
     });
     pushHaw({
       code: `KOMF90-${d}-${d}`,

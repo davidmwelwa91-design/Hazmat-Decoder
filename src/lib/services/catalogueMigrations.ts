@@ -2240,4 +2240,162 @@ export async function syncOemAndPeerBrandsCatalog(
   };
 }
 
+export interface GatesAndJachrisExpandedSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  skippedDuplicates: number;
+  gatesCount: number;
+  jachrisCount: number;
+  totalCatalogItems: number;
+}
+
+/**
+ * Idempotently merges expanded Gates (ferrules, hoses, MegaCrimp/GlobalSpiral couplings)
+ * and Jachris adapter dash sizes into `fittings` without overwriting existing Hazmat
+ * `supplierItemCode`, Mining Stock links, or peer OEM brand records.
+ */
+export async function syncGatesAndJachrisExpandedCatalog(
+  existingCatalogue: FittingRecord[],
+  existingHazmatStock: HazmatStockRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<GatesAndJachrisExpandedSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
+
+  onProgress?.('Loading expanded Gates & Jachris manufacturer dash catalogues...', 0, 1);
+
+  const [masterStockRaw, expandedModule] = await Promise.all([
+    loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
+    import('../../data/gatesAndJachrisExpandedCatalogue'),
+  ]);
+
+  let masterStock = masterStockRaw;
+  if (masterStock.length === 0 && existingHazmatStock.length > 0) {
+    masterStock = buildHazmatMasterList(existingHazmatStock);
+  }
+
+  const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
+  const brandItems = expandedModule.buildGatesAndJachrisExpandedInputs(masterStock);
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const byBrandCompact = new Map<string, FittingRecord>();
+  const byPrimaryCompact = new Map<string, FittingRecord>();
+
+  for (const rec of nonSample) {
+    const brandUp = normalizeBrandName(rec.brand).toUpperCase();
+    for (const raw of [rec.regularCode, rec.jachrisCode, rec.supplierItemCode, rec.gatesCode]) {
+      const cmp = compactCode(raw);
+      if (!cmp) continue;
+      if (brandUp && !isGenericBrandLabel(brandUp) && !byBrandCompact.has(`${brandUp}|${cmp}`)) {
+        byBrandCompact.set(`${brandUp}|${cmp}`, rec);
+      }
+      if (!byPrimaryCompact.has(cmp) && (raw === rec.regularCode || raw === rec.jachrisCode || brandUp === 'GATES' || brandUp === 'JACHRIS' || isGenericBrandLabel(brandUp))) {
+        byPrimaryCompact.set(cmp, rec);
+      }
+    }
+  }
+
+  const updatesById = new Map<string, FittingInput>();
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of brandItems) {
+    const brandUp = normalizeBrandName(item.brand).toUpperCase();
+    const cmpReg = compactCode(item.regularCode);
+    const cmpJach = compactCode(item.jachrisCode);
+    const cmpSup = compactCode(item.supplierItemCode);
+
+    let existing: FittingRecord | undefined =
+      (cmpReg ? byBrandCompact.get(`${brandUp}|${cmpReg}`) : undefined) ||
+      (cmpJach ? byBrandCompact.get(`${brandUp}|${cmpJach}`) : undefined) ||
+      (cmpSup ? byBrandCompact.get(`${brandUp}|${cmpSup}`) : undefined);
+
+    if (!existing && cmpReg) {
+      const candidate = byPrimaryCompact.get(cmpReg) || (cmpJach ? byPrimaryCompact.get(cmpJach) : undefined);
+      if (candidate) {
+        const candBrandUp = normalizeBrandName(candidate.brand).toUpperCase();
+        if (isGenericBrandLabel(candBrandUp) || candBrandUp === brandUp) {
+          existing = candidate;
+        }
+      }
+    }
+
+    if (existing) {
+      const merged = mergeFittingFields(existing, item, {
+        overwriteAuthoritativeSpecs:
+          normalizeBrandName(existing.brand).toUpperCase() === brandUp ||
+          isGenericBrandLabel(existing.brand),
+      });
+      if (fittingInputSignature(merged) !== fittingInputSignature(sanitizeFittingInput(existing))) {
+        updatesById.set(existing.id, merged);
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    if (!item.supplierItemCode && hazmatIndex && cmpReg) {
+      const hit = hazmatIndex.byCode.get(cmpReg)?.[0];
+      const rawHaz = (hit?.hazmatCode || '').trim();
+      const rawStk = (hit?.stockCode || '').trim();
+      const resolvedHaz = !isGenericHazmatLabel(rawHaz) ? rawHaz : rawStk;
+      if (resolvedHaz && !isGenericHazmatLabel(resolvedHaz)) {
+        item.supplierItemCode = resolvedHaz.slice(0, 80);
+      }
+    }
+
+    toInsert.push(item);
+  }
+
+  const updates = Array.from(updatesById.entries()).map(([id, data]) => ({ id, data }));
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Enriching Gates & Jachris dash records',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      nonSample,
+      (processed, total) =>
+        onProgress?.('Adding verified Gates & Jachris dash sizes', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  if (updates.length > 0 || inserted > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    skippedDuplicates,
+    gatesCount: brandItems.filter((i) => i.brand === 'Gates').length,
+    jachrisCount: brandItems.filter((i) => i.brand === 'Jachris').length,
+    totalCatalogItems: brandItems.length,
+  };
+}
+
+
 

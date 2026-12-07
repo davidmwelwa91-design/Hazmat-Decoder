@@ -316,14 +316,72 @@ export function expandCodeAliases(raw: string): string[] {
       out.add(`XC2${xc2Match[1]}`);
     }
 
-    // Komatsu KOMF dash padding (KOMF-8-8 <-> KOMF0808) & Gates FKX
+    // Komatsu KOMF dash padding (KOMF-8-8 <-> KOMF0808) & Gates FKX (G / GS / GSP)
     const komfMatch = n.replace(/\s+/g, '').match(/^KOMF-?(45|90)?-?(\d{1,2})-?(\d{1,2})$/);
     if (komfMatch) {
       const ang = komfMatch[1] || '';
       const aPad = komfMatch[2].padStart(2, '0');
       const bPad = komfMatch[3].padStart(2, '0');
+      const aNum = String(Number(komfMatch[2]));
+      const bNum = String(Number(komfMatch[3]));
       out.add(`KOMF${ang}${aPad}${bPad}`);
       if (ang) out.add(`KOMF${ang}-${aPad}${bPad}`);
+      if (aNum === bNum) {
+        out.add(`${aNum}G-${bNum}FKX${ang}`);
+        out.add(`${aNum}G${bNum}FKX${ang}`);
+        if (Number(aNum) >= 6) {
+          const gsSfx = Number(aNum) >= 24 ? 'GSP' : 'GS';
+          out.add(`${aNum}${gsSfx}-${bNum}FKX${ang}`);
+          out.add(`${aNum}${gsSfx}${bNum}FKX${ang}`);
+        }
+      }
+    }
+
+    const fkxMatch = n.replace(/\s+/g, '').match(/^(\d{1,2})(G|GS|GSP)-?(\d{1,2})FKX(45|90)?$/);
+    if (fkxMatch) {
+      const aNum = String(Number(fkxMatch[1]));
+      const ser = fkxMatch[2];
+      const bNum = String(Number(fkxMatch[3]));
+      const aPad = fkxMatch[1].padStart(2, '0');
+      const bPad = fkxMatch[3].padStart(2, '0');
+      const ang = fkxMatch[4] || '';
+      out.add(`${aNum}${ser}-${bNum}FKX${ang}`);
+      out.add(`${aNum}${ser}${bNum}FKX${ang}`);
+      out.add(`KOMF${ang}${aPad}${bPad}`);
+      out.add(`KOMF${ang}-${aPad}-${bPad}`);
+    }
+
+    // Gates MegaCrimp / GlobalSpiral couplings (12GS12FLH90M <-> 12GS-12FLH90M, 8G8FJX <-> 8G-8FJX)
+    const gatesCoup = n
+      .replace(/\s+/g, '')
+      .match(/^(\d{1,2})(G|GS|GSP)-?(\d{1,2})([A-Z]{2,}[A-Z0-9]*)$/);
+    if (gatesCoup) {
+      const aNum = String(Number(gatesCoup[1]));
+      const ser = gatesCoup[2];
+      const bNum = String(Number(gatesCoup[3]));
+      const tail = gatesCoup[4];
+      out.add(`${aNum}${ser}-${bNum}${tail}`);
+      out.add(`${aNum}${ser}${bNum}${tail}`);
+    }
+
+    // Gates / Komatsu G65xxx adapters (G657000404 <-> G65700-0404)
+    const g65Match = c.match(/^(G65(?:597|599|600|700|750|950))(\d{4})$/);
+    if (g65Match) {
+      out.add(`${g65Match[1]}-${g65Match[2]}`);
+    }
+
+    // Intertraco adapters & DIN inserts (MJ10B, MB10B, FOM19B, OM19B, ML10B, MS10B)
+    const interExt = n
+      .replace(/\s+/g, '')
+      .match(/^(MJ10B|MB10B|F?OM19B|ML10B|MS10B)-?(\d{2})([LS])?-?(\d{2})$/);
+    if (interExt) {
+      const [, serRaw, p1, ls = '', p2] = interExt;
+      const ser = serRaw === 'OM19B' ? 'FOM19B' : serRaw;
+      out.add(`${ser}-${p1}${ls}-${p2}`);
+      out.add(`${ser}${p1}${ls}${p2}`);
+      if (ser === 'FOM19B') {
+        out.add(`OM19B-${p1}-${p2}`);
+      }
     }
   }
 

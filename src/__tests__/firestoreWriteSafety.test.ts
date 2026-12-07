@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
   isFirestoreTimestampInstance,
+  isValidFirestoreDocId,
   LIMITS,
   makeDeterministicFittingId,
   planBulkFittingOperations,
@@ -20,7 +23,8 @@ import {
   makeFlaggedLogId,
   sanitizeFlaggedItemInput,
 } from '../lib/services/flaggedItemsService';
-import { buildStockImportPreview } from '../lib/spreadsheet';
+import { buildStockImportPreview, parseHazmatStockCsvText, parseStockCsvText } from '../lib/spreadsheet';
+import { buildHazmatMasterList, createHazmatIndex } from '../lib/hazmatMatcher';
 import { DEFAULT_FAST_MOVER_SETTINGS } from '../lib/stockClassifier';
 import { FittingInput, FittingRecord, StockItemInput } from '../types/fitting';
 
@@ -490,6 +494,73 @@ describe('Firestore write safety & deterministic ID collision guards', () => {
     expect(clean.source).toBe('SINGLE_DECODE');
     expect(clean.flagType).toBe('NOT_FOUND');
     expect(clean.severity).toBe('MEDIUM');
+  });
+
+  it('produces 100% firestore.rules isValidStockItem-compliant payloads across all Mining stock CSV rows', () => {
+    const miningCsv = fs.readFileSync(
+      path.resolve(process.cwd(), 'public/assets/aistudio/Mining_stock_list_Copy_ee17edec.csv'),
+      'utf8'
+    );
+    const stockCsv = fs.readFileSync(
+      path.resolve(process.cwd(), 'public/assets/aistudio/STOCK_d02281dd'),
+      'utf8'
+    );
+    const parsed = parseStockCsvText(miningCsv);
+    const hazmatIdx = createHazmatIndex(buildHazmatMasterList(parseHazmatStockCsvText(stockCsv)));
+    const preview = buildStockImportPreview(
+      'Mining stock list Copy.xlsx',
+      parsed.rows,
+      [],
+      [],
+      DEFAULT_FAST_MOVER_SETTINGS,
+      undefined,
+      hazmatIdx
+    );
+
+    const seenDocIds = new Set<string>();
+    for (const op of preview.previewItems) {
+      expect(isValidFirestoreDocId(op.docId)).toBe(true);
+      expect(seenDocIds.has(op.docId)).toBe(false);
+      seenDocIds.add(op.docId);
+
+      const s = sanitizeStockItemInput(op.record);
+      const fullKeys = new Set([...Object.keys(s), 'id', 'createdBy', 'createdAt', 'updatedAt']);
+      expect(fullKeys.size).toBe(ALLOWED_STOCK_ITEM_KEYS.size);
+      for (const k of ALLOWED_STOCK_ITEM_KEYS) {
+        expect(fullKeys.has(k)).toBe(true);
+      }
+
+      expect(s.itemCode.length).toBeLessThanOrEqual(120);
+      expect(s.description.length).toBeLessThanOrEqual(500);
+      expect(s.apn.length).toBeLessThanOrEqual(120);
+      expect(s.uomCode.length).toBeLessThanOrEqual(40);
+      expect(s.itemTypeCode.length).toBeLessThanOrEqual(40);
+      expect(s.movementTypeCode.length).toBeLessThanOrEqual(40);
+      expect(s.buyerCode.length).toBeLessThanOrEqual(40);
+      expect(s.brand.length).toBeLessThanOrEqual(100);
+      expect(s.conditionCode.length).toBeLessThanOrEqual(40);
+      expect(s.warehouseCode.length).toBeLessThanOrEqual(40);
+      expect(s.binLocation.length).toBeLessThanOrEqual(60);
+      expect(s.bulkLocation.length).toBeLessThanOrEqual(60);
+      expect(s.mainCategory.length).toBeGreaterThanOrEqual(1);
+      expect(s.mainCategory.length).toBeLessThanOrEqual(80);
+      expect(s.subcategory.length).toBeGreaterThanOrEqual(1);
+      expect(s.subcategory.length).toBeLessThanOrEqual(100);
+      expect(s.reviewReason.length).toBeLessThanOrEqual(300);
+      expect(Array.isArray(s.missingFields) && s.missingFields.length <= 20).toBe(true);
+      expect(s.jachrisCode.length).toBeLessThanOrEqual(120);
+      expect(s.regularCode.length).toBeLessThanOrEqual(120);
+      expect(s.gatesCode.length).toBeLessThanOrEqual(80);
+      expect(s.supplierItemCode.length).toBeLessThanOrEqual(120);
+      expect(s.fittingId.length).toBeLessThanOrEqual(128);
+      expect(s.size.length).toBeLessThanOrEqual(60);
+      expect(s.angle.length).toBeLessThanOrEqual(40);
+      expect(s.hoseType.length).toBeLessThanOrEqual(80);
+      expect(s.threadType.length).toBeLessThanOrEqual(80);
+      expect(s.connectionType.length).toBeLessThanOrEqual(80);
+      expect(s.importBatchId.length).toBeGreaterThanOrEqual(1);
+      expect(s.importBatchId.length).toBeLessThanOrEqual(128);
+    }
   });
 });
 
