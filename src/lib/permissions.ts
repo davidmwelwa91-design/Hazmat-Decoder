@@ -17,6 +17,7 @@ export interface UserCapabilities {
   canViewFastMovers: boolean;
   canViewInventoryAnalytics: boolean;
   canViewPrices: boolean;
+  canAccessWorkbench: boolean;
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -27,7 +28,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   main_admin:
-    'Full access to the entire app, backend code & security rules diagnostics, user roles, settings, Fast Mover thresholds, Inventory Analytics, pricing, and catalogue uploads/downloads.',
+    'Full access to the entire app, including the Workbench, backend code & security rules diagnostics, user roles, settings, Fast Mover thresholds, Inventory Analytics, pricing, and catalogue uploads/downloads.',
   admin:
     'Can upload and download catalogue & stock data, manage catalogue records, and view Fast Movers, Inventory Analytics, and item prices. No access to edit backend code, rules, or user roles.',
   user:
@@ -60,5 +61,6 @@ export function getUserCapabilities(profile: UserProfile | null): UserCapabiliti
     canViewFastMovers: isCatalogueAdmin,
     canViewInventoryAnalytics: isCatalogueAdmin,
     canViewPrices: isCatalogueAdmin,
+    canAccessWorkbench: isMainAdmin,
   };
 }

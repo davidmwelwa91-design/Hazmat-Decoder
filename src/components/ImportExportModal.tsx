@@ -325,6 +325,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           (stage, processed, total) => setProgress({ stage, processed, total }),
           fastMoverSettings
         );
+        try {
+          localStorage.setItem('hazmat_stock_file_v6', '1');
+        } catch {
+          // Ignore storage errors
+        }
         setStockToCatalogueResult(catRes);
       }
       setProgress(null);

@@ -1131,10 +1131,12 @@ function AppShell() {
 
         // Automatically seed Mining stock list Copy.xlsx (1,259 rows) when Main Admin logs in and stockItems is genuinely empty
         if (
+          workspaceSyncGenRef.current === syncGen &&
           isMainAdminUser &&
           loadedStockItems.length === 0 &&
           !autoStockSeededRef.current
         ) {
+          autoStockSeededRef.current = true;
           let confirmedCloudEmpty = stockItemsFetchSucceeded;
           try {
             const countSnap = await getCountFromServer(collection(db, 'stockItems'));
@@ -1143,8 +1145,7 @@ function AppShell() {
             confirmedCloudEmpty = false;
           }
 
-          if (confirmedCloudEmpty) {
-            autoStockSeededRef.current = true;
+          if (confirmedCloudEmpty && workspaceSyncGenRef.current === syncGen) {
             try {
               setSyncStatus({
                 active: true,
@@ -1181,6 +1182,7 @@ function AppShell() {
           ((loadedCatalogueSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION ||
             localStorage.getItem('hazmat_stock_file_v6') !== '1');
         if (
+          workspaceSyncGenRef.current === syncGen &&
           isMainAdminUser &&
           (hasUnlinkedEligibleStock || needsStockHazmatCodeSync) &&
           !autoStockToCatalogueSyncedRef.current
@@ -1512,17 +1514,27 @@ function AppShell() {
   );
 
   useEffect(() => {
+    if (!capabilities.canAccessWorkbench && activeTab === 'designer') {
+      setActiveTab('home');
+    }
     if (!capabilities.canViewFastMovers && activeTab === 'fast-movers') {
       setActiveTab('home');
     }
     if (!capabilities.canViewInventoryAnalytics && activeTab === 'analytics') {
       setActiveTab('home');
     }
-  }, [capabilities.canViewFastMovers, capabilities.canViewInventoryAnalytics, activeTab]);
+  }, [
+    capabilities.canAccessWorkbench,
+    capabilities.canViewFastMovers,
+    capabilities.canViewInventoryAnalytics,
+    activeTab,
+  ]);
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
-    { id: 'designer', label: 'Workbench', icon: <Ruler className="w-4 h-4" /> },
+    ...(capabilities.canAccessWorkbench
+      ? [{ id: 'designer' as NavTab, label: 'Workbench', icon: <Ruler className="w-4 h-4" /> }]
+      : []),
     { id: 'fittings', label: 'Catalogue', icon: <Layers className="w-4 h-4" /> },
     ...(capabilities.canViewFastMovers
       ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', icon: <Flame className="w-4 h-4" /> }]
@@ -2102,7 +2114,7 @@ function AppShell() {
                   />
                 )}
 
-                {activeTab === 'designer' && (
+                {activeTab === 'designer' && capabilities.canAccessWorkbench && (
                   <HoseDesignerWorkspace
                     catalogue={catalogue}
                     stockItems={stockItems}

@@ -14,6 +14,8 @@ import {
   ALLOWED_STOCK_ITEM_KEYS,
   canSafelyUpdateExistingFittingDoc,
   canSafelyUpdateExistingStockDoc,
+  isPermissionDeniedError,
+  runSerializedStockSync,
   sanitizeStockItemInput,
 } from '../lib/firestoreService';
 import { reconcileCollectionWithCloud } from '../lib/services/workspaceReconcile';
@@ -561,6 +563,32 @@ describe('Firestore write safety & deterministic ID collision guards', () => {
       expect(s.importBatchId.length).toBeGreaterThanOrEqual(1);
       expect(s.importBatchId.length).toBeLessThanOrEqual(128);
     }
+  });
+
+  it('serializes concurrent stock sync tasks and accurately classifies permission-denied errors', async () => {
+    const timeline: string[] = [];
+    const taskA = runSerializedStockSync(async () => {
+      timeline.push('A:start');
+      await new Promise((r) => setTimeout(r, 25));
+      timeline.push('A:end');
+      return 'A';
+    });
+    const taskB = runSerializedStockSync(async () => {
+      timeline.push('B:start');
+      timeline.push('B:end');
+      return 'B';
+    });
+
+    const [resA, resB] = await Promise.all([taskA, taskB]);
+    expect(resA).toBe('A');
+    expect(resB).toBe('B');
+    expect(timeline).toEqual(['A:start', 'A:end', 'B:start', 'B:end']);
+
+    expect(isPermissionDeniedError({ code: 'permission-denied', message: 'Denied' })).toBe(true);
+    expect(isPermissionDeniedError({ code: 'firestore/permission-denied' })).toBe(true);
+    expect(isPermissionDeniedError(new Error('Missing or insufficient permissions.'))).toBe(true);
+    expect(isPermissionDeniedError({ code: 'unavailable', message: 'Offline' })).toBe(false);
+    expect(isPermissionDeniedError(new Error('Quota exceeded'))).toBe(false);
   });
 });
 

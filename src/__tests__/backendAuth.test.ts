@@ -11,6 +11,7 @@ import {
   type ApiRequest,
   type ApiResponse,
 } from '../../api/_backend';
+import { getUserCapabilities } from '../lib/permissions';
 
 function createMockResponse() {
   let statusCode = 200;
@@ -81,5 +82,45 @@ describe('Backend endpoint authentication & security hardening', () => {
     const root = process.cwd();
     expect(fs.existsSync(path.join(root, 'api', 'system-file.ts'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'functions', 'api', 'system-file.ts'))).toBe(false);
+  });
+
+  it('restricts Workbench access strictly to active Main Admin users', () => {
+    expect(getUserCapabilities(null).canAccessWorkbench).toBe(false);
+    expect(
+      getUserCapabilities({
+        uid: 'u1',
+        email: 'user@hazmat.co',
+        displayName: 'User',
+        role: 'user',
+        status: 'active',
+      }).canAccessWorkbench
+    ).toBe(false);
+    expect(
+      getUserCapabilities({
+        uid: 'a1',
+        email: 'admin@hazmat.co',
+        displayName: 'Admin',
+        role: 'admin',
+        status: 'active',
+      }).canAccessWorkbench
+    ).toBe(false);
+    expect(
+      getUserCapabilities({
+        uid: 'm1',
+        email: 'main@hazmat.co',
+        displayName: 'Main Admin',
+        role: 'main_admin',
+        status: 'disabled',
+      }).canAccessWorkbench
+    ).toBe(false);
+    expect(
+      getUserCapabilities({
+        uid: 'm1',
+        email: 'main@hazmat.co',
+        displayName: 'Main Admin',
+        role: 'main_admin',
+        status: 'active',
+      }).canAccessWorkbench
+    ).toBe(true);
   });
 });

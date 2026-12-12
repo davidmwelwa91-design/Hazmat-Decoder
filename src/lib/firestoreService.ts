@@ -5,7 +5,9 @@ import {
   DocumentSnapshot,
   getCountFromServer,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -800,70 +802,305 @@ export function sanitizeStockItemInput(input: StockItemInput): StockItemInput {
   };
 }
 
+let activeStockSyncChain: Promise<void> = Promise.resolve();
+
+export function runSerializedStockSync<T>(task: () => Promise<T>): Promise<T> {
+  const next = activeStockSyncChain.then(task, task);
+  activeStockSyncChain = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    const raw = String(error || '').toLowerCase();
+    return raw.includes('permission-denied') || raw.includes('missing or insufficient permissions');
+  }
+  const code = 'code' in error ? String((error as { code?: unknown }).code || '').toLowerCase() : '';
+  const msg = 'message' in error ? String((error as { message?: unknown }).message || '').toLowerCase() : '';
+  return (
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied' ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
+async function fetchCollectionDocsServerFirst(
+  path: string,
+  operationType: OperationType = OperationType.LIST
+) {
+  try {
+    return await getDocsFromServer(collection(db, path));
+  } catch (error) {
+    if (isPermissionDeniedError(error) || isFirestoreQuotaError(error)) {
+      handleFirestoreError(error, operationType, path);
+    }
+    try {
+      return await getDocs(collection(db, path));
+    } catch (fallbackErr) {
+      handleFirestoreError(fallbackErr, operationType, path);
+    }
+  }
+}
+
+async function commitStockOpsChunkWithRecovery(
+  chunk: Array<{ type: 'set' | 'update'; id: string; data: StockItemInput }>,
+  uid: string
+): Promise<void> {
+  const batch = writeBatch(db);
+  for (const op of chunk) {
+    const cleanData = sanitizeStockItemInput(op.data);
+    const ref = doc(db, 'stockItems', op.id);
+    if (op.type === 'set') {
+      batch.set(ref, {
+        id: op.id,
+        ...cleanData,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(ref, {
+        ...cleanData,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  try {
+    await batch.commit();
+    return;
+  } catch (batchErr) {
+    if (!isPermissionDeniedError(batchErr)) {
+      handleFirestoreError(batchErr, OperationType.WRITE, 'stockItems');
+    }
+  }
+
+  // Batch failed with permission-denied: verify each doc against live server state and repair or surface exact doc failure
+  const ISOLATE_CONCURRENCY = 16;
+  for (let i = 0; i < chunk.length; i += ISOLATE_CONCURRENCY) {
+    const slice = chunk.slice(i, i + ISOLATE_CONCURRENCY);
+    await Promise.all(
+      slice.map(async (op) => {
+        if (!isValidFirestoreDocId(op.id)) return;
+        const cleanData = sanitizeStockItemInput(op.data);
+        const ref = doc(db, 'stockItems', op.id);
+        const docPath = `stockItems/${op.id}`;
+        try {
+          const liveSnap = await getDocFromServer(ref);
+          if (!liveSnap.exists()) {
+            await setDoc(ref, {
+              id: op.id,
+              ...cleanData,
+              createdBy: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+          const liveRaw = liveSnap.data() as Record<string, unknown>;
+          if (canSafelyUpdateExistingStockDoc(op.id, liveRaw)) {
+            await updateDoc(ref, {
+              ...cleanData,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+          await deleteDoc(ref);
+          await setDoc(ref, {
+            id: op.id,
+            ...cleanData,
+            createdBy: uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (docErr) {
+          handleFirestoreError(docErr, OperationType.WRITE, docPath);
+        }
+      })
+    );
+  }
+}
+
+async function commitFittingOpsChunkWithRecovery(
+  chunk: Array<
+    | { type: 'set'; id: string; data: FittingInput }
+    | { type: 'update'; id: string; data: Record<string, unknown> }
+  >,
+  uid: string
+): Promise<void> {
+  const batch = writeBatch(db);
+  for (const op of chunk) {
+    const ref = doc(db, 'fittings', op.id);
+    if (op.type === 'set') {
+      batch.set(ref, {
+        id: op.id,
+        ...op.data,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(ref, {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  try {
+    await batch.commit();
+    return;
+  } catch (batchErr) {
+    if (!isPermissionDeniedError(batchErr)) {
+      handleFirestoreError(batchErr, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  const ISOLATE_CONCURRENCY = 16;
+  for (let i = 0; i < chunk.length; i += ISOLATE_CONCURRENCY) {
+    const slice = chunk.slice(i, i + ISOLATE_CONCURRENCY);
+    await Promise.all(
+      slice.map(async (op) => {
+        if (!isValidFirestoreDocId(op.id)) return;
+        const ref = doc(db, 'fittings', op.id);
+        const docPath = `fittings/${op.id}`;
+        try {
+          const liveSnap = await getDocFromServer(ref);
+          if (op.type === 'set') {
+            if (!liveSnap.exists()) {
+              await setDoc(ref, {
+                id: op.id,
+                ...op.data,
+                createdBy: uid,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+              return;
+            }
+            const liveRaw = liveSnap.data() as Record<string, unknown>;
+            if (canSafelyUpdateExistingFittingDoc(op.id, liveRaw)) {
+              await updateDoc(ref, {
+                ...op.data,
+                updatedAt: serverTimestamp(),
+              });
+              return;
+            }
+            await deleteDoc(ref);
+            await setDoc(ref, {
+              id: op.id,
+              ...op.data,
+              createdBy: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+
+          if (!liveSnap.exists()) {
+            const fullFit = sanitizeFittingInput({
+              ...(op.data as Partial<FittingInput>),
+              isSample: Boolean(op.data.isSample),
+            });
+            await setDoc(ref, {
+              id: op.id,
+              ...fullFit,
+              createdBy: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+
+          const liveRaw = liveSnap.data() as Record<string, unknown>;
+          if (canSafelyUpdateExistingFittingDoc(op.id, liveRaw)) {
+            await updateDoc(ref, {
+              ...op.data,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+
+          const repairedFit = sanitizeFittingInput({
+            ...(liveRaw as Partial<FittingInput>),
+            ...(op.data as Partial<FittingInput>),
+            isSample: Boolean(op.data.isSample ?? liveRaw.isSample),
+          });
+          await deleteDoc(ref);
+          await setDoc(ref, {
+            id: op.id,
+            ...repairedFit,
+            createdBy: uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (docErr) {
+          handleFirestoreError(docErr, OperationType.WRITE, docPath);
+        }
+      })
+    );
+  }
+}
+
 export async function saveFastMoverSettingsAndRecalculate(
   input: Omit<FastMoverSettings, 'id' | 'updatedBy' | 'updatedAt'>,
   currentStock: StockItemRecord[],
   onProgress?: (processed: number, total: number) => void
 ): Promise<{ updatedItemsCount: number }> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
+  return runSerializedStockSync(async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Admin authentication required.');
 
-  const settingsPayload: FastMoverSettings = {
-    id: 'global',
-    hoseThreshold: Math.max(0, sanitizeNum(input.hoseThreshold)),
-    fittingComponentThreshold: Math.max(0, sanitizeNum(input.fittingComponentThreshold)),
-    consumablesThreshold: Math.max(0, sanitizeNum(input.consumablesThreshold)),
-    consumablesEnabled: Boolean(input.consumablesEnabled),
-    unclassifiedEnabled: Boolean(input.unclassifiedEnabled),
-    categoryRuleOverrides: input.categoryRuleOverrides || {},
-    updatedBy: uid,
-    updatedAt: serverTimestamp(),
-  };
+    const settingsPayload: FastMoverSettings = {
+      id: 'global',
+      hoseThreshold: Math.max(0, sanitizeNum(input.hoseThreshold)),
+      fittingComponentThreshold: Math.max(0, sanitizeNum(input.fittingComponentThreshold)),
+      consumablesThreshold: Math.max(0, sanitizeNum(input.consumablesThreshold)),
+      consumablesEnabled: Boolean(input.consumablesEnabled),
+      unclassifiedEnabled: Boolean(input.unclassifiedEnabled),
+      categoryRuleOverrides: input.categoryRuleOverrides || {},
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    };
 
-  try {
-    await setDoc(doc(db, 'fastMoverSettings', 'global'), settingsPayload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'fastMoverSettings/global');
-  }
-
-  const changedItems: Array<{ id: string; data: StockItemInput }> = [];
-  for (const item of currentStock) {
-    if (!isValidFirestoreDocId(item.id)) continue;
-    const nextStatus = computeFastMoverStatus(
-      item.avgMonthlyDemand,
-      item.mainCategory,
-      settingsPayload
-    );
-    if (nextStatus !== item.fastMoverStatus) {
-      changedItems.push({
-        id: item.id,
-        data: sanitizeStockItemInput({ ...item, fastMoverStatus: nextStatus }),
-      });
-    }
-  }
-
-  const CHUNK_SIZE = 380;
-  for (let i = 0; i < changedItems.length; i += CHUNK_SIZE) {
-    const chunk = changedItems.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const ch of chunk) {
-      batch.update(doc(db, 'stockItems', ch.id), {
-        ...ch.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
     try {
-      await batch.commit();
-      onProgress?.(Math.min(i + chunk.length, changedItems.length), changedItems.length);
+      await setDoc(doc(db, 'fastMoverSettings', 'global'), settingsPayload);
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, 'stockItems');
+      handleFirestoreError(error, OperationType.WRITE, 'fastMoverSettings/global');
     }
-  }
 
-  if (changedItems.length > 0) {
-    void clearCachedWorkspaceSnapshot();
-  }
-  return { updatedItemsCount: changedItems.length };
+    const changedItems: Array<{ type: 'update'; id: string; data: StockItemInput }> = [];
+    for (const item of currentStock) {
+      if (!isValidFirestoreDocId(item.id)) continue;
+      const nextStatus = computeFastMoverStatus(
+        item.avgMonthlyDemand,
+        item.mainCategory,
+        settingsPayload
+      );
+      if (nextStatus !== item.fastMoverStatus) {
+        changedItems.push({
+          type: 'update',
+          id: item.id,
+          data: sanitizeStockItemInput({ ...item, fastMoverStatus: nextStatus }),
+        });
+      }
+    }
+
+    const CHUNK_SIZE = 320;
+    for (let i = 0; i < changedItems.length; i += CHUNK_SIZE) {
+      const chunk = changedItems.slice(i, i + CHUNK_SIZE);
+      await commitStockOpsChunkWithRecovery(chunk, uid);
+      onProgress?.(Math.min(i + chunk.length, changedItems.length), changedItems.length);
+    }
+
+    if (changedItems.length > 0) {
+      void clearCachedWorkspaceSnapshot();
+    }
+    return { updatedItemsCount: changedItems.length };
+  });
 }
 
 export async function fetchProductCategories(): Promise<ProductCategoryRecord[]> {
@@ -910,35 +1147,30 @@ export async function commitStockImport(
   skippedDuplicateCount: number;
   linkedFittingsUpdated: number;
 }> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
+  return runSerializedStockSync(async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Admin authentication required.');
 
-  const [hazmatIndex, liveStockSnap, liveFittingsSnap] = await Promise.all([
-    providedHazmatIndex
-      ? Promise.resolve(providedHazmatIndex)
-      : loadAuthoritativeHazmatMasterList()
-          .then((list) => (list.length > 0 ? createHazmatIndex(list) : undefined))
-          .catch(() => undefined),
-    getDocs(collection(db, 'stockItems')).catch((err) => {
-      handleFirestoreError(err, OperationType.LIST, 'stockItems');
-      throw err;
-    }),
-    getDocs(collection(db, 'fittings')).catch((err) => {
-      handleFirestoreError(err, OperationType.LIST, 'fittings');
-      throw err;
-    }),
-  ]);
+    const [hazmatIndex, liveStockSnap, liveFittingsSnap] = await Promise.all([
+      providedHazmatIndex
+        ? Promise.resolve(providedHazmatIndex)
+        : loadAuthoritativeHazmatMasterList()
+            .then((list) => (list.length > 0 ? createHazmatIndex(list) : undefined))
+            .catch(() => undefined),
+      fetchCollectionDocsServerFirst('stockItems', OperationType.LIST),
+      fetchCollectionDocsServerFirst('fittings', OperationType.LIST),
+    ]);
 
-  const liveStockRawById = new Map<string, Record<string, unknown>>();
-  const liveStockIdByItemCode = new Map<string, string>();
-  for (const d of liveStockSnap.docs) {
-    const raw = d.data() as Record<string, unknown>;
-    liveStockRawById.set(d.id, raw);
-    const codeKey = cleanStr(raw.itemCode, 120).toUpperCase();
-    if (codeKey && !liveStockIdByItemCode.has(codeKey)) {
-      liveStockIdByItemCode.set(codeKey, d.id);
+    const liveStockRawById = new Map<string, Record<string, unknown>>();
+    const liveStockIdByItemCode = new Map<string, string>();
+    for (const d of liveStockSnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      liveStockRawById.set(d.id, raw);
+      const codeKey = cleanStr(raw.itemCode, 120).toUpperCase();
+      if (codeKey && codeKey !== '#REF!' && !liveStockIdByItemCode.has(codeKey)) {
+        liveStockIdByItemCode.set(codeKey, d.id);
+      }
     }
-  }
   const liveFittingRawById = new Map<string, Record<string, unknown>>();
   for (const d of liveFittingsSnap.docs) {
     liveFittingRawById.set(d.id, d.data() as Record<string, unknown>);
@@ -971,9 +1203,9 @@ export async function commitStockImport(
 
   for (const op of items) {
     const sanitized = sanitizeStockItemInput(op.record);
-    const matchedLiveIdByCode = sanitized.itemCode
-      ? liveStockIdByItemCode.get(sanitized.itemCode.toUpperCase())
-      : undefined;
+    const upperCode = sanitized.itemCode.toUpperCase();
+    const matchedLiveIdByCode =
+      upperCode && upperCode !== '#REF!' ? liveStockIdByItemCode.get(upperCode) : undefined;
     const targetStockDocId = liveStockRawById.has(op.docId)
       ? op.docId
       : matchedLiveIdByCode || op.docId;
@@ -1102,34 +1334,12 @@ export async function commitStockImport(
 
   for (let i = 0; i < fittingOps.length; i += CHUNK_SIZE) {
     const chunk = fittingOps.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      const fittingRef = doc(db, 'fittings', op.id);
-      if (op.type === 'set') {
-        batch.set(fittingRef, {
-          id: op.id,
-          ...op.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(fittingRef, {
-          ...op.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        `Syncing ${preview.fileName} to Firestore fittings...`,
-        Math.min(i + chunk.length, fittingOps.length),
-        Math.max(1, fittingOps.length + stockOps.length)
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
+    await commitFittingOpsChunkWithRecovery(chunk, uid);
+    onProgress?.(
+      `Syncing ${preview.fileName} to Firestore fittings...`,
+      Math.min(i + chunk.length, fittingOps.length),
+      Math.max(1, fittingOps.length + stockOps.length)
+    );
   }
 
   for (let i = 0; i < stockDeletes.length; i += CHUNK_SIZE) {
@@ -1147,34 +1357,12 @@ export async function commitStockImport(
 
   for (let i = 0; i < stockOps.length; i += CHUNK_SIZE) {
     const chunk = stockOps.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      const ref = doc(db, 'stockItems', op.id);
-      if (op.type === 'set') {
-        batch.set(ref, {
-          id: op.id,
-          ...op.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(ref, {
-          ...op.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      onProgress?.(
-        `Syncing ${preview.fileName} to Firestore stockItems...`,
-        Math.min(fittingOps.length + i + chunk.length, fittingOps.length + stockOps.length),
-        Math.max(1, fittingOps.length + stockOps.length)
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'stockItems');
-    }
+    await commitStockOpsChunkWithRecovery(chunk, uid);
+    onProgress?.(
+      `Syncing ${preview.fileName} to Firestore stockItems...`,
+      Math.min(fittingOps.length + i + chunk.length, fittingOps.length + stockOps.length),
+      Math.max(1, fittingOps.length + stockOps.length)
+    );
   }
 
   if (!fastMoverSettings.updatedBy) {
@@ -1203,13 +1391,16 @@ export async function commitStockImport(
       id: historyId,
       fileName: cleanStr(preview.fileName, 200) || 'stock_import.xlsx',
       sourceType,
-      totalRows: preview.totalRows,
-      importedCount,
-      updatedCount,
-      skippedDuplicateCount: preview.duplicateInFileCount + preview.unchangedSkippedCount,
-      requiresReviewCount: preview.requiresReviewCount,
-      missingInfoCount: preview.missingInfoCount,
-      fastMoversDetected: preview.fastMoversCount,
+      totalRows: Math.max(0, Math.round(preview.totalRows || 0)),
+      importedCount: Math.max(0, Math.round(importedCount)),
+      updatedCount: Math.max(0, Math.round(updatedCount)),
+      skippedDuplicateCount: Math.max(
+        0,
+        Math.round((preview.duplicateInFileCount || 0) + (preview.unchangedSkippedCount || 0))
+      ),
+      requiresReviewCount: Math.max(0, Math.round(preview.requiresReviewCount || 0)),
+      missingInfoCount: Math.max(0, Math.round(preview.missingInfoCount || 0)),
+      fastMoversDetected: Math.max(0, Math.round(preview.fastMoversCount || 0)),
       importedBy: uid,
       importedByEmail: cleanStr(userEmail, 256),
       createdAt: serverTimestamp(),
@@ -1225,6 +1416,7 @@ export async function commitStockImport(
     skippedDuplicateCount: preview.duplicateInFileCount + preview.unchangedSkippedCount,
     linkedFittingsUpdated,
   };
+  });
 }
 
 export interface StockToCatalogueSyncResult {
@@ -1250,21 +1442,16 @@ export async function syncStockItemsToFittingsCatalogue(
     | 'categoryRuleOverrides'
   > = DEFAULT_FAST_MOVER_SETTINGS
 ): Promise<StockToCatalogueSyncResult> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
+  return runSerializedStockSync(async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Admin authentication required.');
 
-  onProgress?.('Loading live Firestore stock & Hazmat cross-references...', 0, Math.max(1, stockItems.length));
-  const [masterStock, liveStockSnap, liveFittingsSnap] = await Promise.all([
-    loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
-    getDocs(collection(db, 'stockItems')).catch((err) => {
-      handleFirestoreError(err, OperationType.LIST, 'stockItems');
-      throw err;
-    }),
-    getDocs(collection(db, 'fittings')).catch((err) => {
-      handleFirestoreError(err, OperationType.LIST, 'fittings');
-      throw err;
-    }),
-  ]);
+    onProgress?.('Loading live Firestore stock & Hazmat cross-references...', 0, Math.max(1, stockItems.length));
+    const [masterStock, liveStockSnap, liveFittingsSnap] = await Promise.all([
+      loadAuthoritativeHazmatMasterList().catch(() => [] as HazmatStockInput[]),
+      fetchCollectionDocsServerFirst('stockItems', OperationType.LIST),
+      fetchCollectionDocsServerFirst('fittings', OperationType.LIST),
+    ]);
   const hazmatIndex = masterStock.length > 0 ? createHazmatIndex(masterStock) : undefined;
 
   const liveStockRawById = new Map<string, Record<string, unknown>>();
@@ -1854,35 +2041,13 @@ export async function syncStockItemsToFittingsCatalogue(
 
   for (let i = 0; i < fittingWrites.length; i += CHUNK_SIZE) {
     const chunk = fittingWrites.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const fw of chunk) {
-      const fittingRef = doc(db, 'fittings', fw.id);
-      if (fw.type === 'set') {
-        batch.set(fittingRef, {
-          id: fw.id,
-          ...fw.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(fittingRef, {
-          ...fw.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      completedOps += chunk.length;
-      onProgress?.(
-        'Applying Hazmat Fittings codes & syncing catalogue...',
-        completedOps,
-        totalWrites
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'fittings');
-    }
+    await commitFittingOpsChunkWithRecovery(chunk, uid);
+    completedOps += chunk.length;
+    onProgress?.(
+      'Applying Hazmat Fittings codes & syncing catalogue...',
+      completedOps,
+      totalWrites
+    );
   }
 
   for (let i = 0; i < stockDeletes.length; i += CHUNK_SIZE) {
@@ -1902,35 +2067,13 @@ export async function syncStockItemsToFittingsCatalogue(
 
   for (let i = 0; i < stockWrites.length; i += CHUNK_SIZE) {
     const chunk = stockWrites.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const sw of chunk) {
-      const stockRef = doc(db, 'stockItems', sw.id);
-      if (sw.type === 'set') {
-        batch.set(stockRef, {
-          id: sw.id,
-          ...sw.data,
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(stockRef, {
-          ...sw.data,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-    try {
-      await batch.commit();
-      completedOps += chunk.length;
-      onProgress?.(
-        'Linking ERP stock items to Fittings Catalogue...',
-        completedOps,
-        totalWrites
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'stockItems');
-    }
+    await commitStockOpsChunkWithRecovery(chunk, uid);
+    completedOps += chunk.length;
+    onProgress?.(
+      'Linking ERP stock items to Fittings Catalogue...',
+      completedOps,
+      totalWrites
+    );
   }
 
   if (fittingWrites.length > 0 || stockWrites.length > 0) {
@@ -1945,6 +2088,7 @@ export async function syncStockItemsToFittingsCatalogue(
     fittingsAdded,
     stockUpdated,
   };
+  });
 }
 
 export async function importDefaultMiningStockCsv(
@@ -2034,7 +2178,7 @@ export async function updateStockItemCategoryAndCodes(
   const path = `stockItems/${record.id}`;
   try {
     const stockRef = doc(db, 'stockItems', record.id);
-    const liveStockSnap = await getDoc(stockRef);
+    const liveStockSnap = await getDocFromServer(stockRef).catch(() => getDoc(stockRef));
     const liveStockRaw = liveStockSnap.exists()
       ? (liveStockSnap.data() as Record<string, unknown>)
       : undefined;
@@ -2059,7 +2203,7 @@ export async function updateStockItemCategoryAndCodes(
 
     if (record.fittingId && isValidFirestoreDocId(record.fittingId)) {
       const fittingRef = doc(db, 'fittings', record.fittingId);
-      const liveFitSnap = await getDoc(fittingRef);
+      const liveFitSnap = await getDocFromServer(fittingRef).catch(() => getDoc(fittingRef));
       const liveFitRaw = liveFitSnap.exists()
         ? (liveFitSnap.data() as Record<string, unknown>)
         : undefined;
@@ -2095,62 +2239,66 @@ export async function applyClientStockQuantitiesToFirestore(
   updates: ClientStockSyncUpdate[],
   onProgress?: (processed: number, total: number) => void
 ): Promise<{ stockUpdated: number; fittingsUpdated: number }> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Admin authentication required.');
+  return runSerializedStockSync(async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Admin authentication required.');
 
-  const validUpdates = updates.filter((u) => Boolean(u.matchedStockId));
-  if (validUpdates.length === 0) {
-    return { stockUpdated: 0, fittingsUpdated: 0 };
-  }
+    const validUpdates = updates.filter(
+      (u) => Boolean(u.matchedStockId) && isValidFirestoreDocId(u.matchedStockId)
+    );
+    if (validUpdates.length === 0) {
+      return { stockUpdated: 0, fittingsUpdated: 0 };
+    }
 
-  let stockUpdated = 0;
-  let fittingsUpdated = 0;
-  const CHUNK_SIZE = 160;
+    let stockUpdated = 0;
+    let fittingsUpdated = 0;
+    const CHUNK_SIZE = 160;
 
-  for (let i = 0; i < validUpdates.length; i += CHUNK_SIZE) {
-    const chunk = validUpdates.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    let chunkOps = 0;
+    for (let i = 0; i < validUpdates.length; i += CHUNK_SIZE) {
+      const chunk = validUpdates.slice(i, i + CHUNK_SIZE);
+      const stockChunk: Array<{ type: 'update'; id: string; data: StockItemInput }> = [];
+      const fittingChunk: Array<{ type: 'update'; id: string; data: Record<string, unknown> }> = [];
 
-    for (const item of chunk) {
-      if (!isValidFirestoreDocId(item.matchedStockId)) continue;
-      const sanitized = sanitizeStockItemInput(item.record);
-      batch.update(doc(db, 'stockItems', item.matchedStockId), {
-        ...sanitized,
-        updatedAt: serverTimestamp(),
-      });
-      stockUpdated++;
-      chunkOps++;
-
-      if (item.matchedFittingId && isValidFirestoreDocId(item.matchedFittingId)) {
-        batch.update(doc(db, 'fittings', item.matchedFittingId), {
-          qtyOnHand: sanitized.qtyOnHand,
-          minStock: sanitized.minStock,
-          maxStock: sanitized.maxStock,
-          avgMonthlyDemand: sanitized.avgMonthlyDemand,
-          fastMoverStatus: sanitized.fastMoverStatus,
-          stockAlertStatus: sanitized.stockAlertStatus,
-          updatedAt: serverTimestamp(),
+      for (const item of chunk) {
+        const sanitized = sanitizeStockItemInput(item.record);
+        stockChunk.push({
+          type: 'update',
+          id: item.matchedStockId,
+          data: sanitized,
         });
-        fittingsUpdated++;
-        chunkOps++;
+        stockUpdated++;
+
+        if (item.matchedFittingId && isValidFirestoreDocId(item.matchedFittingId)) {
+          fittingChunk.push({
+            type: 'update',
+            id: item.matchedFittingId,
+            data: {
+              qtyOnHand: sanitized.qtyOnHand,
+              minStock: sanitized.minStock,
+              maxStock: sanitized.maxStock,
+              avgMonthlyDemand: sanitized.avgMonthlyDemand,
+              fastMoverStatus: sanitized.fastMoverStatus,
+              stockAlertStatus: sanitized.stockAlertStatus,
+            },
+          });
+          fittingsUpdated++;
+        }
       }
+
+      if (stockChunk.length > 0) {
+        await commitStockOpsChunkWithRecovery(stockChunk, uid);
+      }
+      if (fittingChunk.length > 0) {
+        await commitFittingOpsChunkWithRecovery(fittingChunk, uid);
+      }
+      onProgress?.(Math.min(i + chunk.length, validUpdates.length), validUpdates.length);
     }
 
-    if (chunkOps > 0) {
-      try {
-        await batch.commit();
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, 'stockItems');
-      }
+    if (stockUpdated > 0 || fittingsUpdated > 0) {
+      void clearCachedWorkspaceSnapshot();
     }
-    onProgress?.(Math.min(i + chunk.length, validUpdates.length), validUpdates.length);
-  }
-
-  if (stockUpdated > 0 || fittingsUpdated > 0) {
-    void clearCachedWorkspaceSnapshot();
-  }
-  return { stockUpdated, fittingsUpdated };
+    return { stockUpdated, fittingsUpdated };
+  });
 }
 
 // ============================================================================
