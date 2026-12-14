@@ -1168,69 +1168,92 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
   const sampleModeActive = isUsingSampleData(dataLayer);
 
+  const hoseHasSafetyStop = autoConfig.pressureExceeded || evaluation.counts.fail > 0;
+  const hoseMissingCrimp = !autoConfig.endA.crimpSpec || !autoConfig.endB.crimpSpec;
+  const hoseNeedsAdapter = !autoConfig.endA.isDirectConnection || !autoConfig.endB.isDirectConnection;
+  const hoseHasWarning =
+    !hoseHasSafetyStop &&
+    (evaluation.counts.pending > 0 || hoseMissingCrimp || hoseNeedsAdapter || autoConfig.needsClockingConfirmation);
+
+  const fittingHasSafetyStop = fittingSolution.verdict === 'RED' || !fittingSolution.pressureSufficient;
+  const fittingHasWarning =
+    !fittingHasSafetyStop && (fittingSolution.verdict === 'AMBER' || Boolean(fittingSolution.lookalikeWarning));
+
+  const nonPassChecks = useMemo(
+    () => evaluation.checks.filter((c) => c.status !== 'Pass'),
+    [evaluation.checks]
+  );
+
   return (
-    <div className="space-y-6 text-slate-100 pb-16">
+    <div className="space-y-5 text-text pb-16 min-w-0">
       {/* ===================================================================== */}
       {/* 1. TOP HEADER & MODE SWITCHER                                         */}
       {/* ===================================================================== */}
-      <div className="p-4 rounded-xl bg-[#111622] border border-[#242D40] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-              <Wrench className="w-5 h-5 text-blue-400" />
+      <div className="p-4 rounded-lg bg-surface-1 border border-line flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-xl font-display font-semibold tracking-tight text-text flex items-center gap-2">
+              <Wrench className="w-5 h-5 text-brand-400 shrink-0" />
               Workbench
             </h1>
-            <span className="text-xs text-slate-400 border-l border-slate-700 pl-3">
-              Hydraulic Hose & Fitting Pathfinder
+            <span className="text-xs text-text-muted sm:border-l sm:border-line sm:pl-3">
+              Hydraulic Hose &amp; Fitting Pathfinder
             </span>
             {sampleModeActive && (
-              <span className="text-[11px] font-mono text-amber-300 border-l border-slate-700 pl-3">
-                Sample Data Active (Verify Manufacturer Charts Before Build)
+              <span className="inline-flex items-center gap-1 text-xs font-mono text-amber-300 sm:border-l sm:border-line sm:pl-3">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                Sample Data Active (Verify Manufacturer Charts)
               </span>
             )}
           </div>
         </div>
 
         {/* Mode Switcher */}
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0B0F17] border border-[#222B3D]">
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-0 border border-line w-full sm:w-auto"
+          role="group"
+          aria-label="Workbench design mode"
+        >
           <button
             type="button"
+            aria-pressed={activeMode === 'hose'}
             onClick={() => setActiveMode('hose')}
-            className={`px-4 py-2 rounded text-xs font-semibold cursor-pointer transition-colors ${
+            className={`flex-1 sm:flex-initial px-4 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer transition-colors border ${
               activeMode === 'hose'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
             Hose Assembly
           </button>
           <button
             type="button"
+            aria-pressed={activeMode === 'fitting'}
             onClick={() => setActiveMode('fitting')}
-            className={`px-4 py-2 rounded text-xs font-semibold cursor-pointer transition-colors ${
+            className={`flex-1 sm:flex-initial px-4 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer transition-colors border ${
               activeMode === 'fitting'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
             Fitting Combination
           </button>
         </div>
 
-        {/* Utility & Export Actions */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Utility & Export Actions (single primary CTA: PDF Report) */}
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
           <button
             type="button"
             onClick={() => setStampedModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#161D2C] hover:bg-[#1E273A] border border-[#273248] text-xs font-medium text-slate-200 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-blue-400" />
+            <Compass className="w-3.5 h-3.5 text-brand-400" />
             S.T.A.M.P.E.D.
           </button>
           <button
             type="button"
             onClick={() => setGaugeModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#161D2C] hover:bg-[#1E273A] border border-[#273248] text-xs font-medium text-slate-200 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
             <Ruler className="w-3.5 h-3.5 text-amber-400" />
             Thread Gauge
@@ -1238,25 +1261,25 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setAdminModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#161D2C] hover:bg-[#1E273A] border border-[#273248] text-xs font-medium text-slate-200 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
             <Database className="w-3.5 h-3.5 text-emerald-400" />
-            Stock & Data
+            Stock &amp; Data
           </button>
           <button
             type="button"
             disabled={exporting}
             onClick={handleExportBomExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line disabled:opacity-60 text-xs font-semibold text-text cursor-pointer transition-colors"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
             BOM Excel
           </button>
           <button
             type="button"
             disabled={exporting}
             onClick={handleExportPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-xs font-semibold text-white cursor-pointer transition-colors"
           >
             <FileText className="w-3.5 h-3.5" />
             PDF Report
@@ -1265,707 +1288,885 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
       </div>
 
       {exportNotice && (
-        <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-700 text-xs text-rose-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+        <div role="alert" className="p-3.5 rounded-lg bg-red-950/75 border-2 border-red-500 text-xs text-red-100 flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
           <span>{exportNotice}</span>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* 2. MODE 1: HOSE ASSEMBLY WORKFLOW                                     */}
+      {/* 2. LOUD COMPATIBILITY & SAFETY WARNING BANNER (ONLY WHEN PRESENT)     */}
       {/* ===================================================================== */}
-      {activeMode === 'hose' && (
-        <div className="space-y-6">
-          {/* Quick Intake Helper */}
-          <div className="p-4 rounded-xl bg-[#111622] border border-[#242D40] space-y-3">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-purple-400" />
-                Quick Intake from Client Description (Optional)
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_HOSE_PRESETS.map((p, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleApplyHosePreset(p)}
-                    className="px-2.5 py-1 rounded bg-[#182133] hover:bg-[#222E47] border border-[#2B3A57] text-[11px] text-slate-300 hover:text-white cursor-pointer"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={intakeInputText}
-                onChange={(e) => setIntakeInputText(e.target.value)}
-                placeholder="e.g. 'Boom cylinder hose burst, 5000 PSI, -12 JIC female straight to 90° elbow, 1500mm long'..."
-                className="flex-1 px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#28334A] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <button
-                type="button"
-                disabled={interpreting || !intakeInputText.trim()}
-                onClick={() => handleRunQuickFill(intakeInputText)}
-                className="px-4 py-2 rounded-lg bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-xs font-bold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
-              >
-                {interpreting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                Quick Fill
-              </button>
-            </div>
-
-            {intakeBanner && (
-              <div className="text-xs text-purple-200 font-mono bg-purple-950/40 p-2 rounded border border-purple-800/50">
-                {intakeBanner}
-              </div>
-            )}
-          </div>
-
-          {/* 2-Column Split */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Technician Inputs */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-5">
-                {/* END A */}
-                <div className="flex items-center justify-between border-b border-[#222B3D] pb-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <Wrench className="w-4 h-4 text-blue-400" />
-                    1. End A Fitting
-                  </h2>
-                  <span className="text-xs font-mono text-slate-400">First Connection</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Thread / Flange Standard</label>
-                    <select
-                      value={endASpec.standard}
-                      onChange={(e) => {
-                        const newStd = e.target.value as ThreadStandardKey;
-                        const newGender = isFlangeStandard(newStd)
-                          ? 'FLANGE_HEAD'
-                          : endASpec.gender === 'FLANGE_HEAD'
-                            ? 'FEMALE'
-                            : endASpec.gender;
-                        dispatch({
-                          type: 'SET_PORT_SPEC',
-                          end: 'A',
-                          spec: buildConnectionSpecForEnd(newStd, endASpec.dashSize, newGender),
-                          provenance: 'tech_confirmed',
-                        });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                    >
-                      {COMMON_STANDARDS.map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">End Dash Size</label>
-                    <select
-                      value={padDash(endASpec.dashSize)}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'SET_PORT_SPEC',
-                          end: 'A',
-                          spec: buildConnectionSpecForEnd(endASpec.standard, cleanDashNum(e.target.value), endASpec.gender),
-                          provenance: 'tech_confirmed',
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono"
-                    >
-                      {DASH_SIZE_OPTIONS.map((d) => (
-                        <option key={d} value={d}>-{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Gender</label>
-                    {isFlangeStandard(endASpec.standard) ? (
-                      <div className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-blue-300 font-medium">
-                        Flange Head (4-Bolt)
-                      </div>
-                    ) : (
-                      <select
-                        value={endASpec.gender}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'SET_PORT_SPEC',
-                            end: 'A',
-                            spec: buildConnectionSpecForEnd(
-                              endASpec.standard,
-                              endASpec.dashSize,
-                              e.target.value as 'MALE' | 'FEMALE'
-                            ),
-                            provenance: 'tech_confirmed',
-                          })
-                        }
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                      >
-                        <option value="FEMALE">Female Swivel</option>
-                        <option value="MALE">Male Rigid</option>
-                      </select>
-                    )}
-                  </div>
-
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Elbow Angle</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
-                        <button
-                          key={ang}
-                          type="button"
-                          onClick={() => setEndAAngle(ang)}
-                          className={`py-2 rounded-lg text-xs font-semibold cursor-pointer border ${
-                            endAAngle === ang
-                              ? 'bg-blue-600 border-blue-500 text-white'
-                              : 'bg-[#0B0F17] border-[#253045] text-slate-300 hover:border-slate-600'
-                          }`}
-                        >
-                          {ang}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* END B */}
-                <div className="flex items-center justify-between border-t border-b border-[#222B3D] py-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <Wrench className="w-4 h-4 text-emerald-400" />
-                    2. End B Fitting
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={handleSameAsEndA}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#182133] hover:bg-[#222E47] border border-[#2B3A57] text-[11px] text-blue-300 cursor-pointer"
-                  >
-                    <Copy className="w-3 h-3" />
-                    Same as End A
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Thread / Flange Standard</label>
-                    <select
-                      value={endBSpec.standard}
-                      onChange={(e) => {
-                        const newStd = e.target.value as ThreadStandardKey;
-                        const newGender = isFlangeStandard(newStd)
-                          ? 'FLANGE_HEAD'
-                          : endBSpec.gender === 'FLANGE_HEAD'
-                            ? 'FEMALE'
-                            : endBSpec.gender;
-                        dispatch({
-                          type: 'SET_PORT_SPEC',
-                          end: 'B',
-                          spec: buildConnectionSpecForEnd(newStd, endBSpec.dashSize, newGender),
-                          provenance: 'tech_confirmed',
-                        });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                    >
-                      {COMMON_STANDARDS.map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">End Dash Size</label>
-                    <select
-                      value={padDash(endBSpec.dashSize)}
-                      onChange={(e) =>
-                        dispatch({
-                          type: 'SET_PORT_SPEC',
-                          end: 'B',
-                          spec: buildConnectionSpecForEnd(endBSpec.standard, cleanDashNum(e.target.value), endBSpec.gender),
-                          provenance: 'tech_confirmed',
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono"
-                    >
-                      {DASH_SIZE_OPTIONS.map((d) => (
-                        <option key={d} value={d}>-{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Gender</label>
-                    {isFlangeStandard(endBSpec.standard) ? (
-                      <div className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-emerald-300 font-medium">
-                        Flange Head (4-Bolt)
-                      </div>
-                    ) : (
-                      <select
-                        value={endBSpec.gender}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'SET_PORT_SPEC',
-                            end: 'B',
-                            spec: buildConnectionSpecForEnd(
-                              endBSpec.standard,
-                              endBSpec.dashSize,
-                              e.target.value as 'MALE' | 'FEMALE'
-                            ),
-                            provenance: 'tech_confirmed',
-                          })
-                        }
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                      >
-                        <option value="FEMALE">Female Swivel</option>
-                        <option value="MALE">Male Rigid</option>
-                      </select>
-                    )}
-                  </div>
-
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Elbow Angle</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
-                        <button
-                          key={ang}
-                          type="button"
-                          onClick={() => setEndBAngle(ang)}
-                          className={`py-2 rounded-lg text-xs font-semibold cursor-pointer border ${
-                            endBAngle === ang
-                              ? 'bg-blue-600 border-blue-500 text-white'
-                              : 'bg-[#0B0F17] border-[#253045] text-slate-300 hover:border-slate-600'
-                          }`}
-                        >
-                          {ang}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Conditional Elbow Clocking Selector (only when BOTH ends are angled) */}
-                {autoConfig.needsClockingConfirmation && (
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-amber-700/60 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                        <RotateCw className="w-3.5 h-3.5" />
-                        Elbow Orientation / Clocking Angle
-                      </span>
-                      <span className="font-mono text-white font-bold tabular-nums">{clockingDeg}° CW</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {([0, 90, 180, 270] as const).map((deg) => (
-                        <button
-                          key={deg}
-                          type="button"
-                          onClick={() => setClockingDeg(deg)}
-                          className={`py-1.5 rounded font-mono text-xs font-bold cursor-pointer border ${
-                            clockingDeg === deg
-                              ? 'bg-amber-600 border-amber-500 text-white'
-                              : 'bg-[#111622] border-[#253045] text-slate-300 hover:border-slate-500'
-                          }`}
-                        >
-                          {deg}°
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Sight through End A pointing away (6 o&apos;clock) and rotate End B clockwise. Prevents twist stress when tightening on the machine.
-                    </p>
-                  </div>
-                )}
-
-                {/* 3. HOSE BODY, PRESSURE & DUTY */}
-                <div className="border-t border-[#222B3D] pt-4 space-y-4">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-amber-400" />
-                    3. Hose Size, Pressure & Conditions
-                  </h2>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="space-y-1">
-                      <label className="text-slate-400 font-medium">Hose Dash Size</label>
-                      <select
-                        value={hoseDash}
-                        onChange={(e) => {
-                          setHoseDash(parseInt(e.target.value, 10));
-                          setManualHoseId(null);
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono"
-                      >
-                        {[4, 6, 8, 10, 12, 16, 20, 24, 32].map((d) => (
-                          <option key={d} value={d}>-{padDash(d)} ({(d / 16).toFixed(2).replace(/\.00$/, '')}&quot; ID)</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-slate-400 font-medium">Working Pressure</label>
-                        <div className="flex text-[10px] rounded bg-[#0A0D14] border border-[#253045]">
-                          <button
-                            type="button"
-                            onClick={() => setPressureUnit('BAR')}
-                            className={`px-1.5 py-0.5 rounded cursor-pointer ${pressureUnit === 'BAR' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
-                          >
-                            BAR
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPressureUnit('PSI')}
-                            className={`px-1.5 py-0.5 rounded cursor-pointer ${pressureUnit === 'PSI' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
-                          >
-                            PSI
-                          </button>
-                        </div>
-                      </div>
-                      <input
-                        type="number"
-                        value={hosePressureDisplay}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value) || 0;
-                          const bar = pressureUnit === 'BAR' ? v : Math.round(v / 14.5038);
-                          dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'reportedPressureBar', value: bar, provenance: 'customer_stated' });
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-slate-400 font-medium">Overall Length (mm)</label>
-                      <input
-                        type="number"
-                        value={overallLengthMm}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'UPDATE_SCALAR_FIELD',
-                            field: 'overallLengthMm',
-                            value: parseFloat(e.target.value) || 1200,
-                            provenance: 'customer_stated',
-                          })
-                        }
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-slate-400 font-medium">Hose Series</label>
-                      <select
-                        value={manualHoseId || ''}
-                        onChange={(e) => setManualHoseId(e.target.value || null)}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                      >
-                        <option value="">Auto-Pick Best Hose</option>
-                        {availableHosesForDash.map((h) => (
-                          <option key={h.id} value={h.id}>
-                            {h.partNumber} ({h.standard} · {h.workingPressureBar} bar)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="col-span-2 space-y-1">
-                      <label className="text-slate-400 font-medium">Duty Cycle</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHighImpulseDuty(false);
-                            dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'dutyCycle', value: 'steady', provenance: 'tech_confirmed' });
-                          }}
-                          className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer border ${
-                            !highImpulseDuty
-                              ? 'bg-blue-600 border-blue-500 text-white'
-                              : 'bg-[#0B0F17] border-[#253045] text-slate-300'
-                          }`}
-                        >
-                          Steady Flow
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHighImpulseDuty(true);
-                            dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'dutyCycle', value: 'impulse', provenance: 'tech_confirmed' });
-                          }}
-                          className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer border ${
-                            highImpulseDuty
-                              ? 'bg-blue-600 border-blue-500 text-white'
-                              : 'bg-[#0B0F17] border-[#253045] text-slate-300'
-                          }`}
-                        >
-                          High Impulse (Hammer / Boom)
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="col-span-2 space-y-1">
-                      <label className="text-slate-400 font-medium">Outer Protection / Environment</label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {[
-                          { key: 'STANDARD', label: 'Standard' },
-                          { key: 'HIGH_ABRASION', label: 'Abrasion Guard' },
-                          { key: 'HIGH_HEAT', label: 'High Heat' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            onClick={() => setAbrasionEnvironment(opt.key as any)}
-                            className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer border ${
-                              abrasionEnvironment === opt.key
-                                ? 'bg-blue-600 border-blue-500 text-white'
-                                : 'bg-[#0B0F17] border-[#253045] text-slate-300'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Auto-Configured Solution, Visual CAD & Honest BOM */}
-            <div className="lg:col-span-7 space-y-4">
-              {/* Verdict / Pressure Safety Banner */}
-              <div
-                className={`p-4 rounded-xl border flex items-start gap-3 ${
-                  autoConfig.pressureExceeded || evaluation.counts.fail > 0
-                    ? 'bg-rose-950/40 border-rose-700/80 text-rose-200'
-                    : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
-                      ? 'bg-emerald-950/40 border-emerald-700/80 text-emerald-200'
-                      : 'bg-amber-950/40 border-amber-700/80 text-amber-200'
+      {activeMode === 'hose' && (hoseHasSafetyStop || hoseHasWarning) && (
+        <div
+          role="alert"
+          className={`p-4 rounded-lg border-2 flex items-start gap-3.5 ${
+            hoseHasSafetyStop
+              ? 'bg-red-950/85 border-red-500 text-red-50'
+              : 'bg-amber-950/75 border-amber-400 text-amber-50'
+          }`}
+        >
+          {hoseHasSafetyStop ? (
+            <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`px-2 py-0.5 rounded text-xs font-mono font-bold uppercase tracking-wider ${
+                  hoseHasSafetyStop ? 'bg-red-500 text-white' : 'bg-amber-400 text-surface-0'
                 }`}
               >
-                {autoConfig.pressureExceeded || evaluation.counts.fail > 0 ? (
-                  <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                ) : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released' ? (
-                  <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                ) : (
-                  <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                )}
-                <div className="space-y-1">
-                  <div className="text-sm font-bold text-white">
-                    {autoConfig.pressureExceeded
-                      ? 'Safety Stop — Pressure Exceeds Hose / Fitting Rating'
-                      : evaluation.counts.fail > 0
-                        ? 'Safety Hold — Interface or Approval Mismatch'
-                        : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
-                          ? 'Verified Build — Approved for Workshop Fabrication'
-                          : 'Assembly Configured — Verify Crimp & Operating Checks'}
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    {autoConfig.pressureWarning || evaluation.nextRequiredAction}
-                  </div>
-                </div>
-              </div>
-
-              {/* Auto-Selected Hose & In-Between Connections Summary */}
-              <div className="p-4 rounded-xl bg-[#111622] border border-[#242D40] space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222B3D] pb-2.5">
-                  <span className="font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-blue-400" />
-                    Auto-Configured Hose & In-Between Connections
-                  </span>
-                  <span className="font-mono text-slate-400 tabular-nums">
-                    Max Rating: {autoConfig.effectiveMaxPressureBar ?? '—'} bar ({autoConfig.effectiveMaxPressureBar ? Math.round(autoConfig.effectiveMaxPressureBar * 14.5038) : '—'} PSI)
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#212B3D] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-slate-400 font-medium">Hose Selection:</span>
-                    <span className="text-slate-200 font-mono">{autoConfig.hoseSelectionReason}</span>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#212B3D] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-blue-300 font-medium">End A Path:</span>
-                    <span className={autoConfig.endA.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}>
-                      {autoConfig.endA.inBetweenSummary}
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#212B3D] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-emerald-300 font-medium">End B Path:</span>
-                    <span className={autoConfig.endB.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}>
-                      {autoConfig.endB.inBetweenSummary}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Visual CAD Canvas */}
-              <div className="rounded-xl overflow-hidden border border-[#242D40] bg-[#0A0E17]">
-                <VisualAssemblyCanvas
-                  design={canvasDesign}
-                  svgRef={schematicSvgRef}
-                  dimensionsVerifiedFromDataLayer={evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'}
-                />
-              </div>
-
-              {/* Step-by-Step Workshop Build Sheet */}
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-4">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-blue-400" />
-                  Technician Workshop Build Sheet
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  {/* Step 1: Cut Length */}
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-[#232D42] space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-blue-300 uppercase tracking-wider">Step 1 · Cut Hose</span>
-                      <span className="font-mono text-emerald-400 font-bold tabular-nums">
-                        {autoConfig.cutLengthMm} mm
-                      </span>
-                    </div>
-                    <div className="text-slate-300 font-mono text-[11px] tabular-nums">
-                      OAL {overallLengthMm} − End A ({autoConfig.endADeductionMm} mm) − End B ({autoConfig.endBDeductionMm} mm)
-                    </div>
-                    <div className="text-slate-400">
-                      Cut square with abrasive/toothless saw and clean bore with foam projectile before assembly.
-                    </div>
-                  </div>
-
-                  {/* Step 2: Skiving & Bend Radius */}
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-[#232D42] space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-blue-300 uppercase tracking-wider">Step 2 · Skive & Routing</span>
-                      <span className="font-mono text-white font-bold tabular-nums">
-                        Min Bend: {autoConfig.bestHose?.minBendRadiusMm ?? 'Verify'} mm
-                      </span>
-                    </div>
-                    <div className="text-amber-300 font-mono text-[11px]">
-                      Skiving: {autoConfig.skiveRequirement}
-                    </div>
-                    <div className="text-slate-400">
-                      Mark insertion depth{autoConfig.endA.crimpSpec?.insertionDepthMm ? ` (${autoConfig.endA.crimpSpec.insertionDepthMm} mm)` : ' per manufacturer chart'} on hose cover.
-                    </div>
-                  </div>
-
-                  {/* Step 3: Crimp Spec */}
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-[#232D42] space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-blue-300 uppercase tracking-wider">Step 3 · Crimp OD & Die</span>
-                      <span className={`font-mono font-bold tabular-nums ${autoConfig.endA.crimpSpec ? 'text-white' : 'text-amber-400'}`}>
-                        {autoConfig.endA.crimpSpec
-                          ? `${autoConfig.endA.crimpSpec.crimpDiameterMm} ± ${autoConfig.endA.crimpSpec.tolMm} mm`
-                          : 'Verify Crimp Chart'}
-                      </span>
-                    </div>
-                    {autoConfig.endA.crimpSpec ? (
-                      <div className="text-slate-300 font-mono text-[11px]">
-                        Die: {autoConfig.endA.crimpSpec.dieSet} · Mach: {autoConfig.endA.crimpSpec.machine}
-                      </div>
-                    ) : (
-                      <div className="text-amber-300 text-[11px]">
-                        No CrimpSpec loaded for this hose + fitting — confirm die & crimp OD in manufacturer chart before crimping.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Step 4: Clocking & Final Inspection */}
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-[#232D42] space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-blue-300 uppercase tracking-wider">Step 4 · Clocking & Inspect</span>
-                      <span className="font-mono text-slate-200 font-bold tabular-nums">
-                        {autoConfig.needsClockingConfirmation ? `${clockingDeg}° CW` : 'Standard'}
-                      </span>
-                    </div>
-                    <div className="text-slate-400">
-                      Verify crimp OD at 2 points 90° apart, cap both ends cleanly, and never use PTFE tape on JIC/BSPP/ORFS flares.
-                    </div>
-                  </div>
-                </div>
-
-                {/* Recommended Protection & Seal Accessories */}
-                {autoConfig.recommendedAccessories.length > 0 && (
-                  <div className="p-3.5 rounded-lg bg-[#0B0F17] border border-[#232D42] space-y-2 text-xs">
-                    <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                      <Flame className="w-3.5 h-3.5" />
-                      Recommended Protection & Seal Accessories
-                    </div>
-                    <div className="space-y-1.5">
-                      {autoConfig.recommendedAccessories.map((acc, i) => (
-                        <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-t border-[#1B2233] pt-1.5 first:border-t-0 first:pt-0">
-                          <span className="font-semibold text-white">{acc.name}</span>
-                          <span className="text-slate-400">{acc.reason}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Honest Bill of Materials Table */}
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <PackageCheck className="w-4 h-4 text-emerald-400" />
-                    Bill of Materials & Hazmat Stock
-                  </h3>
-                  <span className="text-xs font-mono text-slate-400 tabular-nums">
-                    {autoConfig.bomRows.length} Line Item{autoConfig.bomRows.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border border-[#232D42]">
-                    <thead className="bg-[#0B0F17] text-slate-400 border-b border-[#232D42]">
-                      <tr>
-                        <th className="p-2.5">Component</th>
-                        <th className="p-2.5">Part / SKU</th>
-                        <th className="p-2.5">Qty</th>
-                        <th className="p-2.5">Stock Status</th>
-                        <th className="p-2.5">Warehouse Bin</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1D2536] font-mono">
-                      {autoConfig.bomRows.map((row, idx) => (
-                        <tr key={idx}>
-                          <td className="p-2.5 font-sans">
-                            <div className="font-medium text-white">{row.role}</div>
-                            <div className="text-[11px] text-slate-400">{row.description}</div>
-                          </td>
-                          <td className="p-2.5 text-blue-300">{row.partNumber}</td>
-                          <td className="p-2.5 text-slate-200 tabular-nums">{row.qtyDisplay}</td>
-                          <td
-                            className={`p-2.5 font-sans font-semibold ${
-                              row.inStock
-                                ? 'text-emerald-400'
-                                : row.stockLabel.includes('Verify')
-                                  ? 'text-amber-300'
-                                  : 'text-rose-300'
-                            }`}
-                          >
-                            {row.stockLabel}
-                          </td>
-                          <td className="p-2.5 text-slate-300">{row.warehouseBin}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                {hoseHasSafetyStop ? 'SAFETY STOP' : 'COMPATIBILITY ALERT'}
+              </span>
+              <h2 className="text-sm sm:text-base font-bold">
+                {autoConfig.pressureExceeded
+                  ? 'Operating Pressure Exceeds Hose or Fitting Rating'
+                  : evaluation.counts.fail > 0
+                    ? 'Interface Mismatch or Approval Hold — Do Not Fabricate'
+                    : hoseMissingCrimp
+                      ? 'Unverified Crimp Spec — Confirm Die Set & Crimp OD Before Crimping'
+                      : 'Configuration Requires Workshop Verification'}
+              </h2>
             </div>
+            <p className="text-xs sm:text-sm opacity-95">
+              {autoConfig.pressureWarning || evaluation.nextRequiredAction}
+            </p>
+            {(hoseNeedsAdapter || autoConfig.needsClockingConfirmation) && !hoseHasSafetyStop && (
+              <p className="text-xs font-mono opacity-90 pt-0.5">
+                {hoseNeedsAdapter ? `Adapters required: ${autoConfig.endA.inBetweenSummary} / ${autoConfig.endB.inBetweenSummary}` : ''}
+                {hoseNeedsAdapter && autoConfig.needsClockingConfirmation ? ' · ' : ''}
+                {autoConfig.needsClockingConfirmation ? `Dual angled ends require ${clockingDeg}° clocking verification.` : ''}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeMode === 'fitting' && (fittingHasSafetyStop || fittingHasWarning) && (
+        <div
+          role="alert"
+          className={`p-4 rounded-lg border-2 flex items-start gap-3.5 ${
+            fittingHasSafetyStop
+              ? 'bg-red-950/85 border-red-500 text-red-50'
+              : 'bg-amber-950/75 border-amber-400 text-amber-50'
+          }`}
+        >
+          {fittingHasSafetyStop ? (
+            <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`px-2 py-0.5 rounded text-xs font-mono font-bold uppercase tracking-wider ${
+                  fittingHasSafetyStop ? 'bg-red-500 text-white' : 'bg-amber-400 text-surface-0'
+                }`}
+              >
+                {fittingHasSafetyStop ? 'SAFETY STOP' : 'PHYSICAL VERIFICATION ALERT'}
+              </span>
+              <h2 className="text-sm sm:text-base font-bold">{fittingSolution.headline}</h2>
+            </div>
+            <p className="text-xs sm:text-sm opacity-95">{fittingSolution.summaryExplanation}</p>
+            {!fittingSolution.pressureSufficient && fittingSolution.pressureWarning && (
+              <p className="text-xs font-semibold text-red-200 pt-0.5">
+                Pressure Exceeded: {fittingSolution.pressureWarning}
+              </p>
+            )}
+            {fittingSolution.lookalikeWarning && (
+              <p className="text-xs font-semibold text-amber-200 pt-0.5">
+                Look-Alike Check: {fittingSolution.lookalikeWarning}
+              </p>
+            )}
           </div>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* 3. MODE 2: FITTING COMBINATION WORKFLOW (NO HOSE)                     */}
+      {/* 3. MODE 1: HOSE ASSEMBLY — 3 CLEAR ZONES                              */}
+      {/* ===================================================================== */}
+      {activeMode === 'hose' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+          {/* LEFT ZONE: Parts & Options */}
+          <aside aria-label="Hose assembly parts and options" className="lg:col-span-5 xl:col-span-3 min-w-0 space-y-4">
+            {/* Quick Intake & Presets */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="quick-intake-input"
+                  className="text-xs font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                  Quick Fill from Description
+                </label>
+                <div className="flex flex-col sm:flex-row xl:flex-col gap-2">
+                  <input
+                    id="quick-intake-input"
+                    type="text"
+                    value={intakeInputText}
+                    onChange={(e) => setIntakeInputText(e.target.value)}
+                    placeholder="e.g. 5000 PSI, -12 JIC straight to 90°, 1500mm"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-xs text-text placeholder:text-text-muted"
+                  />
+                  <button
+                    type="button"
+                    disabled={interpreting || !intakeInputText.trim()}
+                    onClick={() => handleRunQuickFill(intakeInputText)}
+                    className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line disabled:opacity-50 text-brand-300 text-xs font-semibold cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {interpreting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    Quick Fill
+                  </button>
+                </div>
+                {intakeBanner && (
+                  <div className="text-xs text-brand-300 font-mono bg-surface-0 p-2 rounded-md border border-line">
+                    {intakeBanner}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-line space-y-1.5">
+                <span className="block text-xs font-medium text-text-muted">Workshop Presets</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_HOSE_PRESETS.map((p, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleApplyHosePreset(p)}
+                      className="px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-text-muted hover:text-text cursor-pointer transition-colors text-left"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Parts & Options Form Card */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-5">
+              {/* END A */}
+              <div className="flex items-center justify-between border-b border-line pb-2.5">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-brand-400" />
+                  1. End A Fitting
+                </h2>
+                <span className="text-xs font-mono text-text-muted">First End</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="col-span-2 space-y-1">
+                  <label htmlFor="end-a-standard" className="block text-text-muted font-medium">Thread / Flange Standard</label>
+                  <select
+                    id="end-a-standard"
+                    value={endASpec.standard}
+                    onChange={(e) => {
+                      const newStd = e.target.value as ThreadStandardKey;
+                      const newGender = isFlangeStandard(newStd)
+                        ? 'FLANGE_HEAD'
+                        : endASpec.gender === 'FLANGE_HEAD'
+                          ? 'FEMALE'
+                          : endASpec.gender;
+                      dispatch({
+                        type: 'SET_PORT_SPEC',
+                        end: 'A',
+                        spec: buildConnectionSpecForEnd(newStd, endASpec.dashSize, newGender),
+                        provenance: 'tech_confirmed',
+                      });
+                    }}
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                  >
+                    {COMMON_STANDARDS.map((s) => (
+                      <option key={s.key} value={s.key}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="end-a-dash" className="block text-text-muted font-medium">End Dash Size</label>
+                  <select
+                    id="end-a-dash"
+                    value={padDash(endASpec.dashSize)}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'SET_PORT_SPEC',
+                        end: 'A',
+                        spec: buildConnectionSpecForEnd(endASpec.standard, cleanDashNum(e.target.value), endASpec.gender),
+                        provenance: 'tech_confirmed',
+                      })
+                    }
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono"
+                  >
+                    {DASH_SIZE_OPTIONS.map((d) => (
+                      <option key={d} value={d}>-{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="end-a-gender" className="block text-text-muted font-medium">Gender</label>
+                  {isFlangeStandard(endASpec.standard) ? (
+                    <div id="end-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-300 font-medium">
+                      Flange Head (4-Bolt)
+                    </div>
+                  ) : (
+                    <select
+                      id="end-a-gender"
+                      value={endASpec.gender}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'SET_PORT_SPEC',
+                          end: 'A',
+                          spec: buildConnectionSpecForEnd(
+                            endASpec.standard,
+                            endASpec.dashSize,
+                            e.target.value as 'MALE' | 'FEMALE'
+                          ),
+                          provenance: 'tech_confirmed',
+                        })
+                      }
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                    >
+                      <option value="FEMALE">Female Swivel</option>
+                      <option value="MALE">Male Rigid</option>
+                    </select>
+                  )}
+                </div>
+
+                <div className="col-span-2 space-y-1">
+                  <span className="block text-text-muted font-medium">Elbow Angle</span>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="End A elbow angle">
+                    {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
+                      <button
+                        key={ang}
+                        type="button"
+                        aria-pressed={endAAngle === ang}
+                        onClick={() => setEndAAngle(ang)}
+                        className={`py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                          endAAngle === ang
+                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                        }`}
+                      >
+                        {ang}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* END B */}
+              <div className="flex items-center justify-between border-t border-b border-line py-2.5">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-emerald-400" />
+                  2. End B Fitting
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleSameAsEndA}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-brand-300 cursor-pointer transition-colors"
+                >
+                  <Copy className="w-3 h-3" />
+                  Same as End A
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="col-span-2 space-y-1">
+                  <label htmlFor="end-b-standard" className="block text-text-muted font-medium">Thread / Flange Standard</label>
+                  <select
+                    id="end-b-standard"
+                    value={endBSpec.standard}
+                    onChange={(e) => {
+                      const newStd = e.target.value as ThreadStandardKey;
+                      const newGender = isFlangeStandard(newStd)
+                        ? 'FLANGE_HEAD'
+                        : endBSpec.gender === 'FLANGE_HEAD'
+                          ? 'FEMALE'
+                          : endBSpec.gender;
+                      dispatch({
+                        type: 'SET_PORT_SPEC',
+                        end: 'B',
+                        spec: buildConnectionSpecForEnd(newStd, endBSpec.dashSize, newGender),
+                        provenance: 'tech_confirmed',
+                      });
+                    }}
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                  >
+                    {COMMON_STANDARDS.map((s) => (
+                      <option key={s.key} value={s.key}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="end-b-dash" className="block text-text-muted font-medium">End Dash Size</label>
+                  <select
+                    id="end-b-dash"
+                    value={padDash(endBSpec.dashSize)}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'SET_PORT_SPEC',
+                        end: 'B',
+                        spec: buildConnectionSpecForEnd(endBSpec.standard, cleanDashNum(e.target.value), endBSpec.gender),
+                        provenance: 'tech_confirmed',
+                      })
+                    }
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono"
+                  >
+                    {DASH_SIZE_OPTIONS.map((d) => (
+                      <option key={d} value={d}>-{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="end-b-gender" className="block text-text-muted font-medium">Gender</label>
+                  {isFlangeStandard(endBSpec.standard) ? (
+                    <div id="end-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-300 font-medium">
+                      Flange Head (4-Bolt)
+                    </div>
+                  ) : (
+                    <select
+                      id="end-b-gender"
+                      value={endBSpec.gender}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'SET_PORT_SPEC',
+                          end: 'B',
+                          spec: buildConnectionSpecForEnd(
+                            endBSpec.standard,
+                            endBSpec.dashSize,
+                            e.target.value as 'MALE' | 'FEMALE'
+                          ),
+                          provenance: 'tech_confirmed',
+                        })
+                      }
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                    >
+                      <option value="FEMALE">Female Swivel</option>
+                      <option value="MALE">Male Rigid</option>
+                    </select>
+                  )}
+                </div>
+
+                <div className="col-span-2 space-y-1">
+                  <span className="block text-text-muted font-medium">Elbow Angle</span>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="End B elbow angle">
+                    {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
+                      <button
+                        key={ang}
+                        type="button"
+                        aria-pressed={endBAngle === ang}
+                        onClick={() => setEndBAngle(ang)}
+                        className={`py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                          endBAngle === ang
+                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                        }`}
+                      >
+                        {ang}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Conditional Elbow Clocking Selector */}
+              {autoConfig.needsClockingConfirmation && (
+                <div className="p-3.5 rounded-lg bg-surface-0 border border-amber-500/70 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                      <RotateCw className="w-3.5 h-3.5" />
+                      Elbow Orientation / Clocking
+                    </span>
+                    <span className="font-mono text-text font-bold tabular-nums">{clockingDeg}° CW</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Clocking angle degrees">
+                    {([0, 90, 180, 270] as const).map((deg) => (
+                      <button
+                        key={deg}
+                        type="button"
+                        aria-pressed={clockingDeg === deg}
+                        onClick={() => setClockingDeg(deg)}
+                        className={`py-1.5 min-h-[40px] sm:min-h-0 rounded-md font-mono text-xs font-bold cursor-pointer border transition-colors ${
+                          clockingDeg === deg
+                            ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                            : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                        }`}
+                      >
+                        {deg}°
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-text-muted leading-relaxed">
+                    Sight through End A pointing away (6 o&apos;clock) and rotate End B clockwise to prevent twist stress.
+                  </p>
+                </div>
+              )}
+
+              {/* 3. HOSE BODY, PRESSURE & DUTY */}
+              <div className="border-t border-line pt-4 space-y-4">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-amber-400" />
+                  3. Hose, Pressure &amp; Duty
+                </h2>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <label htmlFor="hose-dash-select" className="block text-text-muted font-medium">Hose Dash Size</label>
+                    <select
+                      id="hose-dash-select"
+                      value={hoseDash}
+                      onChange={(e) => {
+                        setHoseDash(parseInt(e.target.value, 10));
+                        setManualHoseId(null);
+                      }}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono"
+                    >
+                      {[4, 6, 8, 10, 12, 16, 20, 24, 32].map((d) => (
+                        <option key={d} value={d}>-{padDash(d)} ({(d / 16).toFixed(2).replace(/\.00$/, '')}&quot;)</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <label htmlFor="hose-working-pressure" className="text-text-muted font-medium">Working Pressure</label>
+                      <div className="flex text-xs rounded-md bg-surface-0 border border-line" role="group" aria-label="Pressure unit">
+                        <button
+                          type="button"
+                          aria-pressed={pressureUnit === 'BAR'}
+                          onClick={() => setPressureUnit('BAR')}
+                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                        >
+                          BAR
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={pressureUnit === 'PSI'}
+                          onClick={() => setPressureUnit('PSI')}
+                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                        >
+                          PSI
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      id="hose-working-pressure"
+                      type="number"
+                      value={hosePressureDisplay}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value) || 0;
+                        const bar = pressureUnit === 'BAR' ? v : Math.round(v / 14.5038);
+                        dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'reportedPressureBar', value: bar, provenance: 'customer_stated' });
+                      }}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="hose-overall-length" className="block text-text-muted font-medium">Overall Length (mm)</label>
+                    <input
+                      id="hose-overall-length"
+                      type="number"
+                      value={overallLengthMm}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'UPDATE_SCALAR_FIELD',
+                          field: 'overallLengthMm',
+                          value: parseFloat(e.target.value) || 1200,
+                          provenance: 'customer_stated',
+                        })
+                      }
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="hose-series-select" className="block text-text-muted font-medium">Hose Series</label>
+                    <select
+                      id="hose-series-select"
+                      value={manualHoseId || ''}
+                      onChange={(e) => setManualHoseId(e.target.value || null)}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                    >
+                      <option value="">Auto-Pick Best Hose</option>
+                      {availableHosesForDash.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.partNumber} ({h.standard} · {h.workingPressureBar} bar)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-span-2 space-y-1">
+                    <span className="block text-text-muted font-medium">Duty Cycle</span>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Hose duty cycle">
+                      <button
+                        type="button"
+                        aria-pressed={!highImpulseDuty}
+                        onClick={() => {
+                          setHighImpulseDuty(false);
+                          dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'dutyCycle', value: 'steady', provenance: 'tech_confirmed' });
+                        }}
+                        className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                          !highImpulseDuty
+                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                        }`}
+                      >
+                        Steady Flow
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={highImpulseDuty}
+                        onClick={() => {
+                          setHighImpulseDuty(true);
+                          dispatch({ type: 'UPDATE_SCALAR_FIELD', field: 'dutyCycle', value: 'impulse', provenance: 'tech_confirmed' });
+                        }}
+                        className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                          highImpulseDuty
+                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                        }`}
+                      >
+                        High Impulse
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="col-span-2 space-y-1">
+                    <span className="block text-text-muted font-medium">Outer Protection / Environment</span>
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label="Outer protection environment">
+                      {[
+                        { key: 'STANDARD', label: 'Standard' },
+                        { key: 'HIGH_ABRASION', label: 'Abrasion' },
+                        { key: 'HIGH_HEAT', label: 'High Heat' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          aria-pressed={abrasionEnvironment === opt.key}
+                          onClick={() => setAbrasionEnvironment(opt.key as any)}
+                          className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                            abrasionEnvironment === opt.key
+                              ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                              : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* CENTRE ZONE: Visual CAD Canvas & Build Sheet */}
+          <section aria-label="Assembly canvas and workshop build sheet" className="lg:col-span-7 xl:col-span-5 min-w-0 space-y-4">
+            {/* Auto-Selected Hose & In-Between Connections Summary */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                <h2 className="font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2 text-sm">
+                  <Sparkles className="w-4 h-4 text-brand-400" />
+                  Auto-Configured Path
+                </h2>
+                <span className="font-mono text-text-muted tabular-nums">
+                  Max: {autoConfig.effectiveMaxPressureBar ?? '—'} bar ({autoConfig.effectiveMaxPressureBar ? Math.round(autoConfig.effectiveMaxPressureBar * 14.5038) : '—'} PSI)
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-text-muted font-medium shrink-0">Hose Selection:</span>
+                  <span className="text-text font-mono text-right sm:text-left break-words">{autoConfig.hoseSelectionReason}</span>
+                </div>
+                <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-brand-300 font-medium shrink-0">End A Path:</span>
+                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endA.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {autoConfig.endA.isDirectConnection ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{autoConfig.endA.inBetweenSummary}</span>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-emerald-300 font-medium shrink-0">End B Path:</span>
+                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endB.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {autoConfig.endB.isDirectConnection ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{autoConfig.endB.inBetweenSummary}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Visual CAD Canvas */}
+            <VisualAssemblyCanvas
+              design={canvasDesign}
+              svgRef={schematicSvgRef}
+              dimensionsVerifiedFromDataLayer={evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'}
+            />
+
+            {/* Step-by-Step Workshop Build Sheet */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3.5">
+              <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-brand-400" />
+                Technician Workshop Build Sheet
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 1 · Cut Hose</span>
+                    <span className="font-mono text-emerald-400 font-bold tabular-nums">
+                      {autoConfig.cutLengthMm} mm
+                    </span>
+                  </div>
+                  <div className="text-text font-mono text-xs tabular-nums">
+                    OAL {overallLengthMm} − A ({autoConfig.endADeductionMm} mm) − B ({autoConfig.endBDeductionMm} mm)
+                  </div>
+                  <div className="text-text-muted">
+                    Cut square with toothless saw and clean bore with foam projectile before assembly.
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 2 · Skive &amp; Bend</span>
+                    <span className="font-mono text-text font-bold tabular-nums">
+                      Min {autoConfig.bestHose?.minBendRadiusMm ?? 'Verify'} mm
+                    </span>
+                  </div>
+                  <div className="text-amber-300 font-mono text-xs">
+                    Skiving: {autoConfig.skiveRequirement}
+                  </div>
+                  <div className="text-text-muted">
+                    Mark insertion depth{autoConfig.endA.crimpSpec?.insertionDepthMm ? ` (${autoConfig.endA.crimpSpec.insertionDepthMm} mm)` : ' per manufacturer chart'} on hose cover.
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 3 · Crimp OD &amp; Die</span>
+                    <span className={`font-mono font-bold tabular-nums ${autoConfig.endA.crimpSpec ? 'text-text' : 'text-amber-300'}`}>
+                      {autoConfig.endA.crimpSpec
+                        ? `${autoConfig.endA.crimpSpec.crimpDiameterMm} ± ${autoConfig.endA.crimpSpec.tolMm} mm`
+                        : 'Verify Crimp Chart'}
+                    </span>
+                  </div>
+                  {autoConfig.endA.crimpSpec ? (
+                    <div className="text-text font-mono text-xs">
+                      Die: {autoConfig.endA.crimpSpec.dieSet} · Mach: {autoConfig.endA.crimpSpec.machine}
+                    </div>
+                  ) : (
+                    <div className="text-amber-300 text-xs">
+                      Confirm die set &amp; crimp OD in manufacturer chart before crimping.
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 4 · Clock &amp; Inspect</span>
+                    <span className="font-mono text-text font-bold tabular-nums">
+                      {autoConfig.needsClockingConfirmation ? `${clockingDeg}° CW` : 'Standard'}
+                    </span>
+                  </div>
+                  <div className="text-text-muted">
+                    Verify crimp OD at 2 points 90° apart, cap ends, and never use PTFE on JIC/BSPP/ORFS flares.
+                  </div>
+                </div>
+              </div>
+
+              {autoConfig.recommendedAccessories.length > 0 && (
+                <div className="p-3 rounded-md bg-surface-0 border border-line space-y-2 text-xs">
+                  <div className="font-semibold text-amber-300 flex items-center gap-1.5">
+                    <Flame className="w-3.5 h-3.5" />
+                    Recommended Protection &amp; Seal Accessories
+                  </div>
+                  <div className="space-y-1.5">
+                    {autoConfig.recommendedAccessories.map((acc, i) => (
+                      <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-t border-line pt-1.5 first:border-t-0 first:pt-0">
+                        <span className="font-semibold text-text">{acc.name}</span>
+                        <span className="text-text-muted">{acc.reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* RIGHT ZONE: Compatibility, Bill of Materials & Governance */}
+          <aside aria-label="Compatibility status and bill of materials" className="lg:col-span-12 xl:col-span-4 min-w-0 space-y-4">
+            {/* Compatibility Status Card */}
+            <div
+              className={`p-4 rounded-lg border space-y-3 ${
+                hoseHasSafetyStop
+                  ? 'bg-red-950/35 border-red-700/80'
+                  : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
+                    ? 'bg-surface-1 border-line border-t-2 border-t-emerald-500'
+                    : 'bg-amber-950/25 border-amber-700/70'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {hoseHasSafetyStop ? (
+                    <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                  ) : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released' ? (
+                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
+                      Compatibility &amp; Safety
+                    </h2>
+                    <p className="text-xs text-text-muted mt-0.5">
+                      {autoConfig.pressureExceeded
+                        ? 'Safety Stop — Pressure Rating Exceeded'
+                        : evaluation.counts.fail > 0
+                          ? 'Safety Hold — Interface or Approval Mismatch'
+                          : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
+                            ? 'Verified Build — Approved for Fabrication'
+                            : 'Configured — Verify Crimp & Operating Checks'}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-mono font-semibold shrink-0 border ${
+                    hoseHasSafetyStop
+                      ? 'bg-red-950 text-red-300 border-red-700'
+                      : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
+                        ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                        : 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+                  }`}
+                >
+                  {hoseHasSafetyStop ? 'FAIL' : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released' ? 'PASS' : 'CHECK'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-line">
+                <div className="p-2 rounded bg-surface-0 border border-line">
+                  <div className="text-text-muted">Max Working Pressure</div>
+                  <div className="font-mono font-semibold text-text tabular-nums mt-0.5">
+                    {autoConfig.effectiveMaxPressureBar ?? '—'} bar / {autoConfig.effectiveMaxPressureBar ? Math.round(autoConfig.effectiveMaxPressureBar * 14.5038) : '—'} PSI
+                  </div>
+                </div>
+                <div className="p-2 rounded bg-surface-0 border border-line">
+                  <div className="text-text-muted">Rules Summary</div>
+                  <div className="font-mono font-semibold text-text tabular-nums mt-0.5">
+                    {evaluation.counts.pass} Pass · {evaluation.counts.pending} Pend · {evaluation.counts.fail} Fail
+                  </div>
+                </div>
+              </div>
+
+              {nonPassChecks.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Checks Requiring Attention
+                  </div>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {nonPassChecks.map((chk) => (
+                      <div
+                        key={chk.ruleId}
+                        className={`p-2 rounded-md border text-xs ${
+                          chk.status === 'Fail'
+                            ? 'bg-red-950/40 border-red-700/70 text-red-100'
+                            : 'bg-surface-0 border-amber-700/50 text-amber-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 font-mono font-semibold">
+                          <span>{chk.ruleId} · {chk.title}</span>
+                          <span className={chk.status === 'Fail' ? 'text-red-300' : 'text-amber-300'}>
+                            {chk.status.toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="text-xs text-text-muted mt-0.5">{chk.message}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bill of Materials Table */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <PackageCheck className="w-4 h-4 text-emerald-400" />
+                  Bill of Materials &amp; Stock
+                </h3>
+                <span className="text-xs font-mono text-text-muted tabular-nums">
+                  {autoConfig.bomRows.length} Item{autoConfig.bomRows.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto max-h-96 border border-line rounded-md">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
+                    <tr>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Component</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Part / SKU</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Qty</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Stock</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Bin</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line font-mono">
+                    {autoConfig.bomRows.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-surface-2 transition-colors">
+                        <td className="p-2.5 font-sans min-w-[140px]">
+                          <div className="font-medium text-text">{row.role}</div>
+                          <div className="text-xs text-text-muted">{row.description}</div>
+                        </td>
+                        <td className="p-2.5 text-brand-300 whitespace-nowrap">{row.partNumber}</td>
+                        <td className="p-2.5 text-text tabular-nums whitespace-nowrap">{row.qtyDisplay}</td>
+                        <td className="p-2.5 font-sans whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold ${
+                              row.inStock
+                                ? 'text-emerald-300'
+                                : row.stockLabel.includes('Verify')
+                                  ? 'text-amber-300'
+                                  : 'text-red-300'
+                            }`}
+                          >
+                            {row.inStock ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : row.stockLabel.includes('Verify') ? (
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>{row.stockLabel}</span>
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-text-muted whitespace-nowrap">{row.warehouseBin}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 4. MODE 2: FITTING COMBINATION — 3 CLEAR ZONES                        */}
       {/* ===================================================================== */}
       {activeMode === 'fitting' && (
-        <div className="space-y-6">
-          {/* Quick Presets Bar */}
-          <div className="p-4 rounded-xl bg-[#111622] border border-[#242D40] space-y-3">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <LinkIcon className="w-4 h-4 text-blue-400" />
-                Common Workshop Fitting Scenarios
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+          {/* LEFT ZONE: Parts & Options */}
+          <aside aria-label="Fitting combination parts and options" className="lg:col-span-5 xl:col-span-3 min-w-0 space-y-4">
+            {/* Quick Presets */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5 text-brand-400" />
+                Workshop Fitting Scenarios
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_FITTING_PRESETS.map((p, idx) => (
@@ -1973,412 +2174,516 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => handleApplyFittingPreset(p)}
-                    className="px-2.5 py-1 rounded bg-[#182133] hover:bg-[#222E47] border border-[#2B3A57] text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                    className="px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-text-muted hover:text-text cursor-pointer transition-colors text-left"
                   >
                     {p.label}
                   </button>
                 ))}
               </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Side A & Side B inputs */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-5">
-                <div className="border-b border-[#222B3D] pb-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <LinkIcon className="w-4 h-4 text-blue-400" />
-                    Side A (Port or First Fitting)
-                  </h2>
+            {/* Side A & Side B inputs */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-5">
+              <div className="border-b border-line pb-2.5">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <LinkIcon className="w-4 h-4 text-brand-400" />
+                  1. Side A (Port or Fitting)
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="col-span-2 space-y-1">
+                  <label htmlFor="side-a-standard" className="block text-text-muted font-medium">Standard</label>
+                  <select
+                    id="side-a-standard"
+                    value={sideA.standard}
+                    onChange={(e) => {
+                      const newStd = e.target.value as ThreadStandardKey;
+                      setSideA({
+                        ...sideA,
+                        standard: newStd,
+                        gender: isFlangeStandard(newStd)
+                          ? 'FLANGE_HEAD'
+                          : sideA.gender === 'FLANGE_HEAD'
+                            ? 'MALE'
+                            : sideA.gender,
+                      });
+                    }}
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                  >
+                    {COMMON_STANDARDS.map((s) => (
+                      <option key={s.key} value={s.key}>{s.label}</option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Standard</label>
-                    <select
-                      value={sideA.standard}
-                      onChange={(e) => {
-                        const newStd = e.target.value as ThreadStandardKey;
-                        setSideA({
-                          ...sideA,
-                          standard: newStd,
-                          gender: isFlangeStandard(newStd)
-                            ? 'FLANGE_HEAD'
-                            : sideA.gender === 'FLANGE_HEAD'
-                              ? 'MALE'
-                              : sideA.gender,
-                        });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                    >
-                      {COMMON_STANDARDS.map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Dash Size</label>
-                    <select
-                      value={sideA.dashSize}
-                      onChange={(e) => setSideA({ ...sideA, dashSize: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono"
-                    >
-                      {DASH_SIZE_OPTIONS.map((d) => (
-                        <option key={d} value={d}>-{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Gender</label>
-                    {isFlangeStandard(sideA.standard) ? (
-                      <div className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-blue-300 font-medium">
-                        Flange Head (4-Bolt)
-                      </div>
-                    ) : (
-                      <select
-                        value={sideA.gender}
-                        onChange={(e) => setSideA({ ...sideA, gender: e.target.value as any })}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                      >
-                        <option value="MALE">Male (External Thread)</option>
-                        <option value="FEMALE">Female (Internal / Swivel)</option>
-                      </select>
-                    )}
-                  </div>
+                <div className="space-y-1">
+                  <label htmlFor="side-a-dash" className="block text-text-muted font-medium">Dash Size</label>
+                  <select
+                    id="side-a-dash"
+                    value={sideA.dashSize}
+                    onChange={(e) => setSideA({ ...sideA, dashSize: e.target.value })}
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono"
+                  >
+                    {DASH_SIZE_OPTIONS.map((d) => (
+                      <option key={d} value={d}>-{d}</option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-b border-[#222B3D] py-3">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <LinkIcon className="w-4 h-4 text-emerald-400" />
-                    Side B (Mating Fitting or Target End)
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() =>
+                <div className="space-y-1">
+                  <label htmlFor="side-a-gender" className="block text-text-muted font-medium">Gender</label>
+                  {isFlangeStandard(sideA.standard) ? (
+                    <div id="side-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-300 font-medium">
+                      Flange Head (4-Bolt)
+                    </div>
+                  ) : (
+                    <select
+                      id="side-a-gender"
+                      value={sideA.gender}
+                      onChange={(e) => setSideA({ ...sideA, gender: e.target.value as any })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                    >
+                      <option value="MALE">Male (External)</option>
+                      <option value="FEMALE">Female (Swivel)</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-b border-line py-2.5">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <LinkIcon className="w-4 h-4 text-emerald-400" />
+                  2. Side B (Target End)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSideB({
+                      ...sideB,
+                      standard: sideA.standard,
+                      gender: isFlangeStandard(sideA.standard)
+                        ? 'FLANGE_HEAD'
+                        : sideB.gender === 'FLANGE_HEAD'
+                          ? 'MALE'
+                          : sideB.gender,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-emerald-300 cursor-pointer transition-colors"
+                >
+                  <Copy className="w-3 h-3" />
+                  Same Standard
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="col-span-2 space-y-1">
+                  <label htmlFor="side-b-standard" className="block text-text-muted font-medium">Standard</label>
+                  <select
+                    id="side-b-standard"
+                    value={sideB.standard}
+                    onChange={(e) => {
+                      const newStd = e.target.value as ThreadStandardKey;
                       setSideB({
                         ...sideB,
-                        standard: sideA.standard,
-                        gender: isFlangeStandard(sideA.standard)
+                        standard: newStd,
+                        gender: isFlangeStandard(newStd)
                           ? 'FLANGE_HEAD'
                           : sideB.gender === 'FLANGE_HEAD'
                             ? 'MALE'
                             : sideB.gender,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#182133] hover:bg-[#222E47] border border-[#2B3A57] text-[11px] text-emerald-300 cursor-pointer"
-                  >
-                    <Copy className="w-3 h-3" />
-                    Same Standard
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="col-span-2 space-y-1">
-                    <label className="text-slate-400 font-medium">Standard</label>
-                    <select
-                      value={sideB.standard}
-                      onChange={(e) => {
-                        const newStd = e.target.value as ThreadStandardKey;
-                        setSideB({
-                          ...sideB,
-                          standard: newStd,
-                          gender: isFlangeStandard(newStd)
-                            ? 'FLANGE_HEAD'
-                            : sideB.gender === 'FLANGE_HEAD'
-                              ? 'MALE'
-                              : sideB.gender,
-                        });
-                      }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                    >
-                      {COMMON_STANDARDS.map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Dash Size</label>
-                    <select
-                      value={sideB.dashSize}
-                      onChange={(e) => setSideB({ ...sideB, dashSize: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono"
-                    >
-                      {DASH_SIZE_OPTIONS.map((d) => (
-                        <option key={d} value={d}>-{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-slate-400 font-medium">Gender</label>
-                    {isFlangeStandard(sideB.standard) ? (
-                      <div className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-emerald-300 font-medium">
-                        Flange Head (4-Bolt)
-                      </div>
-                    ) : (
-                      <select
-                        value={sideB.gender}
-                        onChange={(e) => setSideB({ ...sideB, gender: e.target.value as any })}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white"
-                      >
-                        <option value="MALE">Male (External Thread)</option>
-                        <option value="FEMALE">Female (Internal / Swivel)</option>
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                {/* System Pressure with BAR / PSI Switch */}
-                <div className="border-t border-[#222B3D] pt-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <label className="text-slate-400 font-medium">System Operating Pressure</label>
-                    <div className="flex text-[10px] rounded bg-[#0A0D14] border border-[#253045]">
-                      <button
-                        type="button"
-                        onClick={() => setPressureUnit('BAR')}
-                        className={`px-1.5 py-0.5 rounded cursor-pointer ${pressureUnit === 'BAR' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
-                      >
-                        BAR
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPressureUnit('PSI')}
-                        className={`px-1.5 py-0.5 rounded cursor-pointer ${pressureUnit === 'PSI' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
-                      >
-                        PSI
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    type="number"
-                    value={fittingPressureDisplay}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value) || 0;
-                      setFittingPressureBar(pressureUnit === 'BAR' ? v : Math.round(v / 14.5038));
+                      });
                     }}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-[#253045] text-white font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                  >
+                    {COMMON_STANDARDS.map((s) => (
+                      <option key={s.key} value={s.key}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="side-b-dash" className="block text-text-muted font-medium">Dash Size</label>
+                  <select
+                    id="side-b-dash"
+                    value={sideB.dashSize}
+                    onChange={(e) => setSideB({ ...sideB, dashSize: e.target.value })}
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono"
+                  >
+                    {DASH_SIZE_OPTIONS.map((d) => (
+                      <option key={d} value={d}>-{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="side-b-gender" className="block text-text-muted font-medium">Gender</label>
+                  {isFlangeStandard(sideB.standard) ? (
+                    <div id="side-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-300 font-medium">
+                      Flange Head (4-Bolt)
+                    </div>
+                  ) : (
+                    <select
+                      id="side-b-gender"
+                      value={sideB.gender}
+                      onChange={(e) => setSideB({ ...sideB, gender: e.target.value as any })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text"
+                    >
+                      <option value="MALE">Male (External)</option>
+                      <option value="FEMALE">Female (Swivel)</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              {/* System Pressure with BAR / PSI Switch */}
+              <div className="border-t border-line pt-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="fitting-system-pressure" className="text-text-muted font-medium">System Operating Pressure</label>
+                  <div className="flex text-xs rounded-md bg-surface-0 border border-line" role="group" aria-label="Pressure unit">
+                    <button
+                      type="button"
+                      aria-pressed={pressureUnit === 'BAR'}
+                      onClick={() => setPressureUnit('BAR')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                    >
+                      BAR
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={pressureUnit === 'PSI'}
+                      onClick={() => setPressureUnit('PSI')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                    >
+                      PSI
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="fitting-system-pressure"
+                  type="number"
+                  value={fittingPressureDisplay}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value) || 0;
+                    setFittingPressureBar(pressureUnit === 'BAR' ? v : Math.round(v / 14.5038));
+                  }}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-md bg-surface-2 border border-line text-text font-mono tabular-nums"
+                />
+              </div>
+            </div>
+          </aside>
+
+          {/* CENTRE ZONE: Visual Connection Pathfinder Canvas & Sealing Procedure */}
+          <section aria-label="Visual connection pathfinder and procedure" className="lg:col-span-7 xl:col-span-5 min-w-0 space-y-4">
+            {/* Visual Bridge CAD Schematic */}
+            <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
+                  Visual Connection Pathfinder
+                </h2>
+                <span className="text-xs font-mono text-text-muted tabular-nums">
+                  {fittingSolution.leakPointsCount} joint{fittingSolution.leakPointsCount === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {/* Warm-graphite + Teal SVG Connection Schematic */}
+              <div className="overflow-x-auto rounded-md border border-line bg-surface-0 p-2">
+                <svg
+                  viewBox="0 0 680 150"
+                  className="w-full min-w-[480px] h-auto"
+                  role="img"
+                  aria-label={`Connection pathfinder diagram from ${sideA.standard} -${sideA.dashSize} to ${sideB.standard} -${sideB.dashSize}`}
+                >
+                  <rect width="680" height="150" fill="#0D0C0B" rx="4" />
+                  <line x1="20" y1="75" x2="660" y2="75" stroke="#2E2C28" strokeDasharray="8 4" strokeWidth="1" />
+
+                  {/* Side A Block */}
+                  <rect x="20" y="34" width="168" height="82" rx="6" fill="#1A1917" stroke="#4FC9B6" strokeWidth="1.5" />
+                  <text x="104" y="56" textAnchor="middle" fill="#4FC9B6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    SIDE A
+                  </text>
+                  <text x="104" y="79" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                    {sideA.standard.replace(/_/g, ' ').slice(0, 14)} -{sideA.dashSize}
+                  </text>
+                  <text x="104" y="100" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                    {sideA.gender === 'FLANGE_HEAD' ? 'FLANGE' : sideA.gender}
+                  </text>
+
+                  {/* Connector Line A -> Bridge */}
+                  <line x1="188" y1="75" x2="232" y2="75" stroke="#4FC9B6" strokeWidth="2" />
+                  <polygon points="224,70 234,75 224,80" fill="#4FC9B6" />
+
+                  {/* Center Bridge Adapter Block */}
+                  <rect
+                    x="236"
+                    y="26"
+                    width="208"
+                    height="98"
+                    rx="6"
+                    fill="#22211E"
+                    stroke={
+                      fittingSolution.verdict === 'RED'
+                        ? '#EF4444'
+                        : fittingSolution.verdict === 'AMBER'
+                          ? '#F59E0B'
+                          : '#10B981'
+                    }
+                    strokeWidth="1.75"
                   />
+                  <text
+                    x="340"
+                    y="49"
+                    textAnchor="middle"
+                    fill={
+                      fittingSolution.verdict === 'RED'
+                        ? '#F87171'
+                        : fittingSolution.verdict === 'AMBER'
+                          ? '#FBBF24'
+                          : '#34D399'
+                    }
+                    fontSize="12"
+                    fontWeight="700"
+                    fontFamily='"IBM Plex Mono", monospace'
+                  >
+                    {fittingSolution.solutionType.replace(/_/g, ' ').slice(0, 22)}
+                  </text>
+                  <text x="340" y="77" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    {fittingSolution.components.map((c) => c.partNumber).join(' + ').slice(0, 22)}
+                  </text>
+                  <text x="340" y="103" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                    MAX {fittingSolution.maxPressureBar} BAR · {fittingSolution.leakPointsCount} JOINT(S)
+                  </text>
+
+                  {/* Connector Line Bridge -> B */}
+                  <line x1="444" y1="75" x2="488" y2="75" stroke="#4FC9B6" strokeWidth="2" />
+                  <polygon points="480,70 490,75 480,80" fill="#4FC9B6" />
+
+                  {/* Side B Block */}
+                  <rect x="492" y="34" width="168" height="82" rx="6" fill="#1A1917" stroke="#10B981" strokeWidth="1.5" />
+                  <text x="576" y="56" textAnchor="middle" fill="#34D399" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    SIDE B
+                  </text>
+                  <text x="576" y="79" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                    {sideB.standard.replace(/_/g, ' ').slice(0, 14)} -{sideB.dashSize}
+                  </text>
+                  <text x="576" y="100" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                    {sideB.gender === 'FLANGE_HEAD' ? 'FLANGE' : sideB.gender}
+                  </text>
+                </svg>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center text-xs">
+                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-0 border border-line space-y-1">
+                  <div className="uppercase tracking-wider text-brand-400 font-semibold">Side A</div>
+                  <div className="font-bold text-text">{sideA.standard.replace(/_/g, ' ')} -{sideA.dashSize}</div>
+                  <div className="text-text-muted">{sideA.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideA.gender}</div>
+                </div>
+
+                <ArrowRight className="w-4 h-4 text-text-muted shrink-0 rotate-90 sm:rotate-0" />
+
+                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-2 border border-brand-500/60 space-y-1">
+                  <div className="uppercase tracking-wider text-emerald-400 font-semibold">
+                    {fittingSolution.solutionType.replace(/_/g, ' ')}
+                  </div>
+                  <div className="font-bold text-text font-mono">
+                    {fittingSolution.components.map((c) => c.partNumber).join(' + ')}
+                  </div>
+                  <div className="text-text-muted">
+                    {fittingSolution.components.length === 1 && fittingSolution.components[0].role === 'DIRECT_MATE'
+                      ? '0 Extra Adapters (Direct)'
+                      : `${fittingSolution.components.length} Part(s)`}
+                  </div>
+                </div>
+
+                <ArrowRight className="w-4 h-4 text-text-muted shrink-0 rotate-90 sm:rotate-0" />
+
+                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-0 border border-line space-y-1">
+                  <div className="uppercase tracking-wider text-emerald-400 font-semibold">Side B</div>
+                  <div className="font-bold text-text">{sideB.standard.replace(/_/g, ' ')} -{sideB.dashSize}</div>
+                  <div className="text-text-muted">{sideB.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideB.gender}</div>
                 </div>
               </div>
             </div>
 
-            {/* Right: Combination Solution & Guide */}
-            <div className="lg:col-span-7 space-y-4">
-              {/* Verdict Banner */}
-              <div
-                className={`p-4 rounded-xl border flex items-start gap-3 ${
-                  fittingSolution.verdict === 'GREEN'
-                    ? 'bg-emerald-950/40 border-emerald-700/80 text-emerald-200'
-                    : fittingSolution.verdict === 'AMBER'
-                      ? 'bg-amber-950/40 border-amber-700/80 text-amber-200'
-                      : 'bg-rose-950/40 border-rose-700/80 text-rose-200'
-                }`}
-              >
-                {fittingSolution.verdict === 'GREEN' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                ) : fittingSolution.verdict === 'RED' ? (
-                  <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                )}
-                <div className="space-y-1">
-                  <div className="text-sm font-bold text-white flex flex-wrap items-center gap-2">
-                    <span>{fittingSolution.headline}</span>
-                    <span className="text-xs font-mono text-slate-300 font-normal tabular-nums">
-                      · {fittingSolution.leakPointsCount} joint{fittingSolution.leakPointsCount === 1 ? '' : 's'} · {fittingSolution.maxPressureBar} bar max
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-300">{fittingSolution.summaryExplanation}</div>
-                </div>
+            {/* Assembly Procedure & Seal Guidance */}
+            <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-3">
+              <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-brand-400" />
+                Assembly &amp; Sealing Procedure
+              </h3>
+
+              <div className="p-2.5 rounded-md bg-surface-0 border border-brand-700/50 text-xs text-brand-200">
+                <span className="font-bold text-brand-300">Seal Note: </span>
+                {fittingSolution.sealGuidance}
               </div>
 
-              {/* Pressure Safety Warning */}
-              {!fittingSolution.pressureSufficient && fittingSolution.pressureWarning && (
-                <div className="p-3.5 rounded-lg bg-rose-950/50 border border-rose-700/80 text-xs text-rose-200 flex items-start gap-2.5">
-                  <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div className="space-y-2 text-xs">
+                {fittingSolution.assemblySteps.map((step, idx) => (
+                  <div key={idx} className="p-2.5 rounded-md bg-surface-0 border border-line text-text flex items-start gap-2">
+                    <span className="font-bold text-brand-400 font-mono">{idx + 1}.</span>
+                    <span>{step.replace(/^\d+\.\s*/, '')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Alternative Connection Options */}
+            {fittingSolution.alternatives && fittingSolution.alternatives.length > 0 && (
+              <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2 text-xs">
+                <div className="font-semibold text-text uppercase tracking-wider">Alternative Connection Options</div>
+                {fittingSolution.alternatives.map((alt, idx) => (
+                  <div key={idx} className="p-3 rounded-md bg-surface-0 border border-line space-y-1">
+                    <div className="font-semibold text-text flex items-center justify-between">
+                      <span>{alt.title}</span>
+                      <span className="font-mono text-text-muted tabular-nums">{alt.leakPointsCount} joint(s)</span>
+                    </div>
+                    <div className="text-text-muted">{alt.description}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* RIGHT ZONE: Compatibility & Required Parts BOM */}
+          <aside aria-label="Compatibility verdict and required parts" className="lg:col-span-12 xl:col-span-4 min-w-0 space-y-4">
+            {/* Compatibility Verdict Card */}
+            <div
+              className={`p-4 rounded-lg border space-y-3 ${
+                fittingHasSafetyStop
+                  ? 'bg-red-950/35 border-red-700/80'
+                  : fittingSolution.verdict === 'GREEN'
+                    ? 'bg-surface-1 border-line border-t-2 border-t-emerald-500'
+                    : 'bg-amber-950/25 border-amber-700/70'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {fittingSolution.verdict === 'GREEN' ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                  ) : fittingHasSafetyStop ? (
+                    <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  )}
                   <div>
-                    <div className="font-bold text-rose-300">Pressure Rating Exceeded</div>
-                    <div className="mt-0.5">{fittingSolution.pressureWarning}</div>
+                    <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
+                      Compatibility Verdict
+                    </h2>
+                    <p className="text-xs text-text-muted mt-0.5">{fittingSolution.headline}</p>
                   </div>
                 </div>
-              )}
-
-              {/* Look-alike Physical Check Warning */}
-              {fittingSolution.lookalikeWarning && (
-                <div className="p-3.5 rounded-lg bg-amber-950/40 border border-amber-700/80 text-xs text-amber-200 flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-bold text-amber-300">Physical Verification Alert</div>
-                    <div className="mt-0.5">{fittingSolution.lookalikeWarning}</div>
-                  </div>
-                </div>
-              )}
-
-              {/* Visual Bridge Diagram */}
-              <div className="p-6 rounded-xl bg-[#0B0F17] border border-[#232D42] space-y-4">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Visual Connection Pathfinder
+                <span
+                  className={`px-2 py-0.5 rounded text-xs font-mono font-semibold border shrink-0 ${
+                    fittingSolution.verdict === 'GREEN'
+                      ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                      : fittingHasSafetyStop
+                        ? 'bg-red-950 text-red-300 border-red-700'
+                        : 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+                  }`}
+                >
+                  {fittingSolution.verdict}
                 </span>
+              </div>
 
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center">
-                  <div className="w-full sm:w-1/3 p-3.5 rounded-lg bg-[#141B2B] border border-[#263554] space-y-1">
-                    <div className="text-[11px] uppercase tracking-wider text-blue-400 font-bold">Side A</div>
-                    <div className="font-bold text-sm text-white">
-                      {sideA.standard.replace(/_/g, ' ')} -{sideA.dashSize}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      {sideA.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideA.gender}
-                    </div>
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-line">
+                <div className="p-2 rounded bg-surface-0 border border-line">
+                  <div className="text-text-muted">Rated Limit</div>
+                  <div className="font-mono font-semibold text-text tabular-nums mt-0.5">
+                    {fittingSolution.maxPressureBar} bar ({Math.round(fittingSolution.maxPressureBar * 14.5038)} PSI)
                   </div>
-
-                  <ArrowRight className="w-5 h-5 text-slate-500 shrink-0 rotate-90 sm:rotate-0" />
-
-                  <div className="w-full sm:w-1/3 p-3.5 rounded-lg bg-[#1A2338] border border-blue-500/50 space-y-1">
-                    <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">
-                      {fittingSolution.solutionType.replace(/_/g, ' ')}
-                    </div>
-                    <div className="font-bold text-sm text-white font-mono">
-                      {fittingSolution.components.map((c) => c.partNumber).join(' + ')}
-                    </div>
-                    <div className="text-xs text-slate-300">
-                      {fittingSolution.components.length === 1 && fittingSolution.components[0].role === 'DIRECT_MATE'
-                        ? '0 Extra Adapters (Direct)'
-                        : `${fittingSolution.components.length} Part(s) · ${
-                            fittingSolution.components.every((c) => c.inStock)
-                              ? 'In Hazmat Stock'
-                              : 'Verify Stock / Source'
-                          }`}
-                    </div>
-                  </div>
-
-                  <ArrowRight className="w-5 h-5 text-slate-500 shrink-0 rotate-90 sm:rotate-0" />
-
-                  <div className="w-full sm:w-1/3 p-3.5 rounded-lg bg-[#141B2B] border border-[#263554] space-y-1">
-                    <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Side B</div>
-                    <div className="font-bold text-sm text-white">
-                      {sideB.standard.replace(/_/g, ' ')} -{sideB.dashSize}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      {sideB.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideB.gender}
-                    </div>
+                </div>
+                <div className="p-2 rounded bg-surface-0 border border-line">
+                  <div className="text-text-muted">Leak Points</div>
+                  <div className="font-mono font-semibold text-text tabular-nums mt-0.5">
+                    {fittingSolution.leakPointsCount} joint{fittingSolution.leakPointsCount === 1 ? '' : 's'}
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Assembly Procedure & Seal Guidance */}
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-3">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-blue-400" />
-                  Technician Assembly & Sealing Procedure
+            {/* Parts to Pull From Hazmat Inventory */}
+            <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                  <PackageCheck className="w-4 h-4 text-emerald-400" />
+                  Required Parts &amp; Stock
                 </h3>
-
-                <div className="p-2.5 rounded bg-blue-950/30 border border-blue-800/40 text-xs text-blue-200">
-                  <span className="font-bold">Seal Note: </span>
-                  {fittingSolution.sealGuidance}
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  {fittingSolution.assemblySteps.map((step, idx) => (
-                    <div key={idx} className="p-2.5 rounded bg-[#0B0F17] border border-[#212B3D] text-slate-300 flex items-start gap-2">
-                      <span className="font-bold text-blue-400 font-mono">{idx + 1}.</span>
-                      <span>{step.replace(/^\d+\.\s*/, '')}</span>
-                    </div>
-                  ))}
-                </div>
+                <span className="text-xs font-mono text-text-muted tabular-nums">
+                  {fittingSolution.components.length} Part{fittingSolution.components.length === 1 ? '' : 's'}
+                </span>
               </div>
 
-              {/* Parts to Pull From Hazmat Inventory */}
-              <div className="p-5 rounded-xl bg-[#111622] border border-[#242D40] space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <PackageCheck className="w-4 h-4 text-emerald-400" />
-                    Required Parts & Real Stock Status
-                  </h3>
-                  <span className="text-xs font-mono text-slate-400 tabular-nums">
-                    Rated Limit: {fittingSolution.maxPressureBar} bar
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border border-[#232D42]">
-                    <thead className="bg-[#0B0F17] text-slate-400 border-b border-[#232D42]">
-                      <tr>
-                        <th className="p-2.5">Component</th>
-                        <th className="p-2.5">Part #</th>
-                        <th className="p-2.5">Hazmat Code</th>
-                        <th className="p-2.5">Stock Status</th>
-                        <th className="p-2.5">Warehouse Bin</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1D2536] font-mono">
-                      {fittingSolution.components.map((c) => (
-                        <tr key={c.id}>
-                          <td className="p-2.5 font-sans">
-                            <div className="font-medium text-white">{c.name}</div>
-                            <div className="text-[11px] text-slate-400">{c.sealNote}</div>
-                          </td>
-                          <td className="p-2.5 text-blue-300">{c.partNumber}</td>
-                          <td className="p-2.5 text-slate-300">{c.hazmatCode || '—'}</td>
-                          <td
-                            className={`p-2.5 font-sans font-semibold ${
+              <div className="overflow-x-auto max-h-96 border border-line rounded-md">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
+                    <tr>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Component</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Part #</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Hazmat</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Stock</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Bin</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line font-mono">
+                    {fittingSolution.components.map((c) => (
+                      <tr key={c.id} className="hover:bg-surface-2 transition-colors">
+                        <td className="p-2.5 font-sans min-w-[140px]">
+                          <div className="font-medium text-text">{c.name}</div>
+                          <div className="text-xs text-text-muted">{c.sealNote}</div>
+                        </td>
+                        <td className="p-2.5 text-brand-300 whitespace-nowrap">{c.partNumber}</td>
+                        <td className="p-2.5 text-text-muted whitespace-nowrap">{c.hazmatCode || '—'}</td>
+                        <td className="p-2.5 font-sans whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold ${
                               c.inStock
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-300'
                                 : c.stockStatusLabel.includes('Verify')
                                   ? 'text-amber-300'
-                                  : 'text-rose-300'
+                                  : 'text-red-300'
                             }`}
                           >
-                            {c.stockStatusLabel}
-                            {c.qtyOnHand !== null ? ` (${c.qtyOnHand} qty)` : ''}
-                          </td>
-                          <td className="p-2.5 text-slate-300">{c.warehouseBin}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                            {c.inStock ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : c.stockStatusLabel.includes('Verify') ? (
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {c.stockStatusLabel}
+                              {c.qtyOnHand !== null ? ` (${c.qtyOnHand})` : ''}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-text-muted whitespace-nowrap">{c.warehouseBin}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-
-              {/* Alternative Connection Options */}
-              {fittingSolution.alternatives && fittingSolution.alternatives.length > 0 && (
-                <div className="p-4 rounded-xl bg-[#0B0F17] border border-[#232D42] space-y-2 text-xs">
-                  <div className="font-bold text-slate-300">Alternative Connection Options:</div>
-                  {fittingSolution.alternatives.map((alt, idx) => (
-                    <div key={idx} className="p-3 rounded bg-[#111622] border border-[#242D40] space-y-1">
-                      <div className="font-bold text-white flex items-center justify-between">
-                        <span>{alt.title}</span>
-                        <span className="font-mono text-slate-400 tabular-nums">{alt.leakPointsCount} joint(s)</span>
-                      </div>
-                      <div className="text-slate-400">{alt.description}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* 4. COLLAPSIBLE ENGINEERING GOVERNANCE & TRACEABILITY                  */}
+      {/* 5. COLLAPSIBLE ENGINEERING GOVERNANCE & TRACEABILITY                  */}
       {/* ===================================================================== */}
-      <div className="rounded-xl bg-[#111622] border border-[#242D40] overflow-hidden">
+      <div className="rounded-lg bg-surface-1 border border-line overflow-hidden">
         <button
           type="button"
+          aria-expanded={showEngineeringDrawer}
           onClick={() => setShowEngineeringDrawer(!showEngineeringDrawer)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-[#161D2C] cursor-pointer transition-colors"
+          className="w-full p-4 min-h-[44px] flex flex-wrap items-center justify-between gap-2 text-left hover:bg-surface-2 cursor-pointer transition-colors"
         >
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-slate-400" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Engineering Rules Audit & Workshop Sign-Off ({evaluation.readiness})
+            <ShieldCheck className="w-4 h-4 text-text-muted" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-text">
+              Engineering Rules Audit &amp; Workshop Sign-Off ({evaluation.readiness})
             </span>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono text-slate-400 tabular-nums">
+          <div className="flex items-center gap-3 text-xs font-mono text-text-muted tabular-nums">
             <span>Pass: {evaluation.counts.pass}</span>
             <span>Pending: {evaluation.counts.pending}</span>
             <span>Fail: {evaluation.counts.fail}</span>
@@ -2387,12 +2692,12 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
         </button>
 
         {showEngineeringDrawer && (
-          <div className="p-5 border-t border-[#242D40] space-y-4 text-xs">
-            <div className="p-3 rounded-lg bg-[#0B0F18] border border-[#253045] space-y-1.5">
-              <div className="font-bold text-blue-300">Cut Length Formula (R-GEO-02)</div>
-              <div className="font-mono text-white">{evaluation.cutLengthResult.formulaText}</div>
+          <div className="p-5 border-t border-line space-y-4 text-xs">
+            <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
+              <div className="font-semibold text-brand-300">Cut Length Formula (R-GEO-02)</div>
+              <div className="font-mono text-text">{evaluation.cutLengthResult.formulaText}</div>
               {evaluation.cutLengthResult.sources.length > 0 && (
-                <div className="flex flex-wrap gap-3 pt-1 font-mono text-slate-300">
+                <div className="flex flex-wrap gap-3 pt-1 font-mono text-text-muted">
                   {evaluation.cutLengthResult.sources.map((s, i) => (
                     <span key={i}>
                       {s.label}: {s.value} ({s.provenance})
@@ -2404,37 +2709,45 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-96 overflow-y-auto">
               {evaluation.checks.map((chk) => (
-                <div key={chk.ruleId} className="p-2.5 rounded bg-[#0B0F17] border border-[#212B3D] space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-slate-300">{chk.ruleId} · {chk.title}</span>
+                <div key={chk.ruleId} className="p-2.5 rounded-md bg-surface-0 border border-line space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-text">{chk.ruleId} · {chk.title}</span>
                     <span
-                      className={`text-[11px] font-bold ${
+                      className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${
                         chk.status === 'Pass'
                           ? 'text-emerald-400'
                           : chk.status === 'Fail'
-                            ? 'text-rose-400'
+                            ? 'text-red-400'
                             : 'text-amber-300'
                       }`}
                     >
+                      {chk.status === 'Pass' ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : chk.status === 'Fail' ? (
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      )}
                       {chk.status}
                     </span>
                   </div>
-                  <div className="text-slate-400">{chk.message}</div>
+                  <div className="text-text-muted">{chk.message}</div>
                 </div>
               ))}
             </div>
 
-            <div className="p-3 rounded-lg bg-[#0B0F18] border border-[#253045] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3 rounded-md bg-surface-0 border border-line flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-slate-400">Workshop Role:</span>
-                <div className="flex rounded bg-[#111622] border border-[#273248]">
+                <span className="text-text-muted">Workshop Role:</span>
+                <div className="flex rounded-md bg-surface-1 border border-line" role="group" aria-label="Workshop governance role">
                   {(['Builder', 'Approver', 'Admin'] as UserRole[]).map((r) => (
                     <button
                       key={r}
                       type="button"
+                      aria-pressed={currentRole === r}
                       onClick={() => setCurrentRole(r)}
-                      className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
-                        currentRole === r ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                      className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-semibold cursor-pointer rounded-md ${
+                        currentRole === r ? 'bg-brand-600/20 text-brand-300' : 'text-text-muted hover:text-text'
                       }`}
                     >
                       {r}
@@ -2448,13 +2761,14 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => dispatch({ type: 'RELEASE_ASSEMBLY' })}
-                    className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                    className="px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
                   >
                     Release Assembly for Workshop
                   </button>
                 )}
                 {state.readiness === 'Released' && (
-                  <span className="text-emerald-300 font-bold">
+                  <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
                     Released by {state.approverName || 'Approver'}
                   </span>
                 )}
@@ -2465,7 +2779,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* 5. UTILITY MODALS                                                     */}
+      {/* 6. UTILITY MODALS                                                     */}
       {/* ===================================================================== */}
       {adminModalOpen && (
         <DataLayerAdminModal

@@ -1,9 +1,57 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Semantic workshop tokens */
+  --color-surface-0: #0D0C0B;
+  --color-surface-1: #1A1917;
+  --color-surface-2: #22211E;
+  --color-line: #2E2C28;
+  --color-text: #EEEBE6;
+  --color-text-muted: #A09B92;
+  --color-brand: #4FC9B6;
+
+  /* Brand teal scale */
+  --color-brand-50: #ECFCFA;
+  --color-brand-100: #CEF7F0;
+  --color-brand-200: #9EEFE3;
+  --color-brand-300: #6DE0D0;
+  --color-brand-400: #4FC9B6;
+  --color-brand-500: #1EA594;
+  --color-brand-600: #0F7D6F;
+  --color-brand-700: #0C655A;
+  --color-brand-800: #0D5048;
+  --color-brand-900: #0E3D37;
+  --color-brand-950: #072420;
+
+  /* Remap blue-* utilities to brand teal scale */
+  --color-blue-50: #ECFCFA;
+  --color-blue-100: #CEF7F0;
+  --color-blue-200: #9EEFE3;
+  --color-blue-300: #6DE0D0;
+  --color-blue-400: #4FC9B6;
+  --color-blue-500: #1EA594;
+  --color-blue-600: #0F7D6F;
+  --color-blue-700: #0C655A;
+  --color-blue-800: #0D5048;
+  --color-blue-900: #0E3D37;
+  --color-blue-950: #072420;
+
+  /* Remap slate-* utilities to warm-graphite neutrals */
+  --color-slate-50: #F7F5F2;
+  --color-slate-100: #EEEBE6;
+  --color-slate-200: #DFDBD4;
+  --color-slate-300: #C6C1B8;
+  --color-slate-400: #A09B92;
+  --color-slate-500: #78736A;
+  --color-slate-600: #46433D;
+  --color-slate-700: #2E2C28;
+  --color-slate-800: #22211E;
+  --color-slate-900: #1A1917;
+  --color-slate-950: #0D0C0B;
 }
 
 @layer base {
@@ -14,19 +62,23 @@
 
   html {
     font-size: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: #2E2C28 #0D0C0B;
   }
 
   body {
     font-family: var(--font-sans);
     font-size: 1rem;
     line-height: 1.5;
-    background-color: #0B0D11;
-    color: #E6E9EF;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--color-surface-0);
+    color: var(--color-text);
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 
@@ -40,12 +92,12 @@
   }
 
   select option {
-    background-color: #12161F;
-    color: #E6E9EF;
+    background-color: var(--color-surface-1);
+    color: var(--color-text);
   }
 
   :focus-visible {
-    outline: 2px solid rgba(59, 130, 246, 0.75);
+    outline: 2px solid #4FC9B6;
     outline-offset: 2px;
   }
 }
@@ -55,87 +107,30 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Industrial scrollbars with explicit directional arrow buttons on both ends */
+/* Slim, quiet scrollbars */
 ::-webkit-scrollbar {
-  width: 14px;
-  height: 14px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-corner {
-  background: #0F1218;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0F1218;
-  border: 1px solid #1B212D;
+  background: #0D0C0B;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2C3547;
-  border-radius: 3px;
-  border: 2px solid #0F1218;
-  min-height: 28px;
-  min-width: 28px;
+  background: #2E2C28;
+  border-radius: 9999px;
+  border: 2px solid #0D0C0B;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3F4C66;
-}
-
-::-webkit-scrollbar-button:double-button {
-  display: none;
-}
-
-::-webkit-scrollbar-button:single-button {
-  display: block;
-  width: 14px;
-  height: 14px;
-  background-color: #151B26;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 9px 9px;
-  border: 1px solid #242C3D;
-}
-
-::-webkit-scrollbar-button:single-button:hover {
-  background-color: #212A3A;
-}
-
-::-webkit-scrollbar-button:single-button:active {
-  background-color: #2563EB;
-}
-
-/* Up button (top of vertical scrollbar) */
-::-webkit-scrollbar-button:single-button:vertical:decrement {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M6 3L10.5 8.5H1.5L6 3Z'/%3E%3C/svg%3E");
-}
-::-webkit-scrollbar-button:single-button:vertical:decrement:hover {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M6 3L10.5 8.5H1.5L6 3Z'/%3E%3C/svg%3E");
-}
-
-/* Down button (bottom of vertical scrollbar) */
-::-webkit-scrollbar-button:single-button:vertical:increment {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M6 9L1.5 3.5H10.5L6 9Z'/%3E%3C/svg%3E");
-}
-::-webkit-scrollbar-button:single-button:vertical:increment:hover {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M6 9L1.5 3.5H10.5L6 9Z'/%3E%3C/svg%3E");
-}
-
-/* Left button (left end of horizontal scrollbar) */
-::-webkit-scrollbar-button:single-button:horizontal:decrement {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M3 6L8.5 1.5V10.5L3 6Z'/%3E%3C/svg%3E");
-}
-::-webkit-scrollbar-button:single-button:horizontal:decrement:hover {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M3 6L8.5 1.5V10.5L3 6Z'/%3E%3C/svg%3E");
-}
-
-/* Right button (right end of horizontal scrollbar) */
-::-webkit-scrollbar-button:single-button:horizontal:increment {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%2394A3B8'%3E%3Cpath d='M9 6L3.5 10.5V1.5L9 6Z'/%3E%3C/svg%3E");
-}
-::-webkit-scrollbar-button:single-button:horizontal:increment:hover {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F8FAFC'%3E%3Cpath d='M9 6L3.5 10.5V1.5L9 6Z'/%3E%3C/svg%3E");
+  background: #46433D;
 }

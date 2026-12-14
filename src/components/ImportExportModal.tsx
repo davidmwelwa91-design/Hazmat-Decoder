@@ -56,6 +56,7 @@ import {
   syncStockItemsToFittingsCatalogue,
   upsertHazmatPrice,
 } from '../lib/firestoreService';
+import { useModalFocusTrap } from './useModalFocusTrap';
 
 interface ImportExportModalProps {
   isOpen: boolean;
@@ -95,6 +96,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   onCompleted,
 }) => {
   const [modalTab, setModalTab] = useState<'stock' | 'fittings' | 'hazmat-prices' | 'history'>('stock');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const stockFileRef = useRef<HTMLInputElement | null>(null);
   const hazmatPriceFileRef = useRef<HTMLInputElement | null>(null);
@@ -171,6 +173,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
   const [summary, setSummary] = useState<BulkImportSummary | null>(null);
   const [postUploadSyncSummary, setPostUploadSyncSummary] = useState<PostUploadSyncResult | null>(null);
   const [clearingSamples, setClearingSamples] = useState(false);
+  const [confirmClearSamples, setConfirmClearSamples] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -183,6 +186,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         setModalTab(initialTab);
       }
     }
+    if (isOpen) {
+      setConfirmClearSamples(false);
+    }
   }, [isOpen, initialTab, canViewPrices, canUploadCatalogue]);
 
   useEffect(() => {
@@ -194,14 +200,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     }
   }, [canUploadCatalogue, canViewPrices, modalTab]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   if (!isOpen) return null;
 
@@ -258,6 +257,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     setError(null);
     try {
       await clearSampleFittings();
+      setConfirmClearSamples(false);
       await onCompleted();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to clear sample records.');
@@ -437,19 +437,24 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="import-export-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="my-auto w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl"
+        className="my-auto w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-surface-1 border border-line rounded-xl focus:outline-none"
       >
-        <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#222834]">
+        <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line">
           <div className="min-w-0">
-            <h2 className="text-xl font-semibold text-white">Catalogue &amp; Stock Import / Export</h2>
-            <p className="text-sm text-slate-400 mt-0.5">
+            <h2 id="import-export-title" className="text-xl font-display font-semibold text-text">
+              Catalogue &amp; Stock Import / Export
+            </h2>
+            <p className="text-sm text-text-muted mt-0.5">
               {canUploadCatalogue
                 ? 'Upload fittings or stock workbooks, review import history, and export catalogue reports. Catalog bundles sync automatically.'
                 : 'Download fittings & stock reference sheets (pricing and Fast Movers excluded).'}
@@ -458,32 +463,40 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-md hover:bg-white/5 cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 text-text-muted hover:text-text rounded-md hover:bg-surface-2 cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="shrink-0 px-4 sm:px-6 pt-3 flex items-center gap-2 border-b border-[#222834] overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label="Import and export sections"
+          className="shrink-0 px-4 sm:px-6 pt-3 flex items-center gap-2 border-b border-line overflow-x-auto"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={modalTab === 'stock'}
             onClick={() => setModalTab('stock')}
-            className={`px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               modalTab === 'stock'
-                ? 'border-blue-500 text-white'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-brand-400 text-text'
+                : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
             {canViewFastMovers ? 'Stock Sheet & Fast Movers Export' : 'Stock Sheet Export'}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={modalTab === 'fittings'}
             onClick={() => setModalTab('fittings')}
-            className={`px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               modalTab === 'fittings'
-                ? 'border-blue-500 text-white'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-brand-400 text-text'
+                : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
             {canUploadCatalogue ? 'Fittings Catalogue Import / Export' : 'Fittings Catalogue Export'}
@@ -491,11 +504,13 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {canUploadCatalogue && canViewPrices && (
             <button
               type="button"
+              role="tab"
+              aria-selected={modalTab === 'hazmat-prices'}
               onClick={() => setModalTab('hazmat-prices')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 modalTab === 'hazmat-prices'
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-brand-400 text-text'
+                  : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
               <DollarSign className="w-4 h-4" />
@@ -505,11 +520,13 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {canUploadCatalogue && (
             <button
               type="button"
+              role="tab"
+              aria-selected={modalTab === 'history'}
               onClick={() => setModalTab('history')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 modalTab === 'history'
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-brand-400 text-text'
+                  : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
               <History className="w-4 h-4" />
@@ -520,8 +537,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {error && (
-            <div className="flex items-start gap-2.5 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+            >
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -529,19 +549,19 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {modalTab === 'stock' && (
             <div className="space-y-5">
               {/* Stock & Fast Movers Exports */}
-              <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3">
+              <div className="p-4 bg-surface-0 border border-line rounded-md space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-base font-medium text-white">
+                    <h3 className="text-base font-medium text-text">
                       {canViewFastMovers
                         ? 'Export Stock Catalogue & Fast Movers'
                         : 'Export Stock Catalogue'}
                     </h3>
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-text-muted tabular-nums">
                       {stockItems.length.toLocaleString()} stock items loaded in Firestore.
                     </p>
                   </div>
-                  <FileSpreadsheet className="w-5 h-5 text-blue-400" />
+                  <FileSpreadsheet className="w-5 h-5 text-brand-400" aria-hidden="true" />
                 </div>
                 <div className="flex flex-wrap gap-2.5">
                   {canViewFastMovers && (
@@ -550,7 +570,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         type="button"
                         disabled={stockItems.length === 0}
                         onClick={() => exportFastMoversToCsv(stockItems)}
-                        className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-blue-300 border border-blue-800/50 rounded-md disabled:opacity-40 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-300 border border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
                       >
                         <Download className="w-4 h-4" /> Fast Movers CSV
                       </button>
@@ -558,7 +578,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         type="button"
                         disabled={stockItems.length === 0}
                         onClick={() => exportFastMoversToExcel(stockItems)}
-                        className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-blue-300 border border-blue-800/50 rounded-md disabled:opacity-40 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-300 border border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
                       >
                         <Download className="w-4 h-4" /> Fast Movers Excel (.xlsx)
                       </button>
@@ -573,7 +593,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         includeFastMoverStatus: canViewFastMovers,
                       })
                     }
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md disabled:opacity-40 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md disabled:opacity-40 cursor-pointer"
                   >
                     <Download className="w-4 h-4" /> Complete Catalogue CSV
                   </button>
@@ -590,29 +610,34 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         }
                       )
                     }
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md disabled:opacity-40 cursor-pointer"
+                    className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md disabled:opacity-40 cursor-pointer ${
+                      stockPreview
+                        ? 'bg-surface-2 hover:bg-line text-text border border-line'
+                        : 'bg-brand-600 hover:bg-brand-700 text-white'
+                    }`}
                   >
                     <Download className="w-4 h-4" /> Complete Catalogue (.xlsx)
                   </button>
                 </div>
                 {(!canViewPrices || !canViewFastMovers) && (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-text-muted">
                     Item pricing and Fast Movers columns are omitted for Standard User accounts.
                   </p>
                 )}
               </div>
 
               {canUploadCatalogue ? (
-                <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-4">
+                <div className="p-4 bg-surface-0 border border-line rounded-md space-y-4">
                   <div>
-                    <h3 className="text-sm font-medium text-white">Upload Stock Workbook</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <h3 className="text-sm font-medium text-text">Upload Stock Workbook</h3>
+                    <p className="text-xs text-text-muted mt-0.5">
                       Eligible hydraulic fittings and hoses uploaded here are automatically matched and synced into the Fittings Catalogue.
                     </p>
                   </div>
 
                   <input
                     ref={stockFileRef}
+                    id="stock-workbook-file"
                     type="file"
                     accept=".xlsx,.xls,.csv"
                     onChange={handleStockFileChange}
@@ -622,30 +647,30 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => stockFileRef.current?.click()}
-                    className="w-full py-5 px-4 border border-dashed border-[#30394C] hover:border-blue-500/70 rounded-md bg-[#0E121A] text-center transition-colors cursor-pointer"
+                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
                   >
-                    <Upload className="w-5 h-5 text-blue-400 mx-auto mb-2" />
-                    <div className="text-sm font-medium text-slate-200">
+                    <Upload className="w-5 h-5 text-brand-400 mx-auto mb-2" />
+                    <div className="text-sm font-medium text-text">
                       {stockPreview
                         ? stockPreview.fileName
                         : 'Upload New Stock Workbook (.xlsx, .xls, .csv) for Preview'}
                     </div>
-                    <div className="text-xs text-slate-500 mt-1">
+                    <div className="text-xs text-text-muted mt-1">
                       Preview inserted, updated, duplicate, review &amp; missing-info counts before committing
                     </div>
                   </button>
 
                   {progress && (
                     <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs text-slate-400 tabular-nums">
+                      <div className="flex justify-between text-xs text-text-muted tabular-nums">
                         <span>{progress.stage}</span>
                         <span>
                           {progress.processed} / {progress.total}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full bg-[#1C222E] rounded overflow-hidden">
+                      <div className="h-1.5 w-full bg-surface-2 rounded overflow-hidden">
                         <div
-                          className="h-full bg-blue-600 transition-all"
+                          className="h-full bg-brand-600 transition-all"
                           style={{
                             width: `${Math.round(
                               (progress.processed / Math.max(1, progress.total)) * 100
@@ -657,54 +682,54 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockPreview && (
-                    <div className="p-4 bg-[#12161F] border border-blue-900/50 rounded-md space-y-3">
-                      <div className="text-sm font-semibold text-white">
+                    <div className="p-4 bg-surface-1 border border-brand-800/60 rounded-md space-y-3">
+                      <div className="text-sm font-semibold text-text">
                         Pre-Commit Import Preview · {stockPreview.fileName}
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Records to Import</div>
-                          <div className="text-lg font-bold font-mono text-emerald-300">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Records to Import</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-emerald-300">
                             {stockPreview.toInsertCount}
                           </div>
                         </div>
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Records to Update</div>
-                          <div className="text-lg font-bold font-mono text-blue-300">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Records to Update</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-brand-300">
                             {stockPreview.toUpdateCount}
                           </div>
                         </div>
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Duplicates Skipped</div>
-                          <div className="text-lg font-bold font-mono text-slate-300">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Duplicates Skipped</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-text">
                             {stockPreview.duplicateInFileCount + stockPreview.unchangedSkippedCount}
                           </div>
                         </div>
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Requires Review</div>
-                          <div className="text-lg font-bold font-mono text-amber-300">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Requires Review</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-amber-300">
                             {stockPreview.requiresReviewCount}
                           </div>
                         </div>
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Missing Information</div>
-                          <div className="text-lg font-bold font-mono text-orange-300">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Missing Information</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-amber-400">
                             {stockPreview.missingInfoCount}
                           </div>
                         </div>
-                        <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-                          <div className="text-slate-400">Fast Movers Detected</div>
-                          <div className="text-lg font-bold font-mono text-blue-400">
+                        <div className="p-2.5 bg-surface-0 border border-line rounded-md">
+                          <div className="text-text-muted">Fast Movers Detected</div>
+                          <div className="text-lg font-bold font-mono tabular-nums text-brand-400">
                             {stockPreview.fastMoversCount}
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 text-xs text-slate-300">
+                      <div className="flex flex-wrap gap-2 text-xs text-text">
                         {Object.entries(stockPreview.categoryBreakdown).map(([cat, count]) => (
                           <span
                             key={cat}
-                            className="px-2 py-1 bg-[#090B0F] border border-[#222834] rounded font-mono"
+                            className="px-2 py-1 bg-surface-0 border border-line rounded-md font-mono tabular-nums"
                           >
                             {cat}: {count}
                           </span>
@@ -715,7 +740,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setStockPreview(null)}
-                          className="px-3.5 py-2 text-sm text-slate-300 bg-[#181D28] border border-[#2A3242] rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-sm text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer"
                         >
                           Cancel Preview
                         </button>
@@ -723,7 +748,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                           type="button"
                           disabled={Boolean(progress) || stockPreview.previewItems.length === 0}
                           onClick={() => void handleCommitStockImport()}
-                          className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
                         >
                           Commit {stockPreview.previewItems.length.toLocaleString()} Changes
                         </button>
@@ -732,8 +757,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockCommitResult && (
-                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
                         Stock import committed: {stockCommitResult.importedCount} imported ·{' '}
                         {stockCommitResult.updatedCount} updated ·{' '}
@@ -744,8 +769,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockToCatalogueResult && (
-                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
                         Added to Fittings Catalogue: {stockToCatalogueResult.hosesAdded} hoses &amp;{' '}
                         {stockToCatalogueResult.fittingsAdded} fittings/couplings/accessories inserted ·{' '}
@@ -756,7 +781,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md text-xs text-slate-400">
+                <div className="p-4 bg-surface-0 border border-line rounded-md text-xs text-text-muted">
                   Stock workbook uploads are restricted to Admin and Main Admin accounts. Standard users can download the price-free stock catalogue above.
                 </div>
               )}
@@ -766,11 +791,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {modalTab === 'hazmat-prices' && canUploadCatalogue && canViewPrices && (
             <div className="space-y-5">
               {/* Export & Bulk Upload Hazmat Prices */}
-              <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3">
+              <div className="p-4 bg-surface-0 border border-line rounded-md space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-medium text-white">Hazmat Price List</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <h3 className="text-base font-medium text-text">Hazmat Price List</h3>
+                    <p className="text-xs text-text-muted mt-0.5">
                       Restricted to Admin and Main Admin accounts. Used when exporting decoded orders under Hazmat pricing.
                     </p>
                   </div>
@@ -778,7 +803,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     <button
                       type="button"
                       onClick={() => exportHazmatPriceTemplateCsv()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" /> CSV Template
                     </button>
@@ -786,7 +811,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       type="button"
                       disabled={hazmatPrices.length === 0}
                       onClick={() => exportHazmatPricesToCsv(hazmatPrices)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded disabled:opacity-40 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md disabled:opacity-40 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" /> Export CSV
                     </button>
@@ -794,7 +819,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       type="button"
                       disabled={hazmatPrices.length === 0}
                       onClick={() => exportHazmatPricesToExcel(hazmatPrices)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded disabled:opacity-40 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md disabled:opacity-40 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" /> Export Excel
                     </button>
@@ -803,6 +828,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
                 <input
                   ref={hazmatPriceFileRef}
+                  id="hazmat-price-file"
                   type="file"
                   accept=".csv,.xlsx,.xls"
                   onChange={handleHazmatPriceSpreadsheetUpload}
@@ -813,28 +839,28 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   type="button"
                   disabled={Boolean(progress)}
                   onClick={() => hazmatPriceFileRef.current?.click()}
-                  className="w-full py-4 px-4 border border-dashed border-[#30394C] hover:border-blue-500/70 rounded-md bg-[#0E121A] text-center transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full py-4 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Upload className="w-4 h-4 text-blue-400 mx-auto mb-1.5" />
-                  <div className="text-sm font-medium text-slate-200">
+                  <Upload className="w-4 h-4 text-brand-400 mx-auto mb-1.5" />
+                  <div className="text-sm font-medium text-text">
                     Bulk Upload Hazmat Price List (.csv, .xlsx, .xls)
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
+                  <div className="text-xs text-text-muted mt-0.5">
                     Columns: Hazmat Code (required), Unit Price (required), Currency, UOM, Description, Notes
                   </div>
                 </button>
 
                 {progress && (
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs text-slate-400 tabular-nums">
+                    <div className="flex justify-between text-xs text-text-muted tabular-nums">
                       <span>{progress.stage}</span>
                       <span>
                         {progress.processed} / {progress.total}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-[#1C222E] rounded overflow-hidden">
+                    <div className="h-1.5 w-full bg-surface-2 rounded overflow-hidden">
                       <div
-                        className="h-full bg-blue-600 transition-all"
+                        className="h-full bg-brand-600 transition-all"
                         style={{
                           width: `${Math.round((progress.processed / Math.max(1, progress.total)) * 100)}%`,
                         }}
@@ -844,8 +870,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 )}
 
                 {hpSummary && (
-                  <div className="flex items-start gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{hpSummary}</span>
                   </div>
                 )}
@@ -854,17 +880,17 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               {/* Add / Update Single Hazmat Price */}
               <form
                 onSubmit={handleSaveSingleHazmatPrice}
-                className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3"
+                className="p-4 bg-surface-0 border border-line rounded-md space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-semibold text-white">
+                  <h4 className="text-sm font-semibold text-text">
                     {hpEditingId ? 'Edit Hazmat Price Entry' : 'Add / Update Single Hazmat Price'}
                   </h4>
                   {hpEditingId && (
                     <button
                       type="button"
                       onClick={resetHazmatPriceForm}
-                      className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                      className="text-xs text-text-muted hover:text-text cursor-pointer"
                     >
                       Cancel edit
                     </button>
@@ -873,8 +899,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs text-slate-400 mb-1">Hazmat / Supplier Code *</label>
+                    <label htmlFor="hp-code" className="block text-xs text-text-muted mb-1">
+                      Hazmat / Supplier Code *
+                    </label>
                     <input
+                      id="hp-code"
                       type="text"
                       list="hazmat-price-code-list"
                       required
@@ -890,7 +919,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         }
                       }}
                       placeholder="e.g. R2AT16 or WC5205X04X02"
-                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-sm font-mono text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                     />
                     <datalist id="hazmat-price-code-list">
                       {hazmatCodeSuggestions.map((s) => (
@@ -901,8 +930,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     </datalist>
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Unit Price *</label>
+                    <label htmlFor="hp-unit-price" className="block text-xs text-text-muted mb-1">
+                      Unit Price *
+                    </label>
                     <input
+                      id="hp-unit-price"
                       type="number"
                       min="0"
                       step="0.01"
@@ -910,16 +942,19 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       value={hpUnitPrice}
                       onChange={(e) => setHpUnitPrice(e.target.value)}
                       placeholder="0.00"
-                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-sm font-mono text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400 tabular-nums"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">Currency</label>
+                      <label htmlFor="hp-currency" className="block text-xs text-text-muted mb-1">
+                        Currency
+                      </label>
                       <select
+                        id="hp-currency"
                         value={hpCurrency}
                         onChange={(e) => setHpCurrency(e.target.value)}
-                        className="w-full px-2 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                        className="w-full px-2 py-2 bg-surface-2 border border-line rounded-md text-sm font-mono text-text focus:outline-none focus:border-brand-400 cursor-pointer"
                       >
                         {!CURRENCY_OPTIONS.some((c) => c.code === hpCurrency) && hpCurrency && (
                           <option value={hpCurrency}>{hpCurrency}</option>
@@ -932,13 +967,16 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">UOM</label>
+                      <label htmlFor="hp-uom" className="block text-xs text-text-muted mb-1">
+                        UOM
+                      </label>
                       <input
+                        id="hp-uom"
                         type="text"
                         maxLength={32}
                         value={hpUom}
                         onChange={(e) => setHpUom(e.target.value)}
-                        className="w-full px-2.5 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm font-mono text-white focus:outline-none focus:border-blue-500"
+                        className="w-full px-2.5 py-2 bg-surface-2 border border-line rounded-md text-sm font-mono text-text focus:outline-none focus:border-brand-400"
                       />
                     </div>
                   </div>
@@ -946,25 +984,31 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Description</label>
+                    <label htmlFor="hp-description" className="block text-xs text-text-muted mb-1">
+                      Description
+                    </label>
                     <input
+                      id="hp-description"
                       type="text"
                       maxLength={500}
                       value={hpDescription}
                       onChange={(e) => setHpDescription(e.target.value)}
                       placeholder="Optional item description"
-                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Notes</label>
+                    <label htmlFor="hp-notes" className="block text-xs text-text-muted mb-1">
+                      Notes
+                    </label>
                     <input
+                      id="hp-notes"
                       type="text"
                       maxLength={500}
                       value={hpNotes}
                       onChange={(e) => setHpNotes(e.target.value)}
                       placeholder="Quote ref, supplier batch, etc."
-                      className="w-full px-3 py-2 bg-[#12161F] border border-[#262D3B] rounded text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                      className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                     />
                   </div>
                 </div>
@@ -973,7 +1017,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <button
                     type="submit"
                     disabled={hpSaving}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
                     {hpSaving ? 'Saving...' : hpEditingId ? 'Update Price' : 'Save Hazmat Price'}
@@ -984,31 +1028,37 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               {/* Current Hazmat Prices Table */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-medium text-white">
+                  <div className="text-sm font-medium text-text">
                     Saved Hazmat Prices ({filteredHazmatPrices.length})
                   </div>
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={hpSearch}
-                      onChange={(e) => setHpSearch(e.target.value)}
-                      placeholder="Filter by code or description..."
-                      className="w-full pl-8 pr-3 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
-                    />
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <label htmlFor="hp-search" className="text-xs text-text-muted shrink-0">
+                      Filter
+                    </label>
+                    <div className="relative flex-1 sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="hp-search"
+                        type="text"
+                        value={hpSearch}
+                        onChange={(e) => setHpSearch(e.target.value)}
+                        placeholder="Code or description..."
+                        className="w-full pl-8 pr-3 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {filteredHazmatPrices.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-slate-400 bg-[#090B0F] border border-[#222834] rounded-md">
+                  <div className="p-5 text-center text-xs text-text-muted bg-surface-0 border border-line rounded-md">
                     {hazmatPrices.length === 0
                       ? 'No Hazmat prices entered yet. Add prices above or upload a CSV/Excel price sheet.'
                       : 'No Hazmat prices match your search.'}
                   </div>
                 ) : (
-                  <div className="max-h-72 overflow-y-auto overflow-x-auto border border-[#222834] rounded-md">
+                  <div className="max-h-72 overflow-y-auto overflow-x-auto border border-line rounded-md">
                     <table className="w-max min-w-full text-left text-xs">
-                      <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0">
+                      <thead className="bg-surface-2 text-text-muted border-b border-line sticky top-0 z-10">
                         <tr>
                           <th className="px-3 py-2">Hazmat Code</th>
                           <th className="px-3 py-2">Description</th>
@@ -1018,22 +1068,22 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                           <th className="px-3 py-2 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1D2330]">
+                      <tbody className="divide-y divide-line">
                         {filteredHazmatPrices.slice(0, 200).map((p) => (
-                          <tr key={p.id} className="hover:bg-white/[0.02]">
-                            <td className="px-3 py-2 font-mono font-medium text-blue-300 whitespace-nowrap">
+                          <tr key={p.id} className="hover:bg-surface-2/60">
+                            <td className="px-3 py-2 font-mono font-medium text-brand-300 whitespace-nowrap">
                               {p.hazmatCode}
                             </td>
-                            <td className="px-3 py-2 text-slate-200 max-w-[240px] truncate">
+                            <td className="px-3 py-2 text-text max-w-[240px] truncate">
                               {p.description || '—'}
                             </td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-300 whitespace-nowrap">
                               {p.currency} {p.unitPrice.toFixed(2)}
                             </td>
-                            <td className="px-3 py-2 font-mono text-slate-400 whitespace-nowrap">
+                            <td className="px-3 py-2 font-mono text-text-muted whitespace-nowrap">
                               {p.uom || 'EA'}
                             </td>
-                            <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                            <td className="px-3 py-2 text-text-muted whitespace-nowrap">
                               {p.updatedBy}
                             </td>
                             <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
@@ -1048,16 +1098,18 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                                   setHpDescription(p.description || '');
                                   setHpNotes(p.notes || '');
                                 }}
-                                className="p-1 text-slate-400 hover:text-blue-400 cursor-pointer"
+                                className="p-1.5 text-text-muted hover:text-brand-400 rounded cursor-pointer"
                                 title="Edit price"
+                                aria-label={`Edit price for ${p.hazmatCode}`}
                               >
                                 <Edit2 className="w-3.5 h-3.5 inline" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteHazmatPrice(p)}
-                                className="p-1 text-slate-400 hover:text-red-400 cursor-pointer"
+                                className="p-1.5 text-red-400/80 hover:text-red-300 hover:bg-red-950/40 rounded cursor-pointer"
                                 title="Delete price"
+                                aria-label={`Delete price for ${p.hazmatCode}`}
                               >
                                 <Trash2 className="w-3.5 h-3.5 inline" />
                               </button>
@@ -1075,13 +1127,13 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {modalTab === 'history' && canUploadCatalogue && (
             <div className="space-y-3">
               {importHistory.length === 0 ? (
-                <div className="p-6 text-center text-sm text-slate-400 bg-[#090B0F] border border-[#222834] rounded-md">
+                <div className="p-6 text-center text-sm text-text-muted bg-surface-0 border border-line rounded-md">
                   No stock imports recorded yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-[#222834] rounded-md">
+                <div className="max-h-96 overflow-y-auto overflow-x-auto border border-line rounded-md">
                   <table className="w-max min-w-full text-left text-xs">
-                    <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834]">
+                    <thead className="bg-surface-2 text-text-muted border-b border-line sticky top-0 z-10">
                       <tr>
                         <th className="px-3 py-2.5">File Name</th>
                         <th className="px-3 py-2.5">Source</th>
@@ -1094,30 +1146,30 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         <th className="px-3 py-2.5">By</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1D2330]">
+                    <tbody className="divide-y divide-line">
                       {importHistory.map((h) => (
-                        <tr key={h.id} className="hover:bg-white/[0.02]">
-                          <td className="px-3 py-2.5 font-medium text-white">{h.fileName}</td>
-                          <td className="px-3 py-2.5 font-mono text-slate-300">{h.sourceType}</td>
-                          <td className="px-3 py-2.5 text-right font-mono text-emerald-300">
+                        <tr key={h.id} className="hover:bg-surface-2/60">
+                          <td className="px-3 py-2.5 font-medium text-text">{h.fileName}</td>
+                          <td className="px-3 py-2.5 font-mono text-text">{h.sourceType}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-300">
                             {h.importedCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-blue-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-300">
                             {h.updatedCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-400">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-text-muted">
                             {h.skippedDuplicateCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-amber-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-300">
                             {h.requiresReviewCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-orange-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-400">
                             {h.missingInfoCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-blue-400">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-400">
                             {h.fastMoversDetected}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-400">{h.importedByEmail}</td>
+                          <td className="px-3 py-2.5 text-text-muted">{h.importedByEmail}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1130,22 +1182,22 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {modalTab === 'fittings' && (
             <>
               {/* Export Section */}
-              <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-3">
+              <div className="p-4 bg-surface-0 border border-line rounded-md space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-base font-medium text-white">Export Fittings Catalogue</h3>
-                    <p className="text-sm text-slate-400">
+                    <h3 className="text-base font-medium text-text">Export Fittings Catalogue</h3>
+                    <p className="text-sm text-text-muted tabular-nums">
                       Download all {catalogue.length.toLocaleString()} loaded fitting records.
                     </p>
                   </div>
-                  <FileSpreadsheet className="w-5 h-5 text-slate-400" />
+                  <FileSpreadsheet className="w-5 h-5 text-text-muted" aria-hidden="true" />
                 </div>
                 <div className="flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={() => exportFittingsToCsv(catalogue)}
                     disabled={catalogue.length === 0}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md disabled:opacity-50 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md disabled:opacity-50 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     Export CSV
@@ -1154,7 +1206,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     type="button"
                     onClick={() => exportFittingsToExcel(catalogue)}
                     disabled={catalogue.length === 0}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md disabled:opacity-50 cursor-pointer"
+                    className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-md disabled:opacity-50 cursor-pointer ${
+                      parsedRows
+                        ? 'bg-surface-2 hover:bg-line text-text border border-line'
+                        : 'bg-brand-600 hover:bg-brand-700 text-white'
+                    }`}
                   >
                     <Download className="w-4 h-4" />
                     Export Excel (.xlsx)
@@ -1164,143 +1220,171 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
               {/* Admin & Main Admin Bulk Import Section */}
               {canUploadCatalogue ? (
-            <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-4">
-              <div>
-                <h3 className="text-sm font-medium text-white">Upload Fittings CSV / Excel File</h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Automatically maps codes and syncs newly uploaded fittings with Hazmat STOCK, JIC categories, and brand cross-references.
-                </p>
-              </div>
-
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="w-full py-5 px-4 border border-dashed border-[#30394C] hover:border-blue-500/70 rounded-md bg-[#0E121A] text-center transition-colors cursor-pointer"
-              >
-                <Upload className="w-5 h-5 text-blue-400 mx-auto mb-2" />
-                <div className="text-sm font-medium text-slate-200">
-                  {fileStats ? fileStats.fileName : 'Select CSV or Excel (.xlsx / .xls) file'}
-                </div>
-                <div className="text-xs text-slate-500 mt-1">
-                  Supports batch migration of 2,286 to 10,000+ fitting records
-                </div>
-              </button>
-
-              {progress && (
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-xs text-slate-400 tabular-nums">
-                    <span>{progress.stage}</span>
-                    <span>{progress.processed} / {progress.total}</span>
-                  </div>
-                  <div className="h-1.5 w-full bg-[#1C222E] rounded overflow-hidden">
-                    <div
-                      className="h-full bg-blue-600 transition-all"
-                      style={{ width: `${Math.round((progress.processed / Math.max(1, progress.total)) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {fileStats && parsedRows && (
-                <div className="space-y-3 pt-2">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300 tabular-nums">
-                    <span>Valid rows: <strong className="text-white">{parsedRows.length}</strong></span>
-                    <span className="text-slate-600">·</span>
-                    <span>Skipped blank rows: <strong className="text-slate-200">{fileStats.skippedInvalid}</strong></span>
-                    <span className="text-slate-600">·</span>
-                    <span>Detected headers: {fileStats.detectedColumns.length}</span>
+                <div className="p-4 bg-surface-0 border border-line rounded-md space-y-4">
+                  <div>
+                    <h3 className="text-sm font-medium text-text">Upload Fittings CSV / Excel File</h3>
+                    <p className="text-xs text-text-muted mt-0.5">
+                      Automatically maps codes and syncs newly uploaded fittings with Hazmat STOCK, JIC categories, and brand cross-references.
+                    </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-3 text-xs">
-                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="dupMode"
-                        checked={duplicateMode === 'skip-duplicates'}
-                        onChange={() => setDuplicateMode('skip-duplicates')}
-                        className="accent-blue-600"
-                      />
-                      Skip existing records (preserve current records)
-                    </label>
-                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="dupMode"
-                        checked={duplicateMode === 'update-duplicates'}
-                        onChange={() => setDuplicateMode('update-duplicates')}
-                        className="accent-blue-600"
-                      />
-                      Update matching records with imported fields
-                    </label>
-                  </div>
+                  <input
+                    ref={fileRef}
+                    id="fittings-catalogue-file"
+                    type="file"
+                    accept=".csv,.xlsx,.xls"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
 
-                  {summary && (
-                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <div>
-                          Import complete: {summary.inserted} inserted · {summary.updated} updated · {summary.skipped} skipped · {summary.errors} errors.
-                        </div>
-                        {postUploadSyncSummary && (
-                          <div className="text-emerald-300/90">
-                            Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} Hazmat matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
-                          </div>
-                        )}
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-5 h-5 text-brand-400 mx-auto mb-2" />
+                    <div className="text-sm font-medium text-text">
+                      {fileStats ? fileStats.fileName : 'Select CSV or Excel (.xlsx / .xls) file'}
+                    </div>
+                    <div className="text-xs text-text-muted mt-1">
+                      Supports batch migration of 2,286 to 10,000+ fitting records
+                    </div>
+                  </button>
+
+                  {progress && (
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs text-text-muted tabular-nums">
+                        <span>{progress.stage}</span>
+                        <span>
+                          {progress.processed} / {progress.total}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-surface-2 rounded overflow-hidden">
+                        <div
+                          className="h-full bg-brand-600 transition-all"
+                          style={{
+                            width: `${Math.round((progress.processed / Math.max(1, progress.total)) * 100)}%`,
+                          }}
+                        />
                       </div>
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={Boolean(progress) || parsedRows.length === 0}
-                    onClick={handleRunImport}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
-                  >
-                    <Upload className="w-4 h-4" />
-                    Import {parsedRows.length.toLocaleString()} records to Firestore
-                  </button>
-                </div>
-              )}
+                  {fileStats && parsedRows && (
+                    <div className="space-y-3 pt-2">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text tabular-nums">
+                        <span>
+                          Valid rows: <strong className="text-text">{parsedRows.length}</strong>
+                        </span>
+                        <span className="text-text-muted">·</span>
+                        <span>
+                          Skipped blank rows: <strong className="text-text">{fileStats.skippedInvalid}</strong>
+                        </span>
+                        <span className="text-text-muted">·</span>
+                        <span>Detected headers: {fileStats.detectedColumns.length}</span>
+                      </div>
 
-              {canRunSystemSyncs && sampleCount > 0 && (
-                <div className="flex items-center justify-between pt-3 border-t border-[#1D2330]">
-                  <span className="text-xs text-amber-300">
-                    {sampleCount} starter sample record(s) are currently in the catalogue.
-                  </span>
-                  <button
-                    type="button"
-                    disabled={clearingSamples}
-                    onClick={handleClearSamples}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 hover:text-amber-200 bg-amber-950/30 border border-amber-800/50 rounded cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {clearingSamples ? 'Removing...' : 'Clear sample records'}
-                  </button>
+                      <div className="flex flex-wrap gap-3 text-xs">
+                        <label className="flex items-center gap-2 text-text cursor-pointer">
+                          <input
+                            type="radio"
+                            name="dupMode"
+                            checked={duplicateMode === 'skip-duplicates'}
+                            onChange={() => setDuplicateMode('skip-duplicates')}
+                            className="accent-brand-600"
+                          />
+                          Skip existing records (preserve current records)
+                        </label>
+                        <label className="flex items-center gap-2 text-text cursor-pointer">
+                          <input
+                            type="radio"
+                            name="dupMode"
+                            checked={duplicateMode === 'update-duplicates'}
+                            onChange={() => setDuplicateMode('update-duplicates')}
+                            className="accent-brand-600"
+                          />
+                          Update matching records with imported fields
+                        </label>
+                      </div>
+
+                      {summary && (
+                        <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                          <div className="space-y-0.5">
+                            <div>
+                              Import complete: {summary.inserted} inserted · {summary.updated} updated · {summary.skipped} skipped · {summary.errors} errors.
+                            </div>
+                            {postUploadSyncSummary && (
+                              <div className="text-emerald-300/90">
+                                Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} Hazmat matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={Boolean(progress) || parsedRows.length === 0}
+                        onClick={handleRunImport}
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Import {parsedRows.length.toLocaleString()} records to Firestore
+                      </button>
+                    </div>
+                  )}
+
+                  {canRunSystemSyncs && sampleCount > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-2 border-t border-line">
+                      <span className="text-xs text-amber-300 tabular-nums">
+                        {sampleCount} starter sample record(s) are currently in the catalogue.
+                      </span>
+                      {confirmClearSamples ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={clearingSamples}
+                            onClick={() => void handleClearSamples()}
+                            className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                          >
+                            {clearingSamples ? 'Removing...' : 'Confirm remove samples'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearSamples(false)}
+                            className="px-2.5 py-1.5 text-xs text-text-muted hover:text-text cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearSamples(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-950/40 border border-red-800/60 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Clear sample records
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="p-4 bg-surface-0 border border-line rounded-md text-xs text-text-muted">
+                  Bulk CSV/Excel importing is restricted to Admin and Main Admin accounts. Standard users can export the fittings catalogue above.
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md text-xs text-slate-400">
-              Bulk CSV/Excel importing is restricted to Admin and Main Admin accounts. Standard users can export the fittings catalogue above.
-            </div>
-          )}
             </>
           )}
         </div>
 
-        <div className="shrink-0 flex items-center justify-end px-4 sm:px-6 py-3 border-t border-[#222834] bg-[#12161F]">
+        <div className="shrink-0 flex items-center justify-end px-4 sm:px-6 py-3 border-t border-line bg-surface-1">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-4 py-1.5 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer"
           >
             Close
           </button>

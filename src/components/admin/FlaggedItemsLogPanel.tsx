@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Flag,
   Layers,
-  Loader2,
   Plus,
   RefreshCw,
   Search,
@@ -97,7 +96,7 @@ function statusBadgeStyle(status: FlaggedItemStatus): string {
     case 'RESOLVED':
       return 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60';
     case 'DISMISSED':
-      return 'bg-slate-800/80 text-slate-300 border-slate-700';
+      return 'bg-surface-2 text-text-muted border-line';
   }
 }
 
@@ -108,7 +107,7 @@ function severityBadgeStyle(sev: FlaggedItemSeverity): string {
     case 'MEDIUM':
       return 'text-amber-300 bg-amber-950/40 border-amber-800/50';
     case 'LOW':
-      return 'text-slate-300 bg-[#181D28] border-[#2A3242]';
+      return 'text-text-muted bg-surface-2 border-line';
   }
 }
 
@@ -377,11 +376,11 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-white flex items-center gap-2">
-            <Flag className="w-4 h-4 text-amber-400" />
+          <h3 className="text-base font-semibold text-text flex items-center gap-2">
+            <Flag className="w-4 h-4 text-amber-400" aria-hidden="true" />
             <span>Flagged Items Investigation Log Bank</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-text-muted mt-0.5">
             Main Admin exclusive investigation queue for unresolved codes, pattern-only decodes, thread mismatches, and stock/catalogue gaps.
           </p>
         </div>
@@ -390,7 +389,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
           type="button"
           disabled={loadingLogs}
           onClick={() => void loadLogs()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer disabled:opacity-50 self-start sm:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
           Refresh Log Bank
@@ -398,56 +397,67 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
       </div>
 
       {error && (
-        <div className="p-3 bg-red-950/40 border border-red-800/60 rounded text-xs text-red-200">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-xs text-red-200"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadLogs()}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Retry
+          </button>
         </div>
       )}
 
       {feedback && (
-        <div className="flex items-center gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded text-xs text-emerald-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="flex items-center gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
           <span>{feedback}</span>
         </div>
       )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <div className="p-3 bg-[#090B0F] border border-[#222834] rounded-md">
-          <div className="text-xs text-slate-400">Open Flags</div>
+        <div className="p-3 bg-surface-0 border border-line rounded-md">
+          <div className="text-xs text-text-muted">Open Flags</div>
           <div className="mt-1 text-xl font-mono font-semibold text-red-300 tabular-nums">
             {kpis.open}
           </div>
         </div>
-        <div className="p-3 bg-[#090B0F] border border-[#222834] rounded-md">
-          <div className="text-xs text-slate-400">Investigating</div>
+        <div className="p-3 bg-surface-0 border border-line rounded-md">
+          <div className="text-xs text-text-muted">Investigating</div>
           <div className="mt-1 text-xl font-mono font-semibold text-amber-300 tabular-nums">
             {kpis.investigating}
           </div>
         </div>
-        <div className="p-3 bg-[#090B0F] border border-[#222834] rounded-md">
-          <div className="text-xs text-slate-400">Resolved / Dismissed</div>
+        <div className="p-3 bg-surface-0 border border-line rounded-md">
+          <div className="text-xs text-text-muted">Resolved / Dismissed</div>
           <div className="mt-1 text-xl font-mono font-semibold text-emerald-300 tabular-nums">
             {kpis.resolved}
           </div>
         </div>
-        <div className="p-3 bg-[#090B0F] border border-[#222834] rounded-md">
-          <div className="text-xs text-slate-400">Live Stock &amp; Catalogue Gaps</div>
-          <div className="mt-1 text-xl font-mono font-semibold text-blue-300 tabular-nums">
+        <div className="p-3 bg-surface-0 border border-line rounded-md">
+          <div className="text-xs text-text-muted">Live Stock &amp; Catalogue Gaps</div>
+          <div className="mt-1 text-xl font-mono font-semibold text-brand-300 tabular-nums">
             {kpis.liveGapCount}
           </div>
         </div>
       </div>
 
       {/* Sub-view switcher & Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-        <div className="inline-flex items-center gap-1 p-1 bg-[#090B0F] border border-[#222834] rounded-md self-start">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pt-1">
+        <div className="inline-flex items-center gap-1 p-1 bg-surface-0 border border-line rounded-md self-start">
           <button
             type="button"
             onClick={() => setSubView('logs')}
             className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
               subView === 'logs'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-surface-2 text-text border border-line'
+                : 'text-text-muted hover:text-text border border-transparent'
             }`}
           >
             Logged Events ({logs.length})
@@ -457,55 +467,71 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
             onClick={() => setSubView('gaps')}
             className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
               subView === 'gaps'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-surface-2 text-text border border-line'
+                : 'text-text-muted hover:text-text border border-transparent'
             }`}
           >
             Live Catalogue &amp; Stock Gaps ({liveGaps.length})
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 flex-1 md:justify-end">
-          <div className="relative min-w-[200px] flex-1 md:max-w-xs">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search code, reason, reporter..."
-              className="w-full pl-8 pr-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
-            />
+        <div className="flex flex-wrap items-end gap-2 flex-1 md:justify-end">
+          <div className="min-w-[200px] flex-1 md:max-w-xs">
+            <label htmlFor="flagged-search" className="block text-xs text-text-muted mb-1">
+              Search queue
+            </label>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="flagged-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Code, reason, reporter..."
+                className="w-full pl-8 pr-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400"
+              />
+            </div>
           </div>
 
           {subView === 'logs' && (
             <>
-              <select
-                aria-label="Filter by investigation status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | FlaggedItemStatus)}
-                className="px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="OPEN">Open</option>
-                <option value="INVESTIGATING">Investigating</option>
-                <option value="RESOLVED">Resolved</option>
-                <option value="DISMISSED">Dismissed</option>
-              </select>
+              <div>
+                <label htmlFor="flagged-status-filter" className="block text-xs text-text-muted mb-1">
+                  Status
+                </label>
+                <select
+                  id="flagged-status-filter"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as 'ALL' | FlaggedItemStatus)}
+                  className="px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text focus:outline-none focus:border-brand-400 cursor-pointer"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="OPEN">Open</option>
+                  <option value="INVESTIGATING">Investigating</option>
+                  <option value="RESOLVED">Resolved</option>
+                  <option value="DISMISSED">Dismissed</option>
+                </select>
+              </div>
 
-              <select
-                aria-label="Filter by flag type"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as 'ALL' | FlaggedItemType)}
-                className="px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="ALL">All Types</option>
-                <option value="NOT_FOUND">Not Found</option>
-                <option value="UNCONFIRMED_PATTERN">Pattern Only</option>
-                <option value="MISSING_HAZMAT_CODE">Missing Hazmat Code</option>
-                <option value="THREAD_MISMATCH">Thread Mismatch</option>
-                <option value="AI_UNCERTAIN">AI Uncertain</option>
-                <option value="MANUAL_INVESTIGATION">Manual Flag</option>
-              </select>
+              <div>
+                <label htmlFor="flagged-type-filter" className="block text-xs text-text-muted mb-1">
+                  Flag type
+                </label>
+                <select
+                  id="flagged-type-filter"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as 'ALL' | FlaggedItemType)}
+                  className="px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text focus:outline-none focus:border-brand-400 cursor-pointer"
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="NOT_FOUND">Not Found</option>
+                  <option value="UNCONFIRMED_PATTERN">Pattern Only</option>
+                  <option value="MISSING_HAZMAT_CODE">Missing Hazmat Code</option>
+                  <option value="THREAD_MISMATCH">Thread Mismatch</option>
+                  <option value="AI_UNCERTAIN">AI Uncertain</option>
+                  <option value="MANUAL_INVESTIGATION">Manual Flag</option>
+                </select>
+              </div>
             </>
           )}
         </div>
@@ -514,14 +540,22 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
       {subView === 'logs' ? (
         <div className="space-y-3">
           {loadingLogs && logs.length === 0 ? (
-            <div className="py-10 flex items-center justify-center text-sm text-slate-400 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-              <span>Loading flagged items log bank...</span>
+            <div className="space-y-2" aria-hidden="true">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={`flagged-skel-${idx}`}
+                  className="p-4 bg-surface-0 border border-line rounded-md space-y-2"
+                >
+                  <div className="h-4 w-44 bg-surface-2 rounded animate-pulse" />
+                  <div className="h-4 w-64 bg-surface-2 rounded animate-pulse" />
+                  <div className="h-3 w-80 bg-surface-2/70 rounded animate-pulse" />
+                </div>
+              ))}
             </div>
           ) : filteredLogs.length === 0 ? (
-            <div className="p-6 bg-[#090B0F] border border-[#222834] rounded-md text-center space-y-1.5">
-              <div className="text-sm font-medium text-slate-200">No flagged items match this filter</div>
-              <p className="text-xs text-slate-400">
+            <div className="p-6 bg-surface-0 border border-line rounded-md text-center space-y-1.5">
+              <div className="text-sm font-medium text-text">No flagged items match this filter</div>
+              <p className="text-xs text-text-muted">
                 Unresolved decodes, thread verification alerts, AI uncertainties, and manually flagged items are automatically logged here for investigation.
               </p>
             </div>
@@ -532,8 +566,8 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`bg-[#090B0F] border rounded-md transition-colors ${
-                      isSelected ? 'border-blue-500/70' : 'border-[#222834] hover:border-[#2E3748]'
+                    className={`bg-surface-0 border rounded-md transition-colors ${
+                      isSelected ? 'border-brand-400/70' : 'border-line hover:border-text-muted/50'
                     }`}
                   >
                     <button
@@ -544,50 +578,50 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium border rounded ${statusBadgeStyle(
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium border rounded ${statusBadgeStyle(
                               item.status
                             )}`}
                           >
                             {item.status === 'RESOLVED' ? (
-                              <CheckCircle2 className="w-3 h-3" />
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                             ) : (
-                              <AlertTriangle className="w-3 h-3" />
+                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                             )}
                             <span>{item.status}</span>
                           </span>
                           <span
-                            className={`px-1.5 py-0.5 text-[11px] font-medium border rounded ${severityBadgeStyle(
+                            className={`px-1.5 py-0.5 text-xs font-medium border rounded ${severityBadgeStyle(
                               item.severity
                             )}`}
                           >
                             {item.severity}
                           </span>
-                          <span className="text-xs text-blue-300 font-medium">
+                          <span className="text-xs text-brand-300 font-medium">
                             {FLAG_TYPE_LABELS[item.flagType]}
                           </span>
-                          <span className="text-xs text-slate-500">·</span>
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-text-muted">·</span>
+                          <span className="text-xs text-text-muted">
                             {SOURCE_LABELS[item.source]}
                           </span>
                         </div>
-                        <div className="font-mono text-sm text-white break-all">
+                        <div className="font-mono text-sm text-text break-all">
                           {item.rawInput}
                         </div>
-                        <div className="text-xs text-slate-400">{item.reason}</div>
+                        <div className="text-xs text-text-muted">{item.reason}</div>
                       </div>
 
-                      <div className="shrink-0 flex sm:flex-col items-start sm:items-end gap-1 text-xs text-slate-400">
+                      <div className="shrink-0 flex sm:flex-col items-start sm:items-end gap-1 text-xs text-text-muted">
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
+                          <Clock className="w-3 h-3" aria-hidden="true" />
                           {formatLogTimestamp(item.createdAt)}
                         </span>
                         {item.reportedByEmail && (
-                          <span className="font-mono text-[11px] text-slate-500">
+                          <span className="font-mono text-xs text-text-muted">
                             {item.reportedByEmail}
                           </span>
                         )}
                         {item.resolvedHazmatCode && (
-                          <span className="font-mono text-[11px] text-emerald-300">
+                          <span className="font-mono text-xs text-emerald-300">
                             Resolved: {item.resolvedHazmatCode}
                           </span>
                         )}
@@ -595,32 +629,32 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                     </button>
 
                     {isSelected && (
-                      <div className="px-4 pb-4 pt-3 border-t border-[#1D2330] space-y-4 bg-[#0D1119]">
+                      <div className="px-4 pb-4 pt-3 border-t border-line space-y-4 bg-surface-1">
                         {/* Automatic In-Memory Cross-Reference Probe */}
                         {investigationLookup && (
-                          <div className="p-3 bg-[#12161F] border border-[#222834] rounded space-y-2.5">
+                          <div className="p-3 bg-surface-0 border border-line rounded-md space-y-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+                              <span className="text-xs font-semibold text-text uppercase tracking-wider">
                                 Live Cross-Reference Investigation
                               </span>
-                              <span className="text-xs font-mono text-blue-300">
+                              <span className="text-xs font-mono text-brand-300">
                                 {investigationLookup.decoded.matchType} · Confidence:{' '}
                                 {investigationLookup.decoded.confidence}
                               </span>
                             </div>
 
                             {investigationLookup.decoded.patternInterpretation && (
-                              <div className="text-xs text-slate-300 space-y-1">
+                              <div className="text-xs text-text-muted space-y-1">
                                 {investigationLookup.decoded.patternInterpretation
                                   .classificationSummary && (
-                                  <div className="font-medium text-white">
+                                  <div className="font-medium text-text">
                                     {
                                       investigationLookup.decoded.patternInterpretation
                                         .classificationSummary
                                     }
                                   </div>
                                 )}
-                                <div className="text-slate-400">
+                                <div className="text-text-muted">
                                   {investigationLookup.decoded.patternInterpretation.reasoning}
                                 </div>
                               </div>
@@ -629,7 +663,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                             {investigationLookup.decoded.hazmatStockMatches &&
                               investigationLookup.decoded.hazmatStockMatches.length > 0 && (
                                 <div className="space-y-1.5">
-                                  <div className="text-xs font-medium text-blue-300">
+                                  <div className="text-xs font-medium text-brand-300">
                                     Matching Hazmat Stock Candidates:
                                   </div>
                                   <div className="space-y-1">
@@ -638,18 +672,18 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                       .map((st) => (
                                         <div
                                           key={st.id}
-                                          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-[#090B0F] border border-[#1E2430] rounded text-xs"
+                                          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-surface-1 border border-line rounded text-xs"
                                         >
                                           <div className="min-w-0">
-                                            <span className="font-mono text-blue-300 font-medium">
+                                            <span className="font-mono text-brand-300 font-medium">
                                               {st.hazmatCode || st.stockCode}
                                             </span>
                                             {st.customerStockCode && (
-                                              <span className="font-mono text-slate-300 ml-2">
+                                              <span className="font-mono text-text ml-2">
                                                 ({st.customerStockCode})
                                               </span>
                                             )}
-                                            <span className="text-slate-400 ml-2">
+                                            <span className="text-text-muted ml-2">
                                               {st.itemDescription}
                                             </span>
                                           </div>
@@ -661,7 +695,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                                 setEditResolvedCatalogue(st.customerStockCode);
                                               }
                                             }}
-                                            className="text-xs text-blue-400 hover:underline cursor-pointer shrink-0"
+                                            className="text-xs text-brand-400 hover:underline cursor-pointer shrink-0"
                                           >
                                             Apply Code
                                           </button>
@@ -674,7 +708,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                             {(investigationLookup.linkedRecord ||
                               investigationLookup.decoded.partialMatches.length > 0) && (
                               <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="text-slate-400">Catalogue match:</span>
+                                <span className="text-text-muted">Catalogue match:</span>
                                 {[
                                   ...(investigationLookup.linkedRecord
                                     ? [investigationLookup.linkedRecord]
@@ -692,7 +726,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                         rec.jachrisCode || rec.regularCode || rec.gatesCode;
                                       if (c) setEditResolvedCatalogue(c);
                                     }}
-                                    className="px-2 py-0.5 font-mono bg-[#090B0F] border border-[#262D3B] hover:border-blue-500/60 rounded text-slate-200 cursor-pointer"
+                                    className="px-2 py-0.5 font-mono bg-surface-2 border border-line hover:border-brand-400/60 rounded text-text cursor-pointer"
                                     title={rec.description}
                                   >
                                     {rec.jachrisCode || rec.regularCode || rec.gatesCode}{' '}
@@ -707,13 +741,17 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                         {/* Editable Investigation Fields */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label
+                              htmlFor={`inv-status-${item.id}`}
+                              className="block text-xs font-medium text-text-muted mb-1"
+                            >
                               Investigation Status
                             </label>
                             <select
+                              id={`inv-status-${item.id}`}
                               value={editStatus}
                               onChange={(e) => setEditStatus(e.target.value as FlaggedItemStatus)}
-                              className="w-full px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                              className="w-full px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text focus:outline-none focus:border-brand-400 cursor-pointer"
                             >
                               <option value="OPEN">OPEN</option>
                               <option value="INVESTIGATING">INVESTIGATING</option>
@@ -723,15 +761,19 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                           </div>
 
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label
+                              htmlFor={`inv-severity-${item.id}`}
+                              className="block text-xs font-medium text-text-muted mb-1"
+                            >
                               Severity
                             </label>
                             <select
+                              id={`inv-severity-${item.id}`}
                               value={editSeverity}
                               onChange={(e) =>
                                 setEditSeverity(e.target.value as FlaggedItemSeverity)
                               }
-                              className="w-full px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                              className="w-full px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs text-text focus:outline-none focus:border-brand-400 cursor-pointer"
                             >
                               <option value="HIGH">HIGH</option>
                               <option value="MEDIUM">MEDIUM</option>
@@ -740,55 +782,96 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                           </div>
 
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label
+                              htmlFor={`inv-hazmat-${item.id}`}
+                              className="block text-xs font-medium text-text-muted mb-1"
+                            >
                               Resolved Hazmat Code
                             </label>
                             <input
+                              id={`inv-hazmat-${item.id}`}
                               type="text"
                               maxLength={120}
                               value={editResolvedHazmat}
                               onChange={(e) => setEditResolvedHazmat(e.target.value)}
                               placeholder="e.g. D220000-32NS"
-                              className="w-full px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                              className="w-full px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs font-mono text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                             />
                           </div>
 
                           <div>
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label
+                              htmlFor={`inv-catalogue-${item.id}`}
+                              className="block text-xs font-medium text-text-muted mb-1"
+                            >
                               Resolved Item / Catalogue Code
                             </label>
                             <input
+                              id={`inv-catalogue-${item.id}`}
                               type="text"
                               maxLength={120}
                               value={editResolvedCatalogue}
                               onChange={(e) => setEditResolvedCatalogue(e.target.value)}
                               placeholder="e.g. 32GSP1F-2"
-                              className="w-full px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-xs font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                              className="w-full px-2.5 py-1.5 bg-surface-2 border border-line rounded-md text-xs font-mono text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-xs font-medium text-slate-300 mb-1">
+                          <label
+                            htmlFor={`inv-notes-${item.id}`}
+                            className="block text-xs font-medium text-text-muted mb-1"
+                          >
                             Investigation Notes
                           </label>
                           <textarea
+                            id={`inv-notes-${item.id}`}
                             rows={2}
                             maxLength={1500}
                             value={editNotes}
                             onChange={(e) => setEditNotes(e.target.value)}
                             placeholder="Record root cause, supplier confirmation, typo correction, or follow-up decision..."
-                            className="w-full px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                            className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-xs text-text placeholder:text-text-muted/70 focus:outline-none focus:border-brand-400"
                           />
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
                           <div className="flex flex-wrap items-center gap-2">
+                            {confirmDeleteId === item.id ? (
+                              <div className="inline-flex items-center gap-1.5 p-1 bg-red-950/30 border border-red-800/60 rounded-md">
+                                <button
+                                  type="button"
+                                  disabled={deletingId === item.id}
+                                  onClick={() => void handleDeleteLog(item.id)}
+                                  className="px-2.5 py-1 text-xs font-medium bg-red-600 hover:bg-red-500 text-white rounded cursor-pointer disabled:opacity-50"
+                                >
+                                  {deletingId === item.id ? 'Deleting...' : 'Confirm Delete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 text-xs text-text-muted hover:text-text cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(item.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 bg-surface-2 hover:bg-red-950/40 border border-red-900/50 rounded-md cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete Log
+                              </button>
+                            )}
+
                             {investigationLookup?.linkedRecord && onOpenEditFitting ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenEditFitting(investigationLookup.linkedRecord!)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#222938] text-blue-300 border border-blue-800/50 rounded cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-brand-300 border border-line rounded-md cursor-pointer"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 Edit Linked Catalogue Record
@@ -828,41 +911,12 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                       technicalNotes: `Added from Main Admin Flagged Log Bank (${item.rawInput.slice(0, 120)}).`,
                                     })
                                   }
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#222938] text-blue-300 border border-blue-800/50 rounded cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-brand-300 border border-line rounded-md cursor-pointer"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                   Add to Catalogue
                                 </button>
                               )
-                            )}
-
-                            {confirmDeleteId === item.id ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={deletingId === item.id}
-                                  onClick={() => void handleDeleteLog(item.id)}
-                                  className="px-2.5 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 text-white rounded cursor-pointer disabled:opacity-50"
-                                >
-                                  {deletingId === item.id ? 'Deleting...' : 'Confirm Delete'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="px-2.5 py-1.5 text-xs text-slate-300 hover:text-white bg-[#181D28] border border-[#2A3242] rounded cursor-pointer"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(item.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:text-red-200 bg-[#181D28] hover:bg-red-950/40 border border-[#2A3242] hover:border-red-800/60 rounded cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Delete Log
-                              </button>
                             )}
                           </div>
 
@@ -872,7 +926,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                 type="button"
                                 disabled={savingEdit}
                                 onClick={() => void handleSaveInvestigation('RESOLVED')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-emerald-950/40 text-emerald-300 border border-emerald-700/60 rounded-md cursor-pointer disabled:opacity-50"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 Mark Resolved
@@ -882,7 +936,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                               type="button"
                               disabled={savingEdit}
                               onClick={() => void handleSaveInvestigation()}
-                              className="px-3.5 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded cursor-pointer disabled:opacity-50"
+                              className="px-3.5 py-1.5 text-xs font-medium bg-brand-600 hover:bg-brand-700 text-white rounded-md cursor-pointer disabled:opacity-50"
                             >
                               {savingEdit ? 'Saving...' : 'Save Investigation'}
                             </button>
@@ -898,18 +952,18 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-text-muted">
             Showing up to {filteredGaps.length} of {liveGaps.length} derived ERP stock items needing review and catalogue records missing Hazmat codes. Log any item into the investigation bank to track resolution.
           </div>
           {filteredGaps.length === 0 ? (
-            <div className="p-6 bg-[#090B0F] border border-[#222834] rounded-md text-center text-sm text-slate-400">
+            <div className="p-6 bg-surface-0 border border-line rounded-md text-center text-sm text-text-muted">
               No stock review flags or missing Hazmat links found for this search.
             </div>
           ) : (
-            <div className="border border-[#222834] rounded-md overflow-hidden">
+            <div className="border border-line rounded-md overflow-hidden">
               <div className="max-h-[420px] overflow-y-auto overflow-x-auto">
                 <table className="w-max min-w-full text-left text-xs">
-                  <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+                  <thead className="bg-surface-2 text-text-muted border-b border-line sticky top-0 z-10">
                     <tr>
                       <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Source</th>
                       <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Code</th>
@@ -920,27 +974,27 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1D2330] bg-[#090B0F]">
+                  <tbody className="divide-y divide-line bg-surface-0">
                     {filteredGaps.map((gap) => (
-                      <tr key={gap.key} className="hover:bg-white/[0.02]">
+                      <tr key={gap.key} className="hover:bg-surface-2/60">
                         <td className="px-3.5 py-2.5 whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded border text-[11px] font-medium ${
+                            className={`px-2 py-0.5 rounded border text-xs font-medium ${
                               gap.kind === 'STOCK_REVIEW'
                                 ? 'bg-amber-950/50 text-amber-300 border-amber-800/50'
-                                : 'bg-blue-950/50 text-blue-300 border-blue-800/50'
+                                : 'bg-brand-950/50 text-brand-300 border-brand-800/50'
                             }`}
                           >
                             {gap.kind === 'STOCK_REVIEW' ? 'ERP Stock Review' : 'No Hazmat Code'}
                           </span>
                         </td>
-                        <td className="px-3.5 py-2.5 font-mono text-white whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 font-mono text-text whitespace-nowrap">
                           {gap.code}
                         </td>
-                        <td className="px-3.5 py-2.5 text-slate-300 max-w-[260px] truncate">
+                        <td className="px-3.5 py-2.5 text-text max-w-[260px] truncate">
                           {gap.description || '—'}
                         </td>
-                        <td className="px-3.5 py-2.5 text-slate-400 max-w-[260px] truncate">
+                        <td className="px-3.5 py-2.5 text-text-muted max-w-[260px] truncate">
                           {gap.reason}
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap text-right space-x-2">
@@ -948,7 +1002,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenStockItem(gap.stockItem!)}
-                              className="text-blue-400 hover:underline cursor-pointer"
+                              className="text-brand-400 hover:underline cursor-pointer"
                             >
                               Inspect Stock
                             </button>
@@ -957,7 +1011,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenEditFitting(gap.fitting!)}
-                              className="text-blue-400 hover:underline cursor-pointer"
+                              className="text-brand-400 hover:underline cursor-pointer"
                             >
                               Edit Fitting
                             </button>
@@ -966,7 +1020,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                             type="button"
                             disabled={promotingGapKey === gap.key}
                             onClick={() => void handleLogLiveGap(gap)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-[#181D28] hover:bg-[#222938] text-amber-300 border border-[#2A3242] rounded cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-surface-2 hover:bg-line text-amber-300 border border-line rounded cursor-pointer disabled:opacity-50"
                           >
                             <Layers className="w-3 h-3" />
                             {promotingGapKey === gap.key ? 'Logging...' : 'Log Investigation'}

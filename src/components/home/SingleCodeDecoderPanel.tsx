@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   FittingInput,
@@ -70,13 +71,16 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
   onOpenAddFitting,
 }) => {
   return (
-    <section className="bg-[#12161F] border border-[#222834] rounded-lg p-5 sm:p-6 space-y-4">
+    <section
+      aria-label="Single code decoder"
+      className="bg-surface-1 border border-line rounded-lg p-5 sm:p-6 space-y-4"
+    >
       <div>
-        <label htmlFor="single-code-input" className="block text-lg font-semibold text-white">
-          Decode an item code
+        <label htmlFor="single-code-input" className="block text-xl font-display font-semibold text-text tracking-tight">
+          Decode a part or fitting code
         </label>
-        <p className="text-sm text-slate-400 mt-0.5">
-          Priority lookup across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, Hazmat, and Mining Stock codes.
+        <p className="text-sm text-text-muted mt-0.5">
+          Instant cross-reference across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, Hazmat, and Mining Stock.
         </p>
       </div>
 
@@ -88,21 +92,22 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
         className="flex flex-col sm:flex-row gap-3"
       >
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-5 h-5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             id="single-code-input"
             type="text"
+            autoFocus
             value={singleQuery}
             onChange={(e) => onSingleQueryChange(e.target.value)}
-            placeholder="Type or paste any brand code, e.g. CDGMSLH9S25025, 10643-8-8, 2TJ/16, T2SN-08, or XT3-16"
-            className="w-full pl-10 pr-9 py-2.5 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40"
+            placeholder="Enter any brand or Hazmat code, e.g. CDGMSLH9S25025, 10643-8-8, 2TJ/16, T2SN-08..."
+            className="w-full min-h-[48px] pl-11 pr-11 py-3 bg-surface-2 border border-line rounded-lg text-base font-mono text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
           />
           {singleQuery && (
             <button
               type="button"
               onClick={onClearResult}
               aria-label="Clear code input"
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-text-muted hover:text-text hover:bg-surface-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -110,28 +115,28 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
         </div>
         <button
           type="submit"
-          className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[48px] px-6 py-3 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Decode code
         </button>
       </form>
 
       {/* Quick example triggers */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
-        <span>Try:</span>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+        <span className="font-medium">Try:</span>
         {QUICK_EXAMPLES.map((sample) => (
           <button
             key={sample}
             type="button"
             onClick={() => void onExecuteDecode(sample)}
-            className="px-2.5 py-0.5 font-mono text-sm text-blue-400 hover:text-blue-300 bg-[#090B0F] border border-[#222834] hover:border-blue-500/40 rounded transition-colors cursor-pointer"
+            className="min-h-[32px] px-2.5 py-1 font-mono text-xs text-brand-400 hover:text-brand-300 bg-surface-0 border border-line hover:border-brand-400/50 rounded-md transition-colors cursor-pointer"
           >
             {sample}
           </button>
         ))}
       </div>
 
-      {/* Single-code lookup result */}
+      {/* Single-code lookup result directly beneath search input */}
       {singleResult && (() => {
         const exactJump = singleResult.exactMatch
           ? analyzeJumpSize({
@@ -148,47 +153,61 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
         const isJumpSizeResult = Boolean(
           exactJump?.isJumpSize || singleResult.patternInterpretation?.isJumpSize
         );
+        const isNotFound = !singleResult.exactMatch && singleResult.matchType === 'NOT_FOUND';
+
         return (
-        <div className="pt-4 border-t border-[#1E2430] space-y-4">
+        <div className="pt-4 border-t border-line space-y-4">
+          {/* Status & Action Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
               {singleResult.exactMatch ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{MATCH_TYPE_LABELS[singleResult.matchType]}</span>
+                </span>
+              ) : isNotFound ? (
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-400">
+                  <XCircle className="w-4 h-4 shrink-0" />
+                  <span>{MATCH_TYPE_LABELS[singleResult.matchType]}</span>
+                </span>
               ) : (
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{MATCH_TYPE_LABELS[singleResult.matchType]}</span>
+                </span>
               )}
-              <span className="text-base font-semibold text-white">
-                {MATCH_TYPE_LABELS[singleResult.matchType]}
-              </span>
+
               {isJumpSizeResult && (
-                <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded-md">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Jump size
                 </span>
               )}
+
               {(singleResult.exactMatch?.brand || singleResult.patternInterpretation?.detectedBrand) && (
                 <>
-                  <span className="text-sm text-slate-400">·</span>
-                  <span className="text-sm font-medium text-blue-300">
-                    Brand: {singleResult.exactMatch?.brand || singleResult.patternInterpretation?.detectedBrand}
+                  <span className="text-xs text-text-muted">·</span>
+                  <span className="text-xs font-semibold text-brand-300">
+                    {singleResult.exactMatch?.brand || singleResult.patternInterpretation?.detectedBrand}
                   </span>
                 </>
               )}
-              <span className="text-sm text-slate-400">·</span>
-              <span className="text-sm font-mono text-slate-300">
+              <span className="text-xs text-text-muted">·</span>
+              <span className="text-xs font-mono text-text-muted">
                 Confidence: {singleResult.confidence}
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               {onFlagSingle && (
                 <button
                   type="button"
                   disabled={singleFlagged}
                   onClick={onFlagSingle}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
                     singleFlagged
                       ? 'bg-amber-950/50 border-amber-700/60 text-amber-300 cursor-default'
-                      : 'bg-[#090B0F] hover:bg-[#181D28] border-[#262D3B] text-slate-300 hover:text-amber-300 cursor-pointer'
+                      : 'bg-surface-0 hover:bg-surface-2 border-line text-text-muted hover:text-amber-300 cursor-pointer'
                   }`}
                   title="Flag this result for Main Admin investigation"
                 >
@@ -209,7 +228,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenFittingDetail(singleResult.exactMatch!)}
-                  className="text-sm font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-brand-400 hover:text-brand-300 bg-surface-0 hover:bg-surface-2 border border-line rounded-md transition-colors cursor-pointer"
                 >
                   Open full record
                 </button>
@@ -222,34 +241,33 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
                 High-confidence match automatically added to the{' '}
-                <strong className="text-white">{singleResult.autoAddedFitting.category || 'Fittings'}</strong>{' '}
+                <strong className="text-text">{singleResult.autoAddedFitting.category || 'Fittings'}</strong>{' '}
                 catalogue.
               </span>
             </div>
           )}
 
-          {singleResult.warning && (
-            <div className="p-3 bg-amber-950/30 border border-amber-800/50 rounded-md text-sm text-amber-200 space-y-1">
-              <div className="font-medium">{singleResult.warning}</div>
-              {singleResult.missingFields.length > 0 && (
-                <div className="text-amber-300/90">
-                  Missing data: {singleResult.missingFields.join(' · ')}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Exact Match Detail Grid */}
+          {/* ANSWER FIRST: Exact Matched Fitting, Brand Cross-Reference, Thread & Size */}
           {singleResult.exactMatch && (
-            <div className="bg-[#090B0F] border border-[#222834] rounded-md p-4 space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#1A202C]">
-                <div className="text-base font-medium text-white">
-                  {singleResult.exactMatch.description || 'No description recorded'}
+            <div className="bg-surface-0 border border-line rounded-lg p-4 space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-line">
+                <div className="min-w-0">
+                  <div className="text-xs uppercase tracking-wider font-semibold text-text-muted">
+                    Matched Fitting
+                  </div>
+                  <div className="text-base font-semibold text-text mt-0.5">
+                    {singleResult.exactMatch.description || 'No description recorded'}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  {singleResult.exactMatch.brand && (
-                    <span className="text-xs font-mono text-blue-300">
-                      {singleResult.exactMatch.brand}
+                <div className="flex flex-wrap items-center gap-3">
+                  {singleResult.exactMatch.threadType && (
+                    <span className="px-2.5 py-1 text-xs font-mono bg-surface-1 border border-line rounded-md text-text">
+                      Thread: {singleResult.exactMatch.threadType}
+                    </span>
+                  )}
+                  {singleResult.exactMatch.size && (
+                    <span className="px-2.5 py-1 text-xs font-mono bg-surface-1 border border-line rounded-md text-text">
+                      Size: {singleResult.exactMatch.size}
                     </span>
                   )}
                   {singleResult.exactMatch.isSample && (
@@ -258,143 +276,233 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {[
-                  {
-                    label: 'Hazmat / Brand / Supplier code',
-                    val: singleResult.exactMatch.supplierItemCode,
-                    highlight: true,
-                  },
-                  { label: 'Item code', val: singleResult.exactMatch.jachrisCode },
-                  { label: 'Regular code', val: singleResult.exactMatch.regularCode },
-                  { label: 'Gates code', val: singleResult.exactMatch.gatesCode },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#12161F] border border-[#1E2430] rounded min-w-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs text-slate-400">{item.label}</div>
+              {/* Brand Cross-Reference Strip */}
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
+                  Brand Cross-Reference
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {[
+                    {
+                      label: 'Hazmat / Supplier Code',
+                      val: singleResult.exactMatch.supplierItemCode,
+                      highlight: true,
+                    },
+                    { label: 'Item / Jachris Code', val: singleResult.exactMatch.jachrisCode },
+                    { label: 'Regular Code', val: singleResult.exactMatch.regularCode },
+                    { label: 'Gates Code', val: singleResult.exactMatch.gatesCode },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 bg-surface-1 border border-line rounded-md min-w-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs text-text-muted">{item.label}</div>
+                        <div
+                          className={`text-sm font-mono mt-0.5 break-all ${
+                            item.val
+                              ? item.highlight
+                                ? 'text-brand-300 font-medium'
+                                : 'text-text'
+                              : 'text-text-muted'
+                          }`}
+                        >
+                          {item.val || '—'}
+                        </div>
+                      </div>
+                      {item.val && (
+                        <button
+                          type="button"
+                          onClick={() => onCopy(item.label, item.val)}
+                          aria-label={`Copy ${item.label}`}
+                          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded text-text-muted hover:text-brand-400 cursor-pointer shrink-0"
+                          title={`Copy ${item.label}`}
+                        >
+                          {copiedCode === item.label ? (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Technical Detail Grid (Second) */}
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
+                  Specifications &amp; Geometry
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                  {[
+                    { label: 'Thread type', val: singleResult.exactMatch.threadType },
+                    { label: 'Size', val: singleResult.exactMatch.size, mono: true },
+                    { label: 'Category', val: singleResult.exactMatch.category },
+                    { label: 'Angle', val: singleResult.exactMatch.angle },
+                    { label: 'Hose type', val: singleResult.exactMatch.hoseType },
+                    { label: 'Connection', val: singleResult.exactMatch.connectionType },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="px-3 py-2.5 bg-surface-1 border border-line rounded-md min-w-0"
+                    >
+                      <div className="text-xs text-text-muted">{item.label}</div>
                       <div
-                        className={`text-sm font-mono mt-0.5 break-all ${
+                        className={`text-sm mt-0.5 break-words ${
                           item.val
-                            ? item.highlight
-                              ? 'text-blue-300 font-medium'
-                              : 'text-slate-100'
-                            : 'text-slate-600'
+                            ? item.mono
+                              ? 'font-mono text-text'
+                              : 'text-text'
+                            : 'text-text-muted'
                         }`}
                       >
                         {item.val || '—'}
                       </div>
                     </div>
-                    {item.val && (
-                      <button
-                        type="button"
-                        onClick={() => onCopy(item.label, item.val)}
-                        className="p-1 text-slate-400 hover:text-blue-400 cursor-pointer shrink-0"
-                        title={`Copy ${item.label}`}
-                      >
-                        {copiedCode === item.label ? (
-                          <Check className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                {[
-                  { label: 'Category', val: singleResult.exactMatch.category },
-                  { label: 'Size', val: singleResult.exactMatch.size, mono: true },
-                  { label: 'Angle', val: singleResult.exactMatch.angle },
-                  { label: 'Hose type', val: singleResult.exactMatch.hoseType },
-                  { label: 'Thread type', val: singleResult.exactMatch.threadType },
-                  { label: 'Connection type', val: singleResult.exactMatch.connectionType },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="px-3 py-2.5 bg-[#10141C] border border-[#1B212C] rounded min-w-0"
-                  >
-                    <div className="text-xs text-slate-400">{item.label}</div>
-                    <div
-                      className={`text-sm mt-0.5 break-words ${
-                        item.val
-                          ? item.mono
-                            ? 'font-mono text-slate-100'
-                            : 'text-slate-100'
-                          : 'text-slate-600'
-                      }`}
-                    >
-                      {item.val || '—'}
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
 
               {singleResult.exactMatch.technicalNotes && (
-                <div className="text-sm text-slate-400 pt-1">
-                  Notes: <span className="text-slate-300">{singleResult.exactMatch.technicalNotes}</span>
+                <div className="text-xs text-text-muted pt-1 border-t border-line">
+                  <span className="font-semibold uppercase tracking-wider">Notes:</span>{' '}
+                  <span className="text-text">{singleResult.exactMatch.technicalNotes}</span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Partial Matches List */}
+          {/* ANSWER FIRST for Pattern / Unmatched queries when no exact match */}
+          {singleResult.patternInterpretation && !singleResult.exactMatch && (
+            <div className="p-4 bg-surface-0 border border-line rounded-lg space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Decoded Interpretation
+                  </div>
+                  <div className="text-base font-semibold text-text mt-0.5">
+                    {singleResult.patternInterpretation.classificationSummary ||
+                      'Multi-Brand Hydraulic Pattern Breakdown'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {singleResult.patternInterpretation.detectedStandard && (
+                    <span className="px-2.5 py-1 text-xs font-mono bg-surface-1 border border-line rounded-md text-text">
+                      Thread: {singleResult.patternInterpretation.detectedStandard}
+                    </span>
+                  )}
+                  {singleResult.patternInterpretation.detectedSize && (
+                    <span className="px-2.5 py-1 text-xs font-mono bg-surface-1 border border-line rounded-md text-text">
+                      Size: {singleResult.patternInterpretation.detectedSize}
+                    </span>
+                  )}
+                  {singleResult.patternInterpretation.recommendedCategory && (
+                    <span className="px-2.5 py-1 text-xs font-medium bg-surface-1 border border-line rounded-md text-emerald-300">
+                      {singleResult.patternInterpretation.recommendedCategory}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {singleResult.patternInterpretation.tokenBreakdown.map((t, idx) => (
+                  <div
+                    key={`${t.token}-${idx}`}
+                    className="px-3 py-1.5 bg-surface-1 border border-line rounded-md text-xs"
+                  >
+                    <span className="font-mono text-brand-400">{t.token}</span>
+                    <span className="text-text-muted mx-1.5">→</span>
+                    <span className="text-text">{t.meaning}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-text-muted leading-relaxed">
+                {singleResult.patternInterpretation.reasoning}
+              </p>
+            </div>
+          )}
+
+          {singleResult.warning && (
+            <div className="flex items-start gap-2.5 p-3 bg-amber-950/30 border border-amber-800/50 rounded-md text-sm text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-medium">{singleResult.warning}</div>
+                {singleResult.missingFields.length > 0 && (
+                  <div className="text-xs text-amber-300">
+                    Missing data: {singleResult.missingFields.join(' · ')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* DETAIL SECOND: Partial Matches List */}
           {singleResult.partialMatches.length > 0 && (
-            <ScrollableContainer
-              direction="both"
-              maxHeightClass="max-h-[55vh]"
-              className="border border-[#222834] rounded-md overflow-hidden"
-            >
-              <table className="w-max min-w-full text-left text-sm">
-                <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
-                    <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
-                    <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
-                    <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
-                    <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1D2330]">
-                  {singleResult.partialMatches.map((m) => (
-                    <tr
-                      key={m.id}
-                      onClick={() => onOpenFittingDetail(m)}
-                      className="hover:bg-white/[0.03] cursor-pointer"
-                    >
-                      <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{m.description}</td>
-                      <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
-                        {m.supplierItemCode || <span className="text-slate-600">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
-                        {m.jachrisCode || <span className="text-slate-600">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">{m.regularCode || '—'}</td>
-                      <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">{m.gatesCode || '—'}</td>
+            <div className="space-y-2 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                Partial Catalogue Matches ({singleResult.partialMatches.length})
+              </div>
+              <ScrollableContainer
+                direction="both"
+                maxHeightClass="max-h-[45vh]"
+                className="border border-line rounded-md overflow-hidden"
+              >
+                <table className="w-max min-w-full text-left text-sm">
+                  <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollableContainer>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {singleResult.partialMatches.map((m) => (
+                      <tr
+                        key={m.id}
+                        tabIndex={0}
+                        onClick={() => onOpenFittingDetail(m)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onOpenFittingDetail(m);
+                          }
+                        }}
+                        className="hover:bg-surface-2 focus-visible:bg-surface-2 cursor-pointer"
+                      >
+                        <td className="px-4 py-2.5 text-text whitespace-nowrap">{m.description}</td>
+                        <td className="px-4 py-2.5 font-mono text-brand-300 whitespace-nowrap">
+                          {m.supplierItemCode || <span className="text-text-muted">—</span>}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-text whitespace-nowrap">
+                          {m.jachrisCode || <span className="text-text-muted">—</span>}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">{m.regularCode || '—'}</td>
+                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">{m.gatesCode || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableContainer>
+            </div>
           )}
 
           {/* Hazmat Stock Cross-Reference Matches */}
           {singleResult.hazmatStockMatches && singleResult.hazmatStockMatches.length > 0 && (
             <div className="space-y-2 min-w-0">
-              <div className="text-sm font-medium text-slate-300">
+              <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Hazmat Stock Cross-References ({singleResult.hazmatStockMatches.length})
               </div>
               <ScrollableContainer
                 direction="both"
-                maxHeightClass="max-h-[55vh]"
-                className="border border-[#222834] rounded-md overflow-hidden"
+                maxHeightClass="max-h-[45vh]"
+                className="border border-line rounded-md overflow-hidden"
               >
                 <table className="w-max min-w-full text-left text-sm">
-                  <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+                  <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item description</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
@@ -403,20 +511,20 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Section</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1D2330]">
+                  <tbody className="divide-y divide-line">
                     {singleResult.hazmatStockMatches.map((st) => (
-                      <tr key={st.id} className="hover:bg-white/[0.02]">
-                        <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{st.itemDescription || '—'}</td>
-                        <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
+                      <tr key={st.id} className="hover:bg-surface-2">
+                        <td className="px-4 py-2.5 text-text whitespace-nowrap">{st.itemDescription || '—'}</td>
+                        <td className="px-4 py-2.5 font-mono text-brand-300 whitespace-nowrap">
                           {st.hazmatCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-text whitespace-nowrap">
                           {st.stockCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-300 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">
                           {st.customerStockCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">{st.section || '—'}</td>
+                        <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">{st.section || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -428,16 +536,16 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           {/* Cross-Brand Equivalent Catalogue Records */}
           {singleResult.crossBrandMatches && singleResult.crossBrandMatches.length > 0 && (
             <div className="space-y-2 min-w-0">
-              <div className="text-sm font-medium text-slate-300">
+              <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Cross-Brand Equivalents ({singleResult.crossBrandMatches.length})
               </div>
               <ScrollableContainer
                 direction="both"
                 maxHeightClass="max-h-[40vh]"
-                className="border border-[#222834] rounded-md overflow-hidden"
+                className="border border-line rounded-md overflow-hidden"
               >
                 <table className="w-max min-w-full text-left text-sm">
-                  <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+                  <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Brand</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
@@ -447,27 +555,34 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1D2330]">
+                  <tbody className="divide-y divide-line">
                     {singleResult.crossBrandMatches.map((m) => (
                       <tr
                         key={`cb-${m.id}`}
+                        tabIndex={0}
                         onClick={() => onOpenFittingDetail(m)}
-                        className="hover:bg-white/[0.03] cursor-pointer"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onOpenFittingDetail(m);
+                          }
+                        }}
+                        className="hover:bg-surface-2 focus-visible:bg-surface-2 cursor-pointer"
                       >
-                        <td className="px-4 py-2.5 font-medium text-blue-300 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-medium text-brand-300 whitespace-nowrap">
                           {m.brand || '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">{m.description}</td>
-                        <td className="px-4 py-2.5 font-mono text-blue-300 whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-text whitespace-nowrap">{m.description}</td>
+                        <td className="px-4 py-2.5 font-mono text-brand-300 whitespace-nowrap">
                           {m.supplierItemCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-100 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-text whitespace-nowrap">
                           {m.jachrisCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">
                           {m.regularCode || '—'}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-200 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">
                           {m.gatesCode || '—'}
                         </td>
                       </tr>
@@ -478,66 +593,18 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
             </div>
           )}
 
-          {/* Deterministic Pattern Interpretation */}
-          {singleResult.patternInterpretation && !singleResult.exactMatch && (
-            <div className="p-4 bg-[#090B0F] border border-[#222834] rounded-md space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="text-sm font-medium text-slate-200">
-                    Multi-Brand Hydraulic Pattern Breakdown
-                  </div>
-                  {singleResult.patternInterpretation.isJumpSize && (
-                    <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
-                      {singleResult.patternInterpretation.jumpSizeLabel || 'Jump size'}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {singleResult.patternInterpretation.recommendedCategory && (
-                    <span className="text-xs font-medium text-emerald-300">
-                      Category: {singleResult.patternInterpretation.recommendedCategory}
-                    </span>
-                  )}
-                  {singleResult.patternInterpretation.detectedBrand && (
-                    <span className="text-xs font-mono text-blue-300">
-                      Detected Nomenclature: {singleResult.patternInterpretation.detectedBrand}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {singleResult.patternInterpretation.classificationSummary && (
-                <div className="text-sm font-medium text-slate-200">
-                  {singleResult.patternInterpretation.classificationSummary}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {singleResult.patternInterpretation.tokenBreakdown.map((t, idx) => (
-                  <div
-                    key={`${t.token}-${idx}`}
-                    className="px-3 py-1 bg-[#12161F] border border-[#222834] rounded text-sm"
-                  >
-                    <span className="font-mono text-blue-400">{t.token}</span>
-                    <span className="text-slate-500 mx-1.5">→</span>
-                    <span className="text-slate-300">{t.meaning}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-sm text-slate-400">{singleResult.patternInterpretation.reasoning}</p>
-            </div>
-          )}
-
           {/* Similar Catalogue Records + Admin Add Option when Not Found */}
           {!singleResult.exactMatch && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               {singleResult.similarMatches.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
                   <span>Similar catalogue records:</span>
                   {singleResult.similarMatches.map((sim) => (
                     <button
                       key={sim.id}
                       type="button"
                       onClick={() => onOpenFittingDetail(sim)}
-                      className="font-mono text-blue-400 hover:underline cursor-pointer"
+                      className="font-mono text-brand-400 hover:underline cursor-pointer"
                     >
                       {sim.jachrisCode || sim.regularCode || sim.gatesCode || sim.supplierItemCode}
                     </button>
@@ -562,10 +629,10 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                         singleResult.patternInterpretation?.classificationSummary || '',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer transition-colors"
                 >
-                  <Plus className="w-4 h-4" />
-                  Add "{singleResult.query}" to catalogue
+                  <Plus className="w-4 h-4 text-brand-400" />
+                  Add &ldquo;{singleResult.query}&rdquo; to catalogue
                 </button>
               )}
             </div>
@@ -576,15 +643,15 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
 
       {/* Recent searches strip */}
       {searchHistory.length > 0 && (
-        <div className="pt-2 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-          <History className="w-4 h-4" />
+        <div className="pt-2 border-t border-line/60 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+          <History className="w-3.5 h-3.5" />
           <span>Recent:</span>
           {searchHistory.slice(0, 6).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => void onExecuteDecode(item.query)}
-              className="font-mono text-slate-300 hover:text-blue-400 transition-colors cursor-pointer"
+              className="px-2 py-0.5 rounded bg-surface-0 border border-line font-mono text-text-muted hover:text-brand-400 hover:border-brand-400/50 transition-colors cursor-pointer"
             >
               {item.query}
             </button>
@@ -594,3 +661,4 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
     </section>
   );
 };
+

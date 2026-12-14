@@ -67,72 +67,72 @@ function getCadPalette(theme: DrawingTheme): CadPalette {
   if (theme === 'WORKSHOP_LIGHT') {
     return {
       bg: '#FFFFFF',
-      gridMinor: '#F1F5F9',
-      gridMajor: '#E2E8F0',
-      border: '#0F172A',
-      inkPrimary: '#0F172A',
-      inkSecondary: '#334155',
-      inkMuted: '#64748B',
-      dimColor: '#1D4ED8',
-      dimBg: '#EFF6FF',
-      centerline: '#2563EB',
-      accentSeal: '#0284C7',
+      gridMinor: '#F5F3EF',
+      gridMajor: '#E5E1D8',
+      border: '#1A1917',
+      inkPrimary: '#1A1917',
+      inkSecondary: '#43403A',
+      inkMuted: '#6F6A61',
+      dimColor: '#0F7D6F',
+      dimBg: '#ECFDF9',
+      centerline: '#0C655A',
+      accentSeal: '#0D6E62',
       accentWarn: '#D97706',
       accentFlow: '#059669',
-      steelTop: '#E2E8F0',
-      steelMid: '#CBD5E1',
-      steelBot: '#94A3B8',
-      steelStroke: '#1E293B',
-      nutTop: '#DBEAFE',
-      nutMid: '#93C5FD',
-      nutBot: '#3B82F6',
-      nutStroke: '#1E3A8A',
+      steelTop: '#E5E1D8',
+      steelMid: '#D6D1C7',
+      steelBot: '#A09B92',
+      steelStroke: '#2E2C28',
+      nutTop: '#D5F5EF',
+      nutMid: '#8EE3D4',
+      nutBot: '#4FC9B6',
+      nutStroke: '#095248',
       ferruleTop: '#FEF3C7',
       ferruleMid: '#F59E0B',
       ferruleBot: '#B45309',
       ferruleStroke: '#78350F',
-      hoseTop: '#475569',
-      hoseMid: '#1E293B',
-      hoseBot: '#0F172A',
-      hoseStroke: '#020617',
-      boreFill: '#F8FAFC',
-      hatchStroke: '#64748B',
-      cardBg: '#F8FAFC',
+      hoseTop: '#4D4942',
+      hoseMid: '#24221F',
+      hoseBot: '#141311',
+      hoseStroke: '#0D0C0B',
+      boreFill: '#FAF9F6',
+      hatchStroke: '#6F6A61',
+      cardBg: '#FAF9F6',
     };
   }
   return {
-    bg: '#080C14',
-    gridMinor: '#101827',
-    gridMajor: '#18243A',
-    border: '#334155',
-    inkPrimary: '#F1F5F9',
-    inkSecondary: '#CBD5E1',
-    inkMuted: '#94A3B8',
-    dimColor: '#60A5FA',
-    dimBg: '#0B1324',
-    centerline: '#3B82F6',
-    accentSeal: '#38BDF8',
+    bg: '#0D0C0B',
+    gridMinor: '#161513',
+    gridMajor: '#22211E',
+    border: '#2E2C28',
+    inkPrimary: '#EEEBE6',
+    inkSecondary: '#C8C3BA',
+    inkMuted: '#A09B92',
+    dimColor: '#4FC9B6',
+    dimBg: '#122220',
+    centerline: '#0F7D6F',
+    accentSeal: '#7AE0CF',
     accentWarn: '#FBBF24',
     accentFlow: '#34D399',
-    steelTop: '#94A3B8',
-    steelMid: '#475569',
-    steelBot: '#1E293B',
-    steelStroke: '#CBD5E1',
-    nutTop: '#60A5FA',
-    nutMid: '#2563EB',
-    nutBot: '#1E3A8A',
-    nutStroke: '#BFDBFE',
+    steelTop: '#A09B92',
+    steelMid: '#5A564E',
+    steelBot: '#2E2C28',
+    steelStroke: '#D6D1C7',
+    nutTop: '#4FC9B6',
+    nutMid: '#0F7D6F',
+    nutBot: '#095248',
+    nutStroke: '#9BE8DB',
     ferruleTop: '#FBBF24',
     ferruleMid: '#B45309',
     ferruleBot: '#78350F',
     ferruleStroke: '#FDE68A',
-    hoseTop: '#334155',
-    hoseMid: '#1E293B',
-    hoseBot: '#0B111D',
-    hoseStroke: '#64748B',
-    boreFill: '#05080E',
-    hatchStroke: '#475569',
-    cardBg: '#0C1322',
+    hoseTop: '#3A3732',
+    hoseMid: '#22211E',
+    hoseBot: '#141311',
+    hoseStroke: '#78736A',
+    boreFill: '#080706',
+    hatchStroke: '#5A564E',
+    cardBg: '#1A1917',
   };
 }
 
@@ -150,8 +150,8 @@ function SharedCadDefs({ uid, p }: { uid: string; p: CadPalette }) {
         <line x1="0" y1="0" x2="0" y2="7" stroke={p.hatchStroke} strokeWidth="1" />
       </pattern>
       <pattern id={`hoseBraid-${uid}`} width="10" height="10" patternUnits="userSpaceOnUse">
-        <path d="M 0 10 L 10 0 M -2 2 L 2 -2 M 8 12 L 12 8" stroke="#64748B" strokeWidth="0.9" opacity="0.35" />
-        <path d="M 0 0 L 10 10 M 8 -2 L 12 2 M -2 8 L 2 12" stroke="#94A3B8" strokeWidth="0.6" opacity="0.22" />
+        <path d="M 0 10 L 10 0 M -2 2 L 2 -2 M 8 12 L 12 8" stroke="#78736A" strokeWidth="0.9" opacity="0.35" />
+        <path d="M 0 0 L 10 10 M 8 -2 L 12 2 M -2 8 L 2 12" stroke="#A09B92" strokeWidth="0.6" opacity="0.22" />
       </pattern>
 
       <linearGradient id={`steelCyl-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -506,15 +506,15 @@ function renderThreadDetailProfile(
       <line x1="28" y1={cy} x2="712" y2={cy} stroke={p.centerline} strokeWidth="0.9" strokeDasharray="14 4 3 4" opacity="0.75" />
 
       {/* Top Engineering Strip */}
-      <rect x="10" y="10" width="720" height="38" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
-      <text x="22" y="27" fill={p.dimColor} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <rect x="10" y="10" width="720" height="42" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
+      <text x="22" y="27" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
         {endLabel} SECTION A-A · {standard.replace(/_/g, ' ')} {dashSize} ({gender})
       </text>
-      <text x="22" y="42" fill={p.inkMuted} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+      <text x="22" y="44" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
         {specLine}  |  {odLine}
       </text>
-      <text x="718" y="28" textAnchor="end" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        HALF-SECTION CUTAWAY (NTS)
+      <text x="718" y="27" textAnchor="end" fill={p.inkSecondary} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+        HALF-SECTION (NTS)
       </text>
 
       {/* JIC 37° / SAE 45° / Komatsu 30° / BSPP 60° Conical Seat Cutaways */}
@@ -583,8 +583,8 @@ function renderThreadDetailProfile(
                   markerStart={`url(#isoArrowStart-${uid})`}
                   markerEnd={`url(#isoArrowEnd-${uid})`}
                 />
-                <rect x="44" y="140" width="90" height="18" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
-                <text x="89" y="152" textAnchor="middle" fill={p.dimColor} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                <rect x="24" y="138" width="110" height="22" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
+                <text x="79" y="153" textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                   OD {profile.maleOdMm} mm
                 </text>
               </g>
@@ -627,11 +627,11 @@ function renderThreadDetailProfile(
 
             {/* Callout Annotations */}
             <line x1="272" y1="112" x2="296" y2="74" stroke={p.accentSeal} strokeWidth="1.1" markerStart={`url(#leaderDot-${uid})`} />
-            <text x="302" y="77" fill={p.accentSeal} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+            <text x="302" y="77" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
               {coneLabel}
             </text>
             <line x1="432" y1="110" x2="462" y2="74" stroke={p.accentWarn} strokeWidth="1.1" />
-            <text x="468" y="77" fill={p.accentWarn} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+            <text x="468" y="77" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
               MATING SWIVEL SEAT
             </text>
           </g>
@@ -669,10 +669,10 @@ function renderThreadDetailProfile(
           <line x1="404" y1="102" x2="404" y2="194" stroke={p.accentWarn} strokeWidth="2.8" />
 
           <line x1="282" y1="108" x2="296" y2="74" stroke={p.accentFlow} strokeWidth="1.1" />
-          <text x="150" y="74" fill={p.accentFlow} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="110" y="74" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             0° FLAT FACE + O-RING GROOVE
           </text>
-          <text x="412" y="74" fill={p.accentWarn} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="412" y="74" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             DROP-IN FLAT SHOULDER SLEEVE
           </text>
         </g>
@@ -714,10 +714,10 @@ function renderThreadDetailProfile(
           <line x1="380" y1="98" x2="535" y2="111" stroke={p.accentWarn} strokeWidth="2" strokeDasharray="5 3" />
           <line x1="380" y1="198" x2="535" y2="185" stroke={p.accentWarn} strokeWidth="2" strokeDasharray="5 3" />
 
-          <text x="150" y="74" fill={p.accentSeal} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="90" y="74" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             1:16 TAPER (1°47&apos;) · {standard === 'NPT' ? '60° SELLERS' : '55° WHITWORTH'}
           </text>
-          <text x="410" y="74" fill={p.accentWarn} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="405" y="74" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             THREAD FLANK INTERFERENCE PORT
           </text>
         </g>
@@ -747,10 +747,10 @@ function renderThreadDetailProfile(
           <line x1="380" y1="198" x2="404" y2="188" stroke={p.accentSeal} strokeWidth="2.8" />
           <rect x="545" y="130" width="75" height="36" fill={p.boreFill} stroke={p.steelStroke} strokeWidth="1" />
 
-          <text x="120" y="72" fill={p.accentFlow} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="72" y="72" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             UNDERCUT BOSS O-RING + PARALLEL STUD
           </text>
-          <text x="392" y="72" fill={p.accentSeal} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+          <text x="392" y="72" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
             12°–15° PORT CHAMFER BLOCK
           </text>
         </g>
@@ -790,10 +790,10 @@ function renderThreadDetailProfile(
             <circle cx="413" cy={cy - boreHalf - 9} r="5" fill={p.accentFlow} stroke="#FFFFFF" strokeWidth="1" />
             <circle cx="413" cy={cy + boreHalf + 9} r="5" fill={p.accentFlow} stroke="#FFFFFF" strokeWidth="1" />
 
-            <text x="125" y="72" fill={p.accentSeal} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-              24° INTERNAL CONE ({isHeavy ? 'HEAVY SERIES S' : 'LIGHT SERIES L'})
+            <text x="90" y="72" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              24° INTERNAL CONE ({isHeavy ? 'HEAVY S' : 'LIGHT L'})
             </text>
-            <text x="396" y="72" fill={p.accentFlow} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+            <text x="392" y="72" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
               DKO SWIVEL NOSE + CAPTIVE O-RING
             </text>
           </g>
@@ -841,10 +841,10 @@ function renderThreadDetailProfile(
             <rect x="380" y="198" width="52" height="14" fill={p.boreFill} stroke={p.steelStroke} strokeWidth="1" />
             <line x1="380" y1="74" x2="380" y2="222" stroke={p.accentSeal} strokeWidth="2.8" />
 
-            <text x="112" y="58" fill={p.accentSeal} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-              {isC62 ? 'CODE 62 HEAVY HEAD (7.8–12.6 / CAT 14.2 mm)' : 'CODE 61 STD HEAD (6.7–9.5 mm) + O-RING'}
+            <text x="80" y="64" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              {isC62 ? 'CODE 62 HEAVY HEAD (CAT 14.2 mm)' : 'CODE 61 STD HEAD + O-RING'}
             </text>
-            <text x="388" y="58" fill={p.inkSecondary} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+            <text x="388" y="64" fill={p.inkSecondary} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
               THREADLESS 4-BOLT PORT PAD
             </text>
           </g>
@@ -860,12 +860,12 @@ function renderThreadDetailProfile(
         <g>
           {standard === 'UNSPECIFIED' ? (
             <g>
-              <rect x="135" y="96" width="470" height="104" fill={p.cardBg} stroke={p.accentWarn} strokeWidth="1.6" strokeDasharray="6 4" rx="4" />
-              <text x="370" y="140" textAnchor="middle" fill={p.accentWarn} fontSize="12.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <rect x="115" y="96" width="510" height="104" fill={p.cardBg} stroke={p.accentWarn} strokeWidth="1.6" strokeDasharray="6 4" rx="4" />
+              <text x="370" y="140" textAnchor="middle" fill={p.accentWarn} fontSize="13" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 PORT STANDARD UNSPECIFIED — VERIFY THREAD &amp; SEAT ANGLE
               </text>
-              <text x="370" y="164" textAnchor="middle" fill={p.inkSecondary} fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-                Measure crest OD with vernier calipers + verify TPI/pitch + inspect flare cone or O-ring
+              <text x="370" y="166" textAnchor="middle" fill={p.inkSecondary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Measure crest OD + verify TPI/pitch + inspect flare cone
               </text>
             </g>
           ) : standard.startsWith('BANJO') ? (
@@ -873,8 +873,8 @@ function renderThreadDetailProfile(
               <circle cx="240" cy={cy} r="52" fill={`url(#steelCyl-${uid})`} stroke={p.steelStroke} strokeWidth="1.6" />
               <circle cx="240" cy={cy} r="28" fill={p.boreFill} stroke={p.accentSeal} strokeWidth="2" />
               <rect x="292" y={cy - 18} width="120" height="36" fill={`url(#steelCyl-${uid})`} stroke={p.steelStroke} strokeWidth="1.4" />
-              <text x="240" y="72" textAnchor="middle" fill={p.accentSeal} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                RADIAL BANJO RING + BONDED COPPER/DOWTY WASHERS
+              <text x="270" y="72" textAnchor="middle" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                RADIAL BANJO RING + BONDED WASHERS
               </text>
             </g>
           ) : (
@@ -882,7 +882,7 @@ function renderThreadDetailProfile(
               <rect x="140" y="106" width="160" height="84" rx="4" fill={`url(#steelCyl-${uid})`} stroke={p.steelStroke} strokeWidth="1.5" />
               <rect x="390" y="98" width="175" height="100" rx="4" fill={`url(#nutGrad-${uid})`} stroke={p.nutStroke} strokeWidth="1.5" />
               <line x1="300" y1="106" x2="300" y2="190" stroke={p.accentFlow} strokeWidth="3" />
-              <text x="370" y="74" textAnchor="middle" fill={p.accentFlow} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="370" y="74" textAnchor="middle" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {standard === 'QUICK_COUPLING_FLAT_FACE' ? 'ISO 16028 FLAT-FACE NON-SPILL COUPLING' : 'ISO 7241 POPPET QUICK COUPLING'}
               </text>
             </g>
@@ -891,12 +891,12 @@ function renderThreadDetailProfile(
       )}
 
       {/* CAD Specification Footer Strip */}
-      <rect x="10" y="254" width="720" height="46" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
-      <text x="22" y="273" fill={p.inkPrimary} fontSize="10" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        SEALING MECHANISM: {sealLine}
+      <rect x="10" y="250" width="720" height="50" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
+      <text x="22" y="271" fill={p.inkPrimary} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+        SEALING: {sealLine}
       </text>
-      <text x="22" y="290" fill={p.inkMuted} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-        SEAT / TAPER: {profile?.seatAngleDeg !== null && profile?.seatAngleDeg !== undefined ? `${profile.seatAngleDeg}° Half-Angle` : profile?.taperRatio || 'Verify'}   ·   MAX RATED WP: {profile ? `${profile.maxRecommendedPsi} PSI (${profile.maxRecommendedBar} bar)` : 'Per Fitting Table'}
+      <text x="22" y="291" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+        SEAT: {profile?.seatAngleDeg !== null && profile?.seatAngleDeg !== undefined ? `${profile.seatAngleDeg}° Half-Angle` : profile?.taperRatio || 'Verify'}  ·  MAX WP: {profile ? `${profile.maxRecommendedPsi} PSI (${profile.maxRecommendedBar} bar)` : 'Per Fitting Table'}
       </text>
     </svg>
   );
@@ -921,7 +921,7 @@ function ExplodedComponentShape({
       <g>
         <rect x={x} y={cy - 42} width={w} height={84} fill={`url(#hatch45-${uid})`} stroke={p.steelStroke} strokeWidth="1.4" />
         <rect x={x + 12} y={cy - 18} width={w - 12} height={36} fill={p.boreFill} stroke={p.steelStroke} strokeWidth="1.1" />
-        <text x={x + w / 2} y={cy + 4} textAnchor="middle" fill={p.inkPrimary} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        <text x={x + w / 2} y={cy + 4} textAnchor="middle" fill={p.inkPrimary} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
           {part.code}
         </text>
       </g>
@@ -935,8 +935,8 @@ function ExplodedComponentShape({
         <ThreadProfileTicks x={x + 6} yTop={cy - 16} yBot={cy + 16} length={16} pitch={4.5} stroke={p.steelStroke} />
         <ThreadProfileTicks x={x + w - 22} yTop={cy - 16} yBot={cy + 16} length={16} pitch={4.5} stroke={p.steelStroke} />
         <HexNutSilhouette x={x + w / 2 - 14} y={cy - 24} w={28} h={48} uid={uid} p={p} variant="steel" />
-        <text x={x + w / 2} y={cy + 38} textAnchor="middle" fill={p.inkSecondary} fontSize="8.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-          {part.code.slice(0, 14)}
+        <text x={x + w / 2} y={cy + 40} textAnchor="middle" fill={p.inkSecondary} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+          {part.code.slice(0, 11)}
         </text>
       </g>
     );
@@ -948,8 +948,8 @@ function ExplodedComponentShape({
         <HexNutSilhouette x={x + 12} y={cy - 26} w={w - 24} h={52} uid={uid} p={p} variant="nut" />
         <rect x={x + 4} y={cy - 14} width={8} height={28} fill={`url(#steelCyl-${uid})`} stroke={p.steelStroke} strokeWidth="1" />
         <rect x={x + w - 12} y={cy - 13} width={8} height={26} fill={`url(#steelCyl-${uid})`} stroke={p.steelStroke} strokeWidth="1" />
-        <text x={x + w / 2} y={cy + 40} textAnchor="middle" fill={p.dimColor} fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-          {part.code.slice(0, 14)}
+        <text x={x + w / 2} y={cy + 42} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+          {part.code.slice(0, 11)}
         </text>
       </g>
     );
@@ -980,8 +980,8 @@ function ExplodedComponentShape({
     return (
       <g>
         <CrimpFerruleSilhouette x={x + 4} cy={cy} w={w - 8} h={54} uid={uid} p={p} side="left" />
-        <text x={x + w / 2} y={cy + 40} textAnchor="middle" fill={p.accentWarn} fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-          {part.code.slice(0, 14)}
+        <text x={x + w / 2} y={cy + 42} textAnchor="middle" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+          {part.code.slice(0, 11)}
         </text>
       </g>
     );
@@ -994,7 +994,7 @@ function ExplodedComponentShape({
       <rect x={x + w - 34} y={cy - 20} width={22} height={40} fill={p.steelBot} stroke={p.steelStroke} strokeWidth="1" />
       <rect x={x + w - 34} y={cy - 20} width={22} height={40} fill={`url(#hoseBraid-${uid})`} />
       <rect x={x + w - 12} y={cy - 15} width={14} height={30} fill={p.boreFill} stroke={p.steelStroke} strokeWidth="1" />
-      <text x={x + (w - 34) / 2} y={cy + 4} textAnchor="middle" fill="#E2E8F0" fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <text x={x + (w - 34) / 2} y={cy + 4} textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
         {part.code}
       </text>
     </g>
@@ -1107,65 +1107,70 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
         : 862;
 
   return (
-    <div className="bg-[#0E1118] border border-[#232A38] rounded-lg overflow-hidden">
+    <div className="bg-surface-1 border border-line rounded-lg overflow-hidden">
       {/* Toolbar */}
-      <div className="px-4 py-3 border-b border-[#232A38] flex flex-wrap items-center justify-between gap-3 bg-[#111622]">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2.5 bg-surface-1">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Technical drawing view mode">
           <button
             type="button"
+            aria-pressed={viewMode === 'ASSEMBLED'}
             onClick={() => setViewMode('ASSEMBLED')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-md transition-colors cursor-pointer border ${
               viewMode === 'ASSEMBLED'
-                ? 'bg-blue-600 text-white'
-                : 'bg-[#171E2E] text-slate-300 hover:text-white border border-[#283246]'
+                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                : 'bg-surface-2 border-line text-text-muted hover:text-text'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
-            Assembled CAD Sheet
+            Assembled CAD
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === 'EXPLODED'}
             onClick={() => setViewMode('EXPLODED')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-md transition-colors cursor-pointer border ${
               viewMode === 'EXPLODED'
-                ? 'bg-blue-600 text-white'
-                : 'bg-[#171E2E] text-slate-300 hover:text-white border border-[#283246]'
+                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                : 'bg-surface-2 border-line text-text-muted hover:text-text'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            Exploded Breakdown
+            Exploded
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === 'CONNECTION_DETAIL'}
             onClick={() => setViewMode('CONNECTION_DETAIL')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold rounded-md transition-colors cursor-pointer border ${
               viewMode === 'CONNECTION_DETAIL'
-                ? 'bg-blue-600 text-white'
-                : 'bg-[#171E2E] text-slate-300 hover:text-white border border-[#283246]'
+                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                : 'bg-surface-2 border-line text-text-muted hover:text-text'
             }`}
           >
             <ZoomIn className="w-3.5 h-3.5" />
-            Thread &amp; Seat Section
+            Thread Section
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {viewMode === 'CONNECTION_DETAIL' && (
-            <div className="inline-flex rounded border border-[#283246] overflow-hidden">
+            <div className="inline-flex rounded-md border border-line overflow-hidden">
               <button
                 type="button"
+                aria-pressed={detailEnd === 'A'}
                 onClick={() => setDetailEnd('A')}
-                className={`px-2.5 py-1 text-xs font-mono cursor-pointer ${
-                  detailEnd === 'A' ? 'bg-blue-600 text-white' : 'bg-[#151B27] text-slate-300'
+                className={`px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono cursor-pointer ${
+                  detailEnd === 'A' ? 'bg-brand-600/20 text-brand-300 font-semibold' : 'bg-surface-2 text-text-muted hover:text-text'
                 }`}
               >
                 End A ({design.endAHoseFitting.dashSize})
               </button>
               <button
                 type="button"
+                aria-pressed={detailEnd === 'B'}
                 onClick={() => setDetailEnd('B')}
-                className={`px-2.5 py-1 text-xs font-mono cursor-pointer ${
-                  detailEnd === 'B' ? 'bg-blue-600 text-white' : 'bg-[#151B27] text-slate-300'
+                className={`px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono border-l border-line cursor-pointer ${
+                  detailEnd === 'B' ? 'bg-brand-600/20 text-brand-300 font-semibold' : 'bg-surface-2 text-text-muted hover:text-text'
                 }`}
               >
                 End B ({design.endBHoseFitting.dashSize})
@@ -1177,7 +1182,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
           <button
             type="button"
             onClick={() => setDrawingTheme((t) => (t === 'BLUEPRINT' ? 'WORKSHOP_LIGHT' : 'BLUEPRINT'))}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-[#171E2E] text-slate-200 hover:text-white border border-[#283246] rounded cursor-pointer"
+            aria-label={drawingTheme === 'BLUEPRINT' ? 'Switch to Workshop Print Light CAD sheet' : 'Switch to Blueprint Dark CAD sheet'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono bg-surface-2 text-text hover:border-text-muted/50 border border-line rounded-md cursor-pointer"
             title="Switch between CAD Blueprint Dark and Workshop Print Light sheet"
           >
             {drawingTheme === 'BLUEPRINT' ? (
@@ -1187,7 +1193,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
               </>
             ) : (
               <>
-                <Moon className="w-3.5 h-3.5 text-blue-400" />
+                <Moon className="w-3.5 h-3.5 text-brand-400" />
                 Blueprint Dark
               </>
             )}
@@ -1196,7 +1202,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
           <button
             type="button"
             onClick={() => setZoomScale((z) => (z >= 1.4 ? 1 : Number((z + 0.2).toFixed(1))))}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono bg-[#171E2E] text-slate-300 hover:text-white border border-[#283246] rounded cursor-pointer"
+            aria-label={`Cycle schematic zoom, currently ${Math.round(zoomScale * 100)} percent`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono tabular-nums bg-surface-2 text-text-muted hover:text-text border border-line rounded-md cursor-pointer"
             title="Cycle schematic zoom"
           >
             <Maximize2 className="w-3 h-3" />
@@ -1206,47 +1213,47 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
       </div>
 
       {/* Explicit Schematic Verification Disclaimer */}
-      <div className="px-4 py-1.5 bg-[#090D14] border-b border-[#1E2534] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-amber-300/90">
+      <div className="px-4 py-2 bg-surface-0 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-amber-300">
         <span>
           {dimensionsVerifiedFromDataLayer
             ? 'Verified manufacturer drawing — dimensions sourced from verified data layer'
             : 'Illustrative — diagram is not dimensionally verified; confirm specs before fabrication'}
         </span>
-        <span className="text-slate-400">
+        <span className="text-text-muted tabular-nums">
           DWG: {design.designId} · WP CAP: {design.validation.effectiveAssemblyMaxPsi} PSI ({design.validation.effectiveAssemblyMaxBar} BAR)
         </span>
       </div>
 
       {/* Interactive Canvas */}
-      <div className="p-4 overflow-x-auto bg-[#070A0F]">
+      <div className="p-4 overflow-x-auto bg-surface-0">
         <div style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top left', transition: 'transform 150ms ease' }}>
           {viewMode === 'ASSEMBLED' && (
             <svg
               ref={svgRef}
-              viewBox="0 0 1020 490"
+              viewBox="0 0 1020 500"
               xmlns="http://www.w3.org/2000/svg"
               data-cad-theme={drawingTheme}
               data-cad-bg={p.bg}
-              className="w-full min-w-[760px] h-auto rounded-lg border border-[#232A38]"
+              className="w-full min-w-[760px] h-auto rounded-lg border border-line"
               style={{ backgroundColor: p.bg }}
             >
               <SharedCadDefs uid={uid} p={p} />
-              <rect width="1020" height="490" fill={p.bg} />
-              <rect width="1020" height="490" fill={`url(#cadMajor-${uid})`} />
+              <rect width="1020" height="500" fill={p.bg} />
+              <rect width="1020" height="500" fill={`url(#cadMajor-${uid})`} />
 
               {/* ISO Engineering Drawing Sheet Borders & Zone Ticks */}
-              <rect x="12" y="12" width="996" height="466" fill="none" stroke={p.border} strokeWidth="1.6" />
-              <rect x="18" y="18" width="984" height="454" fill="none" stroke={p.border} strokeWidth="0.7" />
+              <rect x="8" y="6" width="1004" height="488" fill="none" stroke={p.border} strokeWidth="1.6" />
+              <rect x="24" y="22" width="972" height="466" fill="none" stroke={p.border} strokeWidth="0.7" />
               {['1', '2', '3', '4', '5'].map((zone, idx) => (
                 <g key={zone}>
-                  <line x1={18 + (idx + 1) * 196} y1="12" x2={18 + (idx + 1) * 196} y2="18" stroke={p.border} strokeWidth="0.8" />
-                  <text x={18 + idx * 196 + 98} y="16.5" textAnchor="middle" fill={p.inkMuted} fontSize="7" fontFamily="JetBrains Mono, monospace">
+                  <line x1={24 + (idx + 1) * 194} y1="6" x2={24 + (idx + 1) * 194} y2="22" stroke={p.border} strokeWidth="0.8" />
+                  <text x={24 + idx * 194 + 97} y="18.5" textAnchor="middle" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                     {zone}
                   </text>
                 </g>
               ))}
               {['A', 'B', 'C'].map((rowLabel, idx) => (
-                <text key={rowLabel} x="15" y={95 + idx * 145} textAnchor="middle" fill={p.inkMuted} fontSize="7" fontFamily="JetBrains Mono, monospace">
+                <text key={rowLabel} x="16" y={102 + idx * 145} textAnchor="middle" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                   {rowLabel}
                 </text>
               ))}
@@ -1269,8 +1276,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     markerStart={`url(#isoArrowStart-${uid})`}
                     markerEnd={`url(#isoArrowEnd-${uid})`}
                   />
-                  <rect x="335" y="59" width="350" height="24" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1" />
-                  <text x="510" y="74.5" textAnchor="middle" fill={p.dimColor} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <rect x="315" y="58" width="390" height="25" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1" />
+                  <text x="510" y="75" textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                     OAL: {design.cutCalculation.overallLengthMm} mm ± {design.cutCalculation.toleranceMm} mm
                   </text>
 
@@ -1290,8 +1297,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     markerStart={`url(#isoArrowStart-${uid})`}
                     markerEnd={`url(#isoArrowEnd-${uid})`}
                   />
-                  <text x={(oalLeftX + hoseLeft) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-                    CUT-OFF A: {design.cutCalculation.endACutOffMm} mm
+                  <text x={(oalLeftX + hoseLeft) / 2} y="105" textAnchor="middle" fill={p.inkSecondary} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                    CUT-A: {design.cutCalculation.endACutOffMm}mm
                   </text>
 
                   <line
@@ -1304,8 +1311,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     markerStart={`url(#isoArrowStart-${uid})`}
                     markerEnd={`url(#isoArrowEnd-${uid})`}
                   />
-                  <rect x="422" y="101" width="176" height="20" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
-                  <text x="510" y="114.5" textAnchor="middle" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <rect x="405" y="100" width="210" height="22" rx="2" fill={p.dimBg} stroke={p.dimColor} strokeWidth="0.8" />
+                  <text x="510" y="115" textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                     CUT HOSE: {design.cutCalculation.cutHoseLengthMm} mm
                   </text>
 
@@ -1319,14 +1326,14 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     markerStart={`url(#isoArrowStart-${uid})`}
                     markerEnd={`url(#isoArrowEnd-${uid})`}
                   />
-                  <text x={(hoseRight + oalRightX) / 2} y="106" textAnchor="middle" fill={p.inkSecondary} fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-                    CUT-OFF B: {design.cutCalculation.endBCutOffMm} mm
+                  <text x={(hoseRight + oalRightX) / 2} y="105" textAnchor="middle" fill={p.inkSecondary} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                    CUT-B: {design.cutCalculation.endBCutOffMm}mm
                   </text>
                 </>
               ) : (
                 <g>
-                  <rect x="290" y="64" width="440" height="26" rx="2" fill={p.dimBg} stroke={p.accentWarn} strokeWidth="1" />
-                  <text x="510" y="81" textAnchor="middle" fill={p.accentWarn} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <rect x="260" y="62" width="500" height="26" rx="2" fill={p.dimBg} stroke={p.accentWarn} strokeWidth="1" />
+                  <text x="510" y="79" textAnchor="middle" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                     ILLUSTRATIVE DIAGRAM — DIMENSIONS PENDING DATA LAYER / OAL
                   </text>
                 </g>
@@ -1334,13 +1341,13 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
 
               {/* Flow Direction & Orientation Angle */}
               <line x1="425" y1="146" x2="595" y2="146" stroke={p.accentFlow} strokeWidth="1.5" markerEnd={`url(#flowArrow-${uid})`} />
-              <text x="510" y="139" textAnchor="middle" fill={p.accentFlow} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="510" y="139" textAnchor="middle" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 HYDRAULIC FLOW → · MEDIUM: {design.requirements.hydraulicMedium.replace(/_/g, ' ')}
               </text>
               {design.cutCalculation.orientationClockingDeg !== undefined && (
                 <g>
-                  <rect x="385" y="158" width="250" height="20" rx="2" fill={p.dimBg} stroke={p.accentSeal} strokeWidth="0.9" />
-                  <text x="510" y="171.5" textAnchor="middle" fill={p.accentSeal} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <rect x="370" y="158" width="280" height="22" rx="2" fill={p.dimBg} stroke={p.accentSeal} strokeWidth="0.9" />
+                  <text x="510" y="173" textAnchor="middle" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                     ORIENTATION ANGLE: {design.cutCalculation.orientationClockingDeg}°
                   </text>
                 </g>
@@ -1354,8 +1361,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   <ThreadProfileTicks x={108} yTop={cy - 15} yBot={cy + 15} length={16} pitch={5} stroke={p.steelStroke} />
                   <HexNutSilhouette x={72} y={cy - 22} w={28} h={44} uid={uid} p={p} variant="steel" />
                   <line x1="86" y1={cy + 24} x2="86" y2="305" stroke={p.accentSeal} strokeWidth="0.9" markerStart={`url(#leaderDot-${uid})`} />
-                  <text x="86" y="317" textAnchor="middle" fill={p.accentSeal} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    ADAPTER A: {endAAdapters.map((a) => a.partNumber).join('+').slice(0, 14)}
+                  <text x="94" y="319" textAnchor="middle" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    ADP A: {endAAdapters.map((a) => a.partNumber).join('+').slice(0, 12)}
                   </text>
                 </g>
               )}
@@ -1382,8 +1389,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   <HexNutSilhouette x={174} y={cy + 46} w={44} h={28} uid={uid} p={p} variant="nut" vertical />
                   {/* Crimp Collar Hex Shank */}
                   <HexNutSilhouette x={224} y={cy - 19} w={22} h={38} uid={uid} p={p} variant="steel" />
-                  <text x="196" y={cy + 91} textAnchor="middle" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    90° SWEPT ELBOW
+                  <text x="196" y={cy + 91} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    90° ELBOW
                   </text>
                 </g>
               ) : design.endAHoseFitting.geometry === '45°' ? (
@@ -1399,8 +1406,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     <HexNutSilhouette x={156} y={cy + 12} w={36} h={28} uid={uid} p={p} variant="nut" vertical />
                   </g>
                   <HexNutSilhouette x={224} y={cy - 19} w={22} h={38} uid={uid} p={p} variant="steel" />
-                  <text x="172" y={cy + 78} textAnchor="middle" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    45° SWEPT ELBOW
+                  <text x="172" y={cy + 78} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    45° ELBOW
                   </text>
                 </g>
               ) : (
@@ -1445,8 +1452,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
               <line x1={hoseLeft + 4} y1={cy + 14} x2={hoseRight - 4} y2={cy + 14} stroke="#000000" strokeWidth="1.2" opacity="0.35" />
 
               {/* Hose Layline Brand & Rating Stamp */}
-              <text x="510" y={cy + 3.5} textAnchor="middle" fill="#F8FAFC" fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                {design.selectedHose.manufacturer.toUpperCase()} {design.selectedHose.family.toUpperCase()} · {design.selectedHose.standard} · {design.selectedHose.dashSize} · {design.selectedHose.maxWorkingPressurePsi} PSI
+              <text x="510" y={cy + 4} textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                {design.selectedHose.manufacturer.toUpperCase()} {design.selectedHose.family.toUpperCase()} · {design.selectedHose.dashSize} · {design.selectedHose.maxWorkingPressurePsi} PSI
               </text>
 
               {/* End B Crimp Ferrule */}
@@ -1470,8 +1477,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   />
                   <HexNutSilhouette x={802} y={cy + 46} w={44} h={28} uid={uid} p={p} variant="nut" vertical />
                   <HexNutSilhouette x={774} y={cy - 19} w={22} h={38} uid={uid} p={p} variant="steel" />
-                  <text x="824" y={cy + 91} textAnchor="middle" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    90° SWEPT ELBOW
+                  <text x="824" y={cy + 91} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    90° ELBOW
                   </text>
                 </g>
               ) : design.endBHoseFitting.geometry === '45°' ? (
@@ -1486,8 +1493,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     <HexNutSilhouette x={828} y={cy + 12} w={36} h={28} uid={uid} p={p} variant="nut" vertical />
                   </g>
                   <HexNutSilhouette x={774} y={cy - 19} w={22} h={38} uid={uid} p={p} variant="steel" />
-                  <text x="848" y={cy + 78} textAnchor="middle" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    45° SWEPT ELBOW
+                  <text x="848" y={cy + 78} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    45° ELBOW
                   </text>
                 </g>
               ) : (
@@ -1514,8 +1521,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   <ThreadProfileTicks x={956} yTop={cy - 15} yBot={cy + 15} length={16} pitch={5} stroke={p.steelStroke} />
                   <HexNutSilhouette x={920} y={cy - 22} w={28} h={44} uid={uid} p={p} variant="steel" />
                   <line x1="934" y1={cy + 24} x2="934" y2="305" stroke={p.accentSeal} strokeWidth="0.9" markerStart={`url(#leaderDot-${uid})`} />
-                  <text x="934" y="317" textAnchor="middle" fill={p.accentSeal} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                    ADAPTER B: {endBAdapters.map((a) => a.partNumber).join('+').slice(0, 14)}
+                  <text x="926" y="319" textAnchor="middle" fill={p.accentSeal} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                    ADP B: {endBAdapters.map((a) => a.partNumber).join('+').slice(0, 12)}
                   </text>
                 </g>
               )}
@@ -1529,113 +1536,113 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                 { num: 5, tx: 824, ty: cy - 16, bx: 865, by: 286, label: `END B: ${design.endBHoseFitting.partNumber}` },
               ].map((b) => (
                 <g key={b.num}>
-                  <line x1={b.tx} y1={b.ty} x2={b.bx} y2={b.by - 10} stroke={p.dimColor} strokeWidth="0.95" markerStart={`url(#leaderDot-${uid})`} />
-                  <circle cx={b.bx} cy={b.by} r="9.5" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1.2" />
-                  <text x={b.bx} y={b.by + 3.5} textAnchor="middle" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <line x1={b.tx} y1={b.ty} x2={b.bx} y2={b.by - 11} stroke={p.dimColor} strokeWidth="0.95" markerStart={`url(#leaderDot-${uid})`} />
+                  <circle cx={b.bx} cy={b.by} r="11" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1.2" />
+                  <text x={b.bx} y={b.by + 4} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                     {b.num}
                   </text>
                 </g>
               ))}
 
               {/* Engineering Spec Strip + Formal CAD Title Block */}
-              <rect x="24" y="330" width="246" height="134" rx="2" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
-              <text x="34" y="348" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                [1] END A: {design.endAHoseFitting.partNumber} ({design.endAHoseFitting.geometry})
+              <rect x="28" y="330" width="244" height="148" rx="2" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
+              <text x="38" y="349" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                [1] END A: {design.endAHoseFitting.partNumber.slice(0, 14)} ({design.endAHoseFitting.geometry})
               </text>
-              <text x="34" y="365" fill={p.inkPrimary} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                Thread: {design.endAHoseFitting.threadSpec}
+              <text x="38" y="368" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Thread: {design.endAHoseFitting.threadSpec.slice(0, 20)}
               </text>
-              <text x="34" y="381" fill={p.inkSecondary} fontSize="9" fontFamily="JetBrains Mono, monospace">
-                Std: {design.endAHoseFitting.threadStandard} · {design.endAHoseFitting.dashSize}
+              <text x="38" y="387" fill={p.inkSecondary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {design.endAHoseFitting.threadStandard.slice(0, 16)} · {design.endAHoseFitting.dashSize}
               </text>
-              <text x="34" y="397" fill={p.inkMuted} fontSize="9" fontFamily="JetBrains Mono, monospace">
-                [2] Ferrule: {design.crimpEndA.ferrulePartNumber.split('/')[0].trim()}
+              <text x="38" y="406" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                [2] Fer: {design.crimpEndA.ferrulePartNumber.split('/')[0].trim().slice(0, 18)}
               </text>
-              <text x="34" y="413" fill={p.accentWarn} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                Crimp OD: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.crimpDiameterDisplay : 'Unknown / Blocked'}
+              <text x="38" y="425" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                OD: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.crimpDiameterDisplay : 'Unknown'}
               </text>
-              <text x="34" y="429" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Die: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.dieSet : 'Requires CrimpSpec'}
+              <text x="38" y="444" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Die: {(dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.dieSet : 'CrimpSpec req').slice(0, 20)}
               </text>
-              <text x="34" y="445" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Insert Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.insertionDepthDisplay : 'Pending'}
+              <text x="38" y="463" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndA.verified ? design.crimpEndA.insertionDepthDisplay : 'Pending'}
               </text>
 
-              <rect x="278" y="330" width="246" height="134" rx="2" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
-              <text x="288" y="348" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                [5] END B: {design.endBHoseFitting.partNumber} ({design.endBHoseFitting.geometry})
+              <rect x="280" y="330" width="244" height="148" rx="2" fill={p.cardBg} stroke={p.border} strokeWidth="1" />
+              <text x="290" y="349" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                [5] END B: {design.endBHoseFitting.partNumber.slice(0, 14)} ({design.endBHoseFitting.geometry})
               </text>
-              <text x="288" y="365" fill={p.inkPrimary} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                Thread: {design.endBHoseFitting.threadSpec}
+              <text x="290" y="368" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Thread: {design.endBHoseFitting.threadSpec.slice(0, 20)}
               </text>
-              <text x="288" y="381" fill={p.inkSecondary} fontSize="9" fontFamily="JetBrains Mono, monospace">
-                Std: {design.endBHoseFitting.threadStandard} · {design.endBHoseFitting.dashSize}
+              <text x="290" y="387" fill={p.inkSecondary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {design.endBHoseFitting.threadStandard.slice(0, 16)} · {design.endBHoseFitting.dashSize}
               </text>
-              <text x="288" y="397" fill={p.inkMuted} fontSize="9" fontFamily="JetBrains Mono, monospace">
-                [4] Ferrule: {design.crimpEndB.ferrulePartNumber.split('/')[0].trim()}
+              <text x="290" y="406" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                [4] Fer: {design.crimpEndB.ferrulePartNumber.split('/')[0].trim().slice(0, 18)}
               </text>
-              <text x="288" y="413" fill={p.accentWarn} fontSize="9" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                Crimp OD: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.crimpDiameterDisplay : 'Unknown / Blocked'}
+              <text x="290" y="425" fill={p.accentWarn} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                OD: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.crimpDiameterDisplay : 'Unknown'}
               </text>
-              <text x="288" y="429" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Die: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.dieSet : 'Requires CrimpSpec'}
+              <text x="290" y="444" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Die: {(dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.dieSet : 'CrimpSpec req').slice(0, 20)}
               </text>
-              <text x="288" y="445" fill={p.inkMuted} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                Insert Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.insertionDepthDisplay : 'Pending'}
+              <text x="290" y="463" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Depth: {dimensionsVerifiedFromDataLayer && design.crimpEndB.verified ? design.crimpEndB.insertionDepthDisplay : 'Pending'}
               </text>
 
               {/* ISO CAD Title Block (Bottom Right) */}
-              <rect x="532" y="330" width="464" height="134" fill={p.cardBg} stroke={p.border} strokeWidth="1.4" />
-              <line x1="532" y1="358" x2="996" y2="358" stroke={p.border} strokeWidth="1" />
-              <line x1="532" y1="392" x2="996" y2="392" stroke={p.border} strokeWidth="1" />
-              <line x1="532" y1="428" x2="996" y2="428" stroke={p.border} strokeWidth="1" />
-              <line x1="764" y1="358" x2="764" y2="464" stroke={p.border} strokeWidth="1" />
-              <line x1="882" y1="392" x2="882" y2="464" stroke={p.border} strokeWidth="1" />
+              <rect x="532" y="330" width="460" height="148" fill={p.cardBg} stroke={p.border} strokeWidth="1.4" />
+              <line x1="532" y1="362" x2="992" y2="362" stroke={p.border} strokeWidth="1" />
+              <line x1="532" y1="400" x2="992" y2="400" stroke={p.border} strokeWidth="1" />
+              <line x1="532" y1="438" x2="992" y2="438" stroke={p.border} strokeWidth="1" />
+              <line x1="762" y1="362" x2="762" y2="478" stroke={p.border} strokeWidth="1" />
+              <line x1="880" y1="400" x2="880" y2="478" stroke={p.border} strokeWidth="1" />
 
-              <text x="542" y="348" fill={p.inkPrimary} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                HYDRAFORGE · HYDRAULIC ASSEMBLY SPECIFICATION
+              <text x="542" y="350" fill={p.inkPrimary} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                HYDRAFORGE · ASSEMBLY SPECIFICATION
               </text>
-              <text x="986" y="348" textAnchor="end" fill={statusStroke} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="982" y="350" textAnchor="end" fill={statusStroke} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {design.validation.overallOutcome}
               </text>
 
-              <text x="542" y="373" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">HOSE SERIES &amp; STANDARD</text>
-              <text x="542" y="386" fill={p.inkPrimary} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-                {design.selectedHose.manufacturer} {design.selectedHose.family} ({design.selectedHose.partNumber})
+              <text x="542" y="376" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>HOSE SERIES</text>
+              <text x="542" y="393" fill={p.inkPrimary} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+                {design.selectedHose.manufacturer} {design.selectedHose.family.slice(0, 12)}
               </text>
 
-              <text x="774" y="373" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">CUSTOMER / MACHINE</text>
-              <text x="774" y="386" fill={p.inkPrimary} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                {(design.requirements.customerName || design.requirements.machineModel || 'Workshop Job').slice(0, 22)}
+              <text x="772" y="376" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>CUSTOMER / MACHINE</text>
+              <text x="772" y="393" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {(design.requirements.customerName || design.requirements.machineModel || 'Workshop Job').slice(0, 18)}
               </text>
 
-              <text x="542" y="407" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">MAX WORKING PRESSURE CAP</text>
-              <text x="542" y="421" fill={p.accentFlow} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="542" y="415" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>MAX WORKING PRESSURE</text>
+              <text x="542" y="432" fill={p.accentFlow} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {design.validation.effectiveAssemblyMaxPsi} PSI ({design.validation.effectiveAssemblyMaxBar} BAR)
               </text>
 
-              <text x="774" y="407" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">MIN BEND RADIUS</text>
-              <text x="774" y="421" fill={p.inkPrimary} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="772" y="415" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>MIN BEND</text>
+              <text x="772" y="432" fill={p.inkPrimary} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {design.selectedHose.minBendRadiusMm} mm
               </text>
 
-              <text x="892" y="407" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">TEMP RANGE</text>
-              <text x="892" y="421" fill={p.inkPrimary} fontSize="9" fontFamily="JetBrains Mono, monospace">
+              <text x="890" y="415" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>TEMP</text>
+              <text x="890" y="432" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 {design.selectedHose.minTempC}..{design.selectedHose.maxTempC}°C
               </text>
 
-              <text x="542" y="443" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">DRAWING NUMBER</text>
-              <text x="542" y="457" fill={p.dimColor} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="542" y="454" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>DRAWING NO.</text>
+              <text x="542" y="471" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {design.designId}
               </text>
 
-              <text x="774" y="443" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">UNITS / SCALE</text>
-              <text x="774" y="457" fill={p.inkPrimary} fontSize="9" fontFamily="JetBrains Mono, monospace">
+              <text x="772" y="454" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>UNITS</text>
+              <text x="772" y="471" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 mm · NTS
               </text>
 
-              <text x="892" y="443" fill={p.inkMuted} fontSize="8" fontFamily="JetBrains Mono, monospace">QTY / SHEET</text>
-              <text x="892" y="457" fill={p.inkPrimary} fontSize="9" fontFamily="JetBrains Mono, monospace">
+              <text x="890" y="454" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>QTY</text>
+              <text x="890" y="471" fill={p.inkPrimary} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 {design.requirements.quantity} EA · 1/1
               </text>
             </svg>
@@ -1644,17 +1651,17 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
           {viewMode === 'EXPLODED' && (
             <svg
               ref={svgRef}
-              viewBox={`0 0 ${Math.max(980, totalExplodedWidth)} 360`}
+              viewBox={`0 0 ${Math.max(980, totalExplodedWidth)} 370`}
               xmlns="http://www.w3.org/2000/svg"
               data-cad-theme={drawingTheme}
               data-cad-bg={p.bg}
-              className="w-full min-w-[760px] h-auto rounded-lg border border-[#232A38]"
+              className="w-full min-w-[760px] h-auto rounded-lg border border-line"
               style={{ backgroundColor: p.bg }}
             >
               <SharedCadDefs uid={uid} p={p} />
-              <rect width={Math.max(980, totalExplodedWidth)} height="360" fill={p.bg} />
-              <rect width={Math.max(980, totalExplodedWidth)} height="360" fill={`url(#cadMajor-${uid})`} />
-              <rect x="10" y="10" width={Math.max(960, totalExplodedWidth - 20)} height="340" fill="none" stroke={p.border} strokeWidth="1.4" />
+              <rect width={Math.max(980, totalExplodedWidth)} height="370" fill={p.bg} />
+              <rect width={Math.max(980, totalExplodedWidth)} height="370" fill={`url(#cadMajor-${uid})`} />
+              <rect x="10" y="10" width={Math.max(960, totalExplodedWidth - 20)} height="350" fill="none" stroke={p.border} strokeWidth="1.4" />
 
               {/* Exploded Assembly Datum Centerline */}
               <line
@@ -1668,19 +1675,19 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                 opacity="0.6"
               />
 
-              <text x="24" y="34" fill={p.dimColor} fontSize="11.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+              <text x="24" y="34" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                 {dimensionsVerifiedFromDataLayer ? 'EXPLODED ASSEMBLY SEQUENCE (VERIFIED)' : 'ILLUSTRATIVE EXPLODED COMPONENT SEQUENCE'}
               </text>
-              <text x="24" y="50" fill={p.inkMuted} fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+              <text x="24" y="52" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 Assembly ID: {design.designId}  ·  Cut Hose: {dimensionsVerifiedFromDataLayer ? `${design.cutCalculation.cutHoseLengthMm} mm` : 'Pending verified data'}
               </text>
 
               {explodedParts.map((part, idx) => {
                 const cx = part.x + part.w / 2;
                 const isTop = idx % 2 === 0;
-                const balloonY = isTop ? 82 : 292;
+                const balloonY = isTop ? 86 : 292;
                 const leaderStart = isTop ? 148 : 222;
-                const leaderEnd = isTop ? 94 : 280;
+                const leaderEnd = isTop ? 98 : 280;
                 return (
                   <g key={part.id}>
                     <ExplodedComponentShape part={part} cy={185} uid={uid} p={p} />
@@ -1695,30 +1702,30 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                       strokeWidth="1"
                       markerStart={`url(#leaderDot-${uid})`}
                     />
-                    <circle cx={cx} cy={balloonY} r="10.5" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1.25" />
-                    <text x={cx} y={balloonY + 3.5} textAnchor="middle" fill={p.dimColor} fontSize="10" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                    <circle cx={cx} cy={balloonY} r="11" fill={p.dimBg} stroke={p.dimColor} strokeWidth="1.25" />
+                    <text x={cx} y={balloonY + 4} textAnchor="middle" fill={p.dimColor} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
                       {part.id}
                     </text>
                     <text
                       x={cx}
-                      y={isTop ? balloonY - 15 : balloonY + 20}
+                      y={isTop ? balloonY - 16 : balloonY + 24}
                       textAnchor="middle"
                       fill={p.inkPrimary}
-                      fontSize="9"
+                      fontSize="12"
                       fontWeight="700"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily='"IBM Plex Mono", monospace'
                     >
-                      {part.label.slice(0, 20)}
+                      {part.label.slice(0, 14)}
                     </text>
                     <text
                       x={cx}
-                      y={isTop ? balloonY + 21 : balloonY + 32}
+                      y={isTop ? balloonY + 24 : balloonY + 40}
                       textAnchor="middle"
                       fill={p.inkMuted}
-                      fontSize="8"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontSize="12"
+                      fontFamily='"IBM Plex Mono", monospace'
                     >
-                      {part.subSpec.slice(0, 22)}
+                      {part.subSpec.slice(0, 16)}
                     </text>
                   </g>
                 );
@@ -1738,22 +1745,22 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                 uid,
                 p
               )}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-[#0C121D] border border-[#222B3C] rounded-lg p-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-surface-1 border border-line rounded-lg p-3">
                 <div>
-                  <div className="text-slate-400">Fitting Part &amp; Series</div>
-                  <div className="font-mono font-semibold text-white mt-0.5">
+                  <div className="text-text-muted">Fitting Part &amp; Series</div>
+                  <div className="font-mono font-semibold text-text mt-0.5">
                     {activeFitting.partNumber} ({activeFitting.series})
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-400">Thread &amp; Seat Angle</div>
-                  <div className="font-mono font-semibold text-blue-300 mt-0.5">
+                  <div className="text-text-muted">Thread &amp; Seat Angle</div>
+                  <div className="font-mono font-semibold text-brand-300 mt-0.5">
                     {activeFitting.threadSpec} · {activeFitting.seatAngleDeg !== null ? `${activeFitting.seatAngleDeg}° seat` : '1:16 Taper'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-400">Cut-Off Factor &amp; Rating</div>
-                  <div className="font-mono font-semibold text-emerald-300 mt-0.5">
+                  <div className="text-text-muted">Cut-Off Factor &amp; Rating</div>
+                  <div className="font-mono tabular-nums font-semibold text-emerald-300 mt-0.5">
                     Cut-Off {activeFitting.cutOffFactorMm} mm · Max {activeFitting.maxWorkingPressurePsi} PSI
                   </div>
                 </div>

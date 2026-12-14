@@ -134,8 +134,8 @@ const HoseDesignerWorkspace = lazy(() =>
 );
 
 const LazyPanelFallback = (
-  <div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-400">
-    <Loader2 className="w-5 h-5 animate-spin text-blue-400 mr-2" />
+  <div className="min-h-[40vh] flex items-center justify-center text-sm text-text-muted">
+    <Loader2 className="w-5 h-5 animate-spin text-brand-400 mr-2" />
     <span>Loading view...</span>
   </div>
 );
@@ -368,6 +368,10 @@ function AppShell() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signInInFlightRef = useRef(false);
+  const signOutInFlightRef = useRef(false);
   const [logoFailed, setLogoFailed] = useState(false);
 
   // Catalogue & stats state
@@ -1402,17 +1406,59 @@ function AppShell() {
     }
   };
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
+    if (signInInFlightRef.current || signOutInFlightRef.current) return;
+    signInInFlightRef.current = true;
+    setSigningIn(true);
     setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign in failed.');
-    }
+    // Call signInWithPopup synchronously inside click handler to preserve browser popup activation
+    signInWithPopup(auth, googleProvider)
+      .catch((err: unknown) => {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code || '')
+            : '';
+        const message = err instanceof Error ? err.message : 'Sign in failed.';
+        if (code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        if (code === 'auth/popup-closed-by-user') {
+          setAuthError('Google sign-in popup was closed before finishing. Please try again.');
+          return;
+        }
+        if (code === 'auth/popup-blocked') {
+          setAuthError(
+            'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.'
+          );
+          return;
+        }
+        if (message.includes('Pending promise was never set') || code === 'auth/internal-error') {
+          setAuthError(
+            'The sign-in popup was interrupted before finishing. Wait a moment and click "Sign in with Google" once to retry.'
+          );
+          return;
+        }
+        setAuthError(message);
+      })
+      .finally(() => {
+        signInInFlightRef.current = false;
+        setSigningIn(false);
+      });
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    if (signOutInFlightRef.current || signInInFlightRef.current) return;
+    signOutInFlightRef.current = true;
+    setSigningOut(true);
+    setAuthError(null);
+    try {
+      await signOut(auth);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign out failed.');
+    } finally {
+      signOutInFlightRef.current = false;
+      setSigningOut(false);
+    }
   };
 
   const handleFormSubmit = async (input: FittingInput, editId?: string) => {
@@ -1530,20 +1576,33 @@ function AppShell() {
     activeTab,
   ]);
 
-  const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
-    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const navItems: Array<{ id: NavTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="w-4 h-4 shrink-0" /> },
     ...(capabilities.canAccessWorkbench
-      ? [{ id: 'designer' as NavTab, label: 'Workbench', icon: <Ruler className="w-4 h-4" /> }]
+      ? [{ id: 'designer' as NavTab, label: 'Workbench', shortLabel: 'Workbench', icon: <Ruler className="w-4 h-4 shrink-0" /> }]
       : []),
-    { id: 'fittings', label: 'Catalogue', icon: <Layers className="w-4 h-4" /> },
+    { id: 'fittings', label: 'Catalogue', shortLabel: 'Catalogue', icon: <Layers className="w-4 h-4 shrink-0" /> },
     ...(capabilities.canViewFastMovers
-      ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', icon: <Flame className="w-4 h-4" /> }]
+      ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', shortLabel: 'Movers', icon: <Flame className="w-4 h-4 shrink-0" /> }]
       : []),
     ...(capabilities.canViewInventoryAnalytics
-      ? [{ id: 'analytics' as NavTab, label: 'Inventory Analytics', icon: <BarChart3 className="w-4 h-4" /> }]
+      ? [{ id: 'analytics' as NavTab, label: 'Inventory Analytics', shortLabel: 'Analytics', icon: <BarChart3 className="w-4 h-4 shrink-0" /> }]
       : []),
-    { id: 'thread-guide', label: 'Reference Guide', icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'thread-guide', label: 'Reference Guide', shortLabel: 'Guide', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
   ];
+
+  const mobileBottomNavItems = navItems.slice(0, 4);
 
   const linkedDetailStock = useMemo(() => {
     if (!detailRecord) return null;
@@ -1570,11 +1629,11 @@ function AppShell() {
   const isDisabledAccount = userProfile?.status === 'disabled';
 
   const SidebarContent = (
-    <div className="flex flex-col h-full bg-[#0E1118] border-r border-[#1F2532] overflow-hidden">
+    <div className="flex flex-col h-full bg-surface-1 border-r border-line overflow-hidden">
       {/* Brand Lockup */}
-      <div className="shrink-0 px-4 py-4 border-b border-[#1F2532] flex items-center gap-3">
+      <div className="shrink-0 px-4 py-4 border-b border-line flex items-center gap-3">
         {!logoFailed ? (
-          <div className="w-16 h-11 bg-[#040E22] rounded-lg border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0">
+          <div className="w-14 h-10 bg-surface-0 rounded-lg border border-line overflow-hidden flex items-center justify-center shrink-0">
             <img
               src={APP_LOGO_PATH}
               alt="HydraForge Logo"
@@ -1584,95 +1643,114 @@ function AppShell() {
             />
           </div>
         ) : (
-          <div className="w-10 h-10 rounded-md bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 font-bold text-sm shrink-0">
+          <div className="w-10 h-10 rounded-md bg-brand-600/20 border border-brand-500/40 flex items-center justify-center text-brand-400 font-bold text-sm shrink-0">
             HF
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-base font-semibold text-white truncate">{APP_NAME}</div>
-          <div className="text-xs text-slate-400 truncate mt-0.5">Client: Hazmat</div>
+          <div className="text-base font-display font-semibold text-text truncate">{APP_NAME}</div>
+          <div className="text-xs text-text-muted truncate mt-0.5">Hazmat fittings desk</div>
         </div>
       </div>
 
       {/* Primary Sidebar Navigation */}
-      <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-1">
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-[15px] font-medium rounded-md transition-colors cursor-pointer ${
-                active
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:text-white hover:bg-white/[0.04]'
-              }`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+      <nav aria-label="Primary navigation" className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-5">
+        <div>
+          <div className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            Workspace
+          </div>
+          <div className="space-y-1">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`relative w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-surface-2 text-text'
+                      : 'text-text-muted hover:text-text hover:bg-surface-2/60'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-brand-400"
+                    />
+                  )}
+                  <span className={active ? 'text-brand-400' : 'text-text-muted'}>{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {firebaseUser && userProfile?.status === 'active' && (
-          <div className="pt-4 mt-4 border-t border-[#1F2532] space-y-1">
-            <button
-              type="button"
-              onClick={() => {
-                setImportModalOpen(true);
-                setMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
-            >
-              <Database className="w-4 h-4" />
-              <span>Import & Export</span>
-            </button>
+          <div className="pt-4 border-t border-line">
+            <div className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              Manage
+            </div>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setImportModalOpen(true);
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-text-muted hover:text-text hover:bg-surface-2/60 rounded-md transition-colors cursor-pointer"
+              >
+                <Database className="w-4 h-4 shrink-0" />
+                <span>Import & Export</span>
+              </button>
 
-            {capabilities.canManageUsersAndBackend && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminModalInitialTab('users');
-                    setAdminModalOpen(true);
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
-                >
-                  <Settings className="w-4 h-4" />
-                  <span>Admin & Users</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminModalInitialTab('flagged-logs');
-                    setAdminModalOpen(true);
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] rounded-md transition-colors cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-3 min-w-0">
-                    <Flag className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="truncate">Flagged Log Bank</span>
-                  </span>
-                  {openFlaggedCount > 0 && (
-                    <span className="font-mono text-xs tabular-nums text-amber-300 shrink-0">
-                      {openFlaggedCount}
+              {capabilities.canManageUsersAndBackend && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminModalInitialTab('users');
+                      setAdminModalOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-text-muted hover:text-text hover:bg-surface-2/60 rounded-md transition-colors cursor-pointer"
+                  >
+                    <Settings className="w-4 h-4 shrink-0" />
+                    <span>Admin & Users</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminModalInitialTab('flagged-logs');
+                      setAdminModalOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-text-muted hover:text-text hover:bg-surface-2/60 rounded-md transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-3 min-w-0">
+                      <Flag className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="truncate">Flagged Log Bank</span>
                     </span>
-                  )}
-                </button>
-              </>
-            )}
+                    {openFlaggedCount > 0 && (
+                      <span className="font-mono text-xs tabular-nums text-amber-300 shrink-0">
+                        {openFlaggedCount}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
       </nav>
 
       {/* Logged-in User Profile at Bottom */}
-      <div className="shrink-0 p-4 border-t border-[#1F2532]">
+      <div className="shrink-0 p-4 border-t border-line">
         {firebaseUser && userProfile ? (
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
@@ -1681,15 +1759,15 @@ function AppShell() {
                   src={userProfile.photoURL}
                   alt={userProfile.displayName}
                   referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-md object-cover border border-[#2A3242] shrink-0"
+                  className="w-8 h-8 rounded-md object-cover border border-line shrink-0"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-md bg-[#181E29] border border-[#2A3242] flex items-center justify-center text-sm font-semibold text-slate-200 shrink-0">
+                <div className="w-8 h-8 rounded-md bg-surface-2 border border-line flex items-center justify-center text-sm font-semibold text-text shrink-0">
                   {(userProfile.displayName || userProfile.email || 'U')[0].toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-white truncate">
+                <div className="text-sm font-medium text-text truncate">
                   {userProfile.displayName}
                 </div>
                 <div
@@ -1697,8 +1775,8 @@ function AppShell() {
                     capabilities.isMainAdmin
                       ? 'text-amber-300 font-medium'
                       : capabilities.isCatalogueAdmin
-                        ? 'text-blue-400'
-                        : 'text-slate-400'
+                        ? 'text-brand-400'
+                        : 'text-text-muted'
                   }`}
                 >
                   {capabilities.roleLabel}
@@ -1709,11 +1787,11 @@ function AppShell() {
               type="button"
               disabled={statsLoading || reconcilingCloud}
               onClick={() => void refreshCatalogue(true)}
-              className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text bg-surface-0 hover:bg-surface-2 border border-line rounded-md transition-colors cursor-pointer disabled:opacity-50"
               title="Check for latest updates from Cloud Firestore"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
-                <Cloud className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <Cloud className="w-3.5 h-3.5 text-brand-400 shrink-0" />
                 <span className="truncate">
                   {reconcilingCloud
                     ? 'Checking updates...'
@@ -1730,39 +1808,76 @@ function AppShell() {
             </button>
             <button
               type="button"
+              disabled={signingOut}
               onClick={() => void handleSignOut()}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 hover:text-white bg-[#151A24] hover:bg-[#1C2330] border border-[#252D3D] rounded-md transition-colors cursor-pointer"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <LogOut className="w-4 h-4" />
-              Sign out
+              {signingOut ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Signing out...
+                </>
+              ) : (
+                <>
+                  <LogOut className="w-4 h-4" />
+                  Sign out
+                </>
+              )}
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => void handleSignIn()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            Sign in with Google
-          </button>
+          <div className="space-y-2">
+            {authError && activeTab === 'thread-guide' && (
+              <div
+                role="alert"
+                className="p-2.5 bg-red-950/40 border border-red-800/60 rounded-md text-xs text-red-200 leading-snug"
+              >
+                {authError}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={handleSignIn}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {signingIn ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  Sign in with Google
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0D11] text-[#E6E9EF] flex flex-col lg:flex-row overflow-x-clip">
+    <div className="min-h-screen bg-surface-0 text-text flex flex-col lg:flex-row overflow-x-clip">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-600 focus:text-white focus:text-sm focus:font-semibold"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Fixed Vertical Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {SidebarContent}
       </aside>
 
       {/* Mobile / Tablet Compact Header */}
-      <header className="lg:hidden flex items-center justify-between px-4 py-2.5 bg-[#0E1118] border-b border-[#1F2532] sticky top-0 z-40">
+      <header className="lg:hidden flex items-center justify-between px-4 py-2 bg-surface-1 border-b border-line sticky top-0 z-40">
         <div className="flex items-center gap-2.5 min-w-0">
           {!logoFailed && (
-            <div className="h-8 bg-[#040E22] rounded-md border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0">
+            <div className="h-8 bg-surface-0 rounded-md border border-line overflow-hidden flex items-center justify-center shrink-0">
               <img
                 src={APP_LOGO_PATH}
                 alt="HydraForge"
@@ -1773,19 +1888,21 @@ function AppShell() {
             </div>
           )}
           <div className="min-w-0">
-            <span className="text-sm font-semibold text-white truncate block leading-tight">
+            <span className="text-sm font-display font-semibold text-text truncate block leading-tight">
               {APP_NAME}
             </span>
-            <span className="text-[11px] text-slate-400 truncate block leading-tight">
-              Client: Hazmat
+            <span className="text-xs text-text-muted truncate block leading-tight">
+              Hazmat fittings desk
             </span>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setMobileMenuOpen((v) => !v)}
-          className="p-2 text-slate-300 hover:text-white rounded-md hover:bg-white/5 cursor-pointer shrink-0"
-          aria-label="Toggle navigation"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-text-muted hover:text-text rounded-md hover:bg-surface-2 cursor-pointer shrink-0 transition-colors"
         >
           {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -1793,17 +1910,29 @@ function AppShell() {
 
       {/* Mobile Slide-Over Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="lg:hidden fixed inset-0 z-50 flex"
+        >
           <div className="w-64 max-w-[85vw] h-full overflow-y-auto">{SidebarContent}</div>
-          <div
-            className="flex-1 bg-black/60"
+          <button
+            type="button"
+            aria-label="Close navigation drawer"
+            className="flex-1 bg-black/75 cursor-pointer"
             onClick={() => setMobileMenuOpen(false)}
           />
         </div>
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 w-full flex flex-col justify-between p-4 sm:p-6 lg:p-8 max-w-[1640px] mx-auto">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-w-0 w-full flex flex-col justify-between p-4 pb-24 sm:p-6 sm:pb-24 md:pb-6 lg:p-8 max-w-[1640px] mx-auto focus:outline-none"
+      >
         <div className="flex-1 min-w-0 w-full">
           {quotaBanner.active && !quotaBanner.dismissed && (
             <div className="mb-5 p-4 bg-amber-950/35 border border-amber-700/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1820,7 +1949,7 @@ function AppShell() {
                   href={FIRESTORE_UPGRADE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-md transition-colors"
                 >
                   Upgrade Plan
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1829,7 +1958,7 @@ function AppShell() {
                   href={FIRESTORE_PRICING_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181E29] hover:bg-[#232B3A] text-slate-200 border border-[#2F384A] rounded transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md transition-colors"
                 >
                   Quota Info
                   <ExternalLink className="w-3 h-3" />
@@ -1838,7 +1967,7 @@ function AppShell() {
                   type="button"
                   disabled={statsLoading}
                   onClick={() => void refreshCatalogue(true)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#181E29] hover:bg-[#232B3A] text-amber-200 border border-amber-700/50 rounded cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-amber-200 border border-amber-700/50 rounded-md cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
                   Retry Sync
@@ -1870,19 +1999,19 @@ function AppShell() {
           )}
 
           {syncStatus?.active && (
-            <div className="mb-5 p-4 bg-blue-950/30 border border-blue-800/50 rounded-lg space-y-2">
-              <div className="flex items-center justify-between text-sm text-blue-200">
+            <div className="mb-5 p-4 bg-brand-950/30 border border-brand-800/50 rounded-lg space-y-2">
+              <div className="flex items-center justify-between text-sm text-brand-200">
                 <span className="inline-flex items-center gap-2 font-medium">
-                  <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
                   {syncStatus.stage}
                 </span>
                 <span className="font-mono tabular-nums">
                   {syncStatus.processed} / {syncStatus.total}
                 </span>
               </div>
-              <div className="h-1.5 w-full bg-[#182030] rounded overflow-hidden">
+              <div className="h-1.5 w-full bg-surface-2 rounded overflow-hidden">
                 <div
-                  className="h-full bg-blue-500 transition-all"
+                  className="h-full bg-brand-500 transition-all"
                   style={{
                     width: `${Math.round((syncStatus.processed / Math.max(1, syncStatus.total)) * 100)}%`,
                   }}
@@ -1894,7 +2023,7 @@ function AppShell() {
           {!authReady ? (
             <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
               {!logoFailed ? (
-                <div className="bg-[#040E22] rounded-xl border border-[#22324F] shadow-lg shadow-blue-950/40 mb-4 overflow-hidden inline-flex items-center justify-center">
+                <div className="bg-surface-1 rounded-lg border border-line mb-4 overflow-hidden inline-flex items-center justify-center">
                   <img
                     src={APP_LOGO_PATH}
                     alt="HydraForge Logo"
@@ -1904,36 +2033,36 @@ function AppShell() {
                   />
                 </div>
               ) : (
-                <div className="w-16 h-16 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 font-bold text-xl mb-4">
+                <div className="w-16 h-16 rounded-lg bg-brand-600/20 border border-brand-500/40 flex items-center justify-center text-brand-400 font-bold text-xl mb-4">
                   HF
                 </div>
               )}
-              <h1 className="text-xl font-semibold text-white tracking-tight">
+              <h1 className="text-xl font-display font-semibold text-text tracking-tight">
                 {APP_NAME}
               </h1>
               <p className="mt-1 text-sm font-medium text-amber-300">
                 {APP_TAGLINE}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-text-muted">
                 {APP_DESCRIPTION}
               </p>
-              <div className="mt-5 inline-flex items-center gap-2 text-sm text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+              <div className="mt-5 inline-flex items-center gap-2 text-sm text-text-muted">
+                <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
                 <span>Connecting to HydraForge workspace...</span>
               </div>
             </div>
           ) : isDisabledAccount ? (
-            <div className="max-w-lg mx-auto mt-16 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-3">
-              <h2 className="text-xl font-semibold text-white">Account Disabled</h2>
-              <p className="text-base text-slate-400">
+            <div className="max-w-lg mx-auto mt-16 bg-surface-1 border border-line rounded-lg p-6 space-y-3">
+              <h2 className="text-xl font-display font-semibold text-text">Account Disabled</h2>
+              <p className="text-base text-text-muted">
                 Your access has been disabled by an administrator. Contact your HydraForge system administrator to reactivate your account.
               </p>
             </div>
           ) : !firebaseUser && activeTab !== 'thread-guide' ? (
-            <div className="max-w-3xl mx-auto mt-8 sm:mt-14 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 sm:p-8 space-y-6">
+            <div className="max-w-3xl mx-auto mt-8 sm:mt-14 bg-surface-1 border border-line rounded-lg p-6 sm:p-8 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 {!logoFailed && (
-                  <div className="bg-[#040E22] rounded-xl border border-[#22324F] overflow-hidden flex items-center justify-center shrink-0 self-start">
+                  <div className="bg-surface-0 rounded-lg border border-line overflow-hidden flex items-center justify-center shrink-0 self-start">
                     <img
                       src={APP_LOGO_PATH}
                       alt="HydraForge Logo"
@@ -1944,45 +2073,48 @@ function AppShell() {
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
+                  <h1 className="text-2xl sm:text-3xl font-display font-semibold text-text tracking-tight">
                     {APP_NAME}
                   </h1>
                   <p className="text-sm font-medium text-amber-300 mt-1">
                     {APP_TAGLINE}
                   </p>
-                  <p className="text-sm text-slate-300 mt-1">
-                    {APP_DESCRIPTION} · Active Client Workspace: <span className="text-white font-medium">Hazmat</span>
+                  <p className="text-sm text-text-muted mt-1">
+                    {APP_DESCRIPTION} · Active Client Workspace: <span className="text-text font-medium">Hazmat</span>
                   </p>
                 </div>
               </div>
 
-              <p className="text-base text-slate-300 leading-relaxed">
+              <p className="text-base text-text-muted leading-relaxed">
                 Sign in with your workspace account to configure hydraulic hose assemblies, cross-reference client and OEM stock codes (including Hazmat, Gates, Jachris, and Manuli), decode requisition sheets with AI, and inspect verified thread specifications.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
-                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-sm font-semibold text-white">Cross-Reference Lookup</div>
-                  <div className="text-sm text-slate-400 mt-1">
+                <div className="p-3.5 bg-surface-0 border border-line rounded-md">
+                  <div className="text-sm font-semibold text-text">Cross-Reference Lookup</div>
+                  <div className="text-sm text-text-muted mt-1">
                     Translate Item, Regular, Gates, and client stock codes.
                   </div>
                 </div>
-                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-sm font-semibold text-white">AI Order &amp; OCR Decoding</div>
-                  <div className="text-sm text-slate-400 mt-1">
+                <div className="p-3.5 bg-surface-0 border border-line rounded-md">
+                  <div className="text-sm font-semibold text-text">AI Order &amp; OCR Decoding</div>
+                  <div className="text-sm text-text-muted mt-1">
                     Extract part lines from PDFs, photos, and requisition text.
                   </div>
                 </div>
-                <div className="p-3.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-sm font-semibold text-white">14 Thread Standards</div>
-                  <div className="text-sm text-slate-400 mt-1">
+                <div className="p-3.5 bg-surface-0 border border-line rounded-md">
+                  <div className="text-sm font-semibold text-text">14 Thread Standards</div>
+                  <div className="text-sm text-text-muted mt-1">
                     JIC, ORFS, BSP, NPT, DIN, Komatsu, and SAE flanges.
                   </div>
                 </div>
               </div>
 
               {authError && (
-                <div className="p-3 bg-red-950/40 border border-red-800/60 rounded text-sm text-red-200">
+                <div
+                  role="alert"
+                  className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+                >
                   {authError}
                 </div>
               )}
@@ -1990,16 +2122,26 @@ function AppShell() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => void handleSignIn()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer"
+                  disabled={signingIn}
+                  onClick={handleSignIn}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <LogIn className="w-4 h-4" />
-                  Sign in with Google
+                  {signingIn ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Signing in...
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      Sign in with Google
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('thread-guide')}
-                  className="px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer"
                 >
                   Open Reference Guide
                 </button>
@@ -2045,6 +2187,9 @@ function AppShell() {
                     defaultPageSize={defaultPageSize}
                     isAdmin={isAdmin}
                     canViewFastMovers={capabilities.canViewFastMovers}
+                    loading={statsLoading}
+                    errorMessage={syncError}
+                    onRetry={() => void refreshCatalogue(true)}
                     onAddFitting={() => {
                       setFormMode('create');
                       setEditingRecord(null);
@@ -2128,15 +2273,49 @@ function AppShell() {
           )}
         </div>
 
-        <footer className="mt-10 pt-4 border-t border-[#1F2532] flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-400">
+        <footer className="mt-10 pt-4 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-text-muted">
           <span>
             {authReady && firebaseUser
               ? `${APP_NAME} — ${APP_DESCRIPTION}`
               : `${APP_NAME} · ${APP_TAGLINE} — ${APP_DESCRIPTION}`}
           </span>
-          <span className="font-medium text-slate-300 border-[#90a1b9]">David Mwelwa - Software Developer</span>
+          <span className="font-medium text-text">David Mwelwa - Software Developer</span>
         </footer>
       </main>
+
+      {/* Mobile Bottom Tab Bar (top 4 destinations) */}
+      {authReady && firebaseUser && !isDisabledAccount && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface-1 border-t border-line grid grid-cols-4"
+        >
+          {mobileBottomNavItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setActiveTab(item.id)}
+                className={`relative min-h-[52px] flex flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'text-text bg-surface-2/60'
+                    : 'text-text-muted hover:text-text'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-3 h-[2px] rounded-b bg-brand-400"
+                  />
+                )}
+                <span className={active ? 'text-brand-400' : 'text-text-muted'}>{item.icon}</span>
+                <span className="truncate max-w-full">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Modals */}
       <Suspense fallback={null}>

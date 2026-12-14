@@ -21,13 +21,13 @@ function getAlertTextClass(status: StockItemRecord['stockAlertStatus']): string 
     case 'CRITICAL':
       return 'text-red-400';
     case 'REORDER':
-      return 'text-orange-400';
+      return 'text-amber-300';
     case 'LOW STOCK':
       return 'text-amber-400';
     case 'ADEQUATE':
       return 'text-emerald-400';
     default:
-      return 'text-slate-400';
+      return 'text-text-muted';
   }
 }
 
@@ -55,20 +55,20 @@ function renderHorizontalBars(
             <text
               x="0"
               y={y + 15}
-              fill="#cbd5e1"
+              fill="#EEEBE6"
               fontSize="12"
-              fontFamily="ui-sans-serif, system-ui, sans-serif"
+              fontFamily="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif"
             >
               {r.label.length > 28 ? `${r.label.slice(0, 26)}…` : r.label}
             </text>
-            <rect x="215" y={y + 3} width="290" height="16" rx="2" fill="#090B0F" />
+            <rect x="215" y={y + 3} width="290" height="16" rx="2" fill="#0D0C0B" />
             {barW > 0 && <rect x="215" y={y + 3} width={barW} height="16" rx="2" fill={barColor} />}
             <text
               x="515"
               y={y + 15}
-              fill="#f8fafc"
+              fill="#EEEBE6"
               fontSize="12"
-              fontFamily="ui-monospace, SFMono-Regular, monospace"
+              fontFamily="IBM Plex Mono, ui-monospace, monospace"
             >
               {r.detail}
             </text>
@@ -218,9 +218,9 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
 
   if (!canViewInventoryAnalytics) {
     return (
-      <div className="max-w-lg mx-auto mt-12 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-2.5">
-        <h2 className="text-lg font-semibold text-white">Inventory Analytics Restricted</h2>
-        <p className="text-sm text-slate-400">
+      <div className="max-w-lg mx-auto mt-12 bg-surface-1 border border-line rounded-lg p-6 space-y-2.5">
+        <h2 className="text-lg font-semibold text-text">Inventory Analytics Restricted</h2>
+        <p className="text-sm text-text-muted">
           Inventory Analytics and demand velocity reports are restricted to Admin and Main Admin accounts.
         </p>
       </div>
@@ -230,19 +230,19 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-[#1E2430]">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-line">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight flex items-center gap-2.5">
-            <BarChart3 className="w-6 h-6 text-blue-400" />
+          <h1 className="text-2xl sm:text-3xl font-semibold text-text tracking-tight flex items-center gap-2.5">
+            <BarChart3 className="w-6 h-6 text-brand-400" />
             Inventory Analytics
           </h1>
-          <p className="text-sm text-slate-400 mt-1 tabular-nums">
+          <p className="text-sm text-text-muted mt-1 tabular-nums">
             Demand velocity and restock signals across {stockItems.length.toLocaleString()} stock records
           </p>
         </div>
 
         {/* Segmented Metric Switcher */}
-        <div className="inline-flex bg-[#0E1118] border border-[#262D3B] rounded-md p-0.5 self-start">
+        <div className="inline-flex bg-surface-0 border border-line rounded-md p-0.5 self-start">
           {(
             [
               { id: 'totalMonthlyDemand', label: 'Monthly Demand' },
@@ -258,8 +258,8 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
               onClick={() => setMetricMode(m.id)}
               className={`px-3 py-1.5 text-xs sm:text-sm font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 effectiveMetricMode === m.id
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-brand-600 text-white'
+                  : 'text-text-muted hover:text-text'
               }`}
             >
               {m.label}
@@ -270,11 +270,11 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
 
       {/* 4-Metric KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#12161F] border border-[#222834] rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="bg-surface-1 border border-line border-t-2 border-t-line rounded-lg p-4">
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             {canViewPrices ? 'Stock On-Hand Value' : 'Total Units On Hand'}
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-white">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-text">
             {canViewPrices
               ? report.kpis.totalStockValue.toLocaleString(undefined, {
                   minimumFractionDigits: 2,
@@ -284,40 +284,40 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
           </div>
         </div>
 
-        <div className="bg-[#12161F] border border-[#222834] rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="bg-surface-1 border border-line border-t-2 border-t-brand-400/60 rounded-lg p-4">
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Monthly Demand Units
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-blue-400">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-brand-400">
             {totalMonthlyDemand.toLocaleString()}
           </div>
         </div>
 
-        <div className="bg-[#12161F] border border-[#222834] rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="bg-surface-1 border border-line border-t-2 border-t-amber-500/60 rounded-lg p-4">
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Urgent Restock SKUs
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-orange-400">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-amber-400">
             {restockPriorityItems.length.toLocaleString()}
           </div>
         </div>
 
-        <div className="bg-[#12161F] border border-[#222834] rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="bg-surface-1 border border-line border-t-2 border-t-line rounded-lg p-4">
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Zero-Demand SKUs
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-300">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-text">
             {report.kpis.itemsWithZeroMonthlyDemand.toLocaleString()}
           </div>
         </div>
       </div>
 
-      {/* Focused 2-Column Visual Charts (No duplicate tables beneath) */}
+      {/* Focused 2-Column Visual Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <section className="bg-[#12161F] border border-[#222834] rounded-lg p-5 space-y-4">
+        <section className="bg-surface-1 border border-line rounded-lg p-5 space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-white">By Product Category</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="text-base font-semibold text-text">By Product Category</h2>
+            <p className="text-xs text-text-muted mt-0.5">
               Hydraulic category breakdown across active stock
             </p>
           </div>
@@ -328,17 +328,17 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 value: c[effectiveMetricMode],
                 detail: formatMetricDetail(c),
               })),
-              effectiveMetricMode === 'criticalOrReorderCount' ? '#f97316' : '#2563eb'
+              effectiveMetricMode === 'criticalOrReorderCount' ? '#f59e0b' : '#0F7D6F'
             )
           ) : (
-            <div className="text-sm text-slate-400 py-6 text-center">No stock data available.</div>
+            <div className="text-sm text-text-muted py-6 text-center">No stock data available.</div>
           )}
         </section>
 
-        <section className="bg-[#12161F] border border-[#222834] rounded-lg p-5 space-y-4">
+        <section className="bg-surface-1 border border-line rounded-lg p-5 space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-white">Top 8 Brands</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="text-base font-semibold text-text">Top 8 Brands</h2>
+            <p className="text-xs text-text-muted mt-0.5">
               Leading manufacturer &amp; supplier lines
             </p>
           </div>
@@ -349,17 +349,17 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 value: b[effectiveMetricMode],
                 detail: formatMetricDetail(b),
               })),
-              effectiveMetricMode === 'criticalOrReorderCount' ? '#f97316' : '#10b981'
+              effectiveMetricMode === 'criticalOrReorderCount' ? '#f59e0b' : '#10b981'
             )
           ) : (
-            <div className="text-sm text-slate-400 py-6 text-center">No brand data available.</div>
+            <div className="text-sm text-text-muted py-6 text-center">No brand data available.</div>
           )}
         </section>
       </div>
 
       {/* Actionable Stock Insights Table (3 Focused Tabs) */}
-      <section className="bg-[#12161F] border border-[#222834] rounded-lg overflow-hidden">
-        <div className="px-4 border-b border-[#222834] bg-[#0E1118] flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-surface-1 border border-line rounded-lg overflow-hidden">
+        <div className="px-4 border-b border-line bg-surface-0 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
@@ -392,14 +392,14 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                   }}
                   className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'border-blue-500 text-white'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
+                      ? 'border-brand-400 text-text'
+                      : 'border-transparent text-text-muted hover:text-text'
                   }`}
                 >
                   <span>{t.label}</span>
                   <span
                     className={`ml-2 font-mono text-xs tabular-nums ${
-                      active ? 'text-blue-400' : 'text-slate-500'
+                      active ? 'text-brand-400' : 'text-text-muted'
                     }`}
                   >
                     {t.count.toLocaleString()}
@@ -409,18 +409,18 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
             })}
           </div>
 
-          <span className="text-xs text-slate-500 py-2">
+          <span className="text-xs text-text-muted py-2">
             Click any row to inspect or classify in Catalogue
           </span>
         </div>
 
         <ScrollableContainer direction="both" maxHeightClass="max-h-[30rem]">
           <table className="w-max min-w-full text-left text-sm border-collapse">
-            <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+            <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
               <tr>
                 <th
                   onClick={() => toggleSort('itemCode')}
-                  className="px-4 py-3 font-medium whitespace-nowrap cursor-pointer hover:text-white"
+                  className="px-4 py-3 font-medium whitespace-nowrap cursor-pointer hover:text-text"
                 >
                   <span className="inline-flex items-center gap-1">
                     Item Code <ArrowDownUp className="w-3.5 h-3.5" />
@@ -430,7 +430,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Category</th>
                 <th
                   onClick={() => toggleSort('avgMonthlyDemand')}
-                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-white"
+                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-text"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
                     Demand / mo <ArrowDownUp className="w-3.5 h-3.5" />
@@ -438,7 +438,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 </th>
                 <th
                   onClick={() => toggleSort('qtyOnHand')}
-                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-white"
+                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-text"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
                     On Hand <ArrowDownUp className="w-3.5 h-3.5" />
@@ -446,7 +446,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 </th>
                 <th
                   onClick={() => toggleSort('restockOrValue')}
-                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-white"
+                  className="px-4 py-3 font-medium whitespace-nowrap text-right cursor-pointer hover:text-text"
                 >
                   <span className="inline-flex items-center justify-end gap-1">
                     {activeTab === 'ZERO_DEMAND'
@@ -460,10 +460,10 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2330]">
+            <tbody className="divide-y divide-line">
               {sortedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-10 text-center text-text-muted">
                     No records in this view.
                   </td>
                 </tr>
@@ -474,40 +474,40 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                     <tr
                       key={item.id}
                       onClick={() => onOpenStockItem(item)}
-                      className="hover:bg-white/[0.03] transition-colors cursor-pointer"
+                      className="hover:bg-surface-2 transition-colors cursor-pointer"
                     >
-                      <td className="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-blue-400">
+                      <td className="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-brand-400">
                         {item.itemCode || <span className="text-amber-400">(Missing)</span>}
                       </td>
                       <td
-                        className="px-4 py-2.5 max-w-[340px] truncate text-slate-200"
+                        className="px-4 py-2.5 max-w-[340px] truncate text-text"
                         title={item.description}
                       >
                         {item.description || '—'}
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
-                        <div className="text-slate-200">{item.subcategory}</div>
+                        <div className="text-text">{item.subcategory}</div>
                         {item.brand && (
-                          <div className="text-xs text-slate-400">{item.brand}</div>
+                          <div className="text-xs text-text-muted">{item.brand}</div>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-white">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-text">
                         {item.avgMonthlyDemand.toFixed(1)}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-slate-200">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-text">
                         {item.qtyOnHand.toLocaleString()}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-orange-300">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-amber-300">
                         {activeTab === 'ZERO_DEMAND' ? (
                           canViewPrices ? (
-                            <span className="text-slate-200">
+                            <span className="text-text">
                               {tiedValue.toLocaleString(undefined, {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,
                               })}
                             </span>
                           ) : (
-                            <span className="text-slate-300">
+                            <span className="text-text-muted">
                               {item.minStock.toLocaleString()} / {item.maxStock.toLocaleString()}
                             </span>
                           )
@@ -515,7 +515,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                           item.recommendedReplenishment > 0 ? (
                           `+${item.recommendedReplenishment.toLocaleString()}`
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-text-muted">—</span>
                         )}
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">

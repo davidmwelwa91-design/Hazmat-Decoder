@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Copy, Edit2, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, AlertTriangle, Check, Copy, Edit2, Trash2, X } from 'lucide-react';
 import { FittingRecord, HazmatPriceRecord, StockItemRecord } from '../types/fitting';
 import { analyzeJumpSize } from '../lib/jumpSize';
 import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from './FastMoversDashboard';
+import { useModalFocusTrap } from './useModalFocusTrap';
 
 interface FittingDetailModalProps {
   record: FittingRecord | null;
@@ -30,20 +31,16 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setConfirmDelete(false);
     setDeleting(false);
+    setDeleteError(null);
   }, [record?.id]);
 
-  useEffect(() => {
-    if (!record) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [record, onClose]);
+  useModalFocusTrap(Boolean(record), dialogRef, onClose);
 
   if (!record) return null;
 
@@ -71,37 +68,45 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
     { label: 'Connection type', value: record.connectionType },
   ];
 
+  const isJump = analyzeJumpSize({
+    size: record.size,
+    code: record.jachrisCode || record.gatesCode || record.supplierItemCode || record.regularCode,
+    description: record.description,
+    connectionType: record.connectionType,
+  }).isJumpSize;
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fitting-detail-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="my-auto w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl"
+        className="my-auto w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] min-h-0 flex flex-col overflow-hidden bg-surface-1 border border-line rounded-xl focus:outline-none"
       >
-        <div className="shrink-0 flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[#222834]">
+        <div className="shrink-0 flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-line">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
               <span>{record.category || 'Fitting record'}</span>
               {record.size && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-300">{record.size}</span>
+                  <span className="font-mono text-text">{record.size}</span>
                 </>
               )}
-              {analyzeJumpSize({
-                size: record.size,
-                code: record.jachrisCode || record.gatesCode || record.supplierItemCode || record.regularCode,
-                description: record.description,
-                connectionType: record.connectionType,
-              }).isJumpSize && (
-                <span className="px-2 py-0.5 text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-700/50 rounded">
-                  Jump size
-                </span>
+              {isJump && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-300">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    Jump size
+                  </span>
+                </>
               )}
               {record.isSample && (
                 <>
@@ -112,18 +117,18 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
             </div>
             <h2
               id="fitting-detail-title"
-              className="text-xl sm:text-2xl font-semibold font-mono text-white mt-1 break-words"
+              className="text-xl sm:text-2xl font-display font-semibold font-mono text-text mt-1 break-words"
             >
               {record.jachrisCode || record.regularCode || record.gatesCode || record.supplierItemCode}
             </h2>
-            <p className="text-base text-slate-300 mt-1 max-h-24 overflow-y-auto break-words leading-relaxed">
+            <p className="text-base text-text-muted mt-1 max-h-24 overflow-y-auto break-words leading-relaxed">
               {record.description || 'No description recorded'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-md hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-2 text-text-muted hover:text-text rounded-md hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
             aria-label="Close detail"
           >
             <X className="w-5 h-5" />
@@ -131,24 +136,34 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
+          {deleteError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+            >
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{deleteError}</span>
+            </div>
+          )}
+
           {/* Cross-reference Codes */}
           <div className="space-y-2">
-            <div className="text-sm font-medium text-slate-400">Cross-reference codes</div>
+            <div className="text-sm font-medium text-text-muted">Cross-reference codes</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {codeFields.map((field) => (
                 <div
                   key={field.label}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md min-w-0"
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-surface-0 border border-line rounded-md min-w-0"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs text-slate-400">{field.label}</div>
+                    <div className="text-xs text-text-muted">{field.label}</div>
                     <div
                       className={`text-sm font-mono mt-0.5 break-all ${
                         field.value
                           ? field.highlight
-                            ? 'text-blue-300 font-medium'
-                            : 'text-slate-100'
-                          : 'text-slate-600'
+                            ? 'text-brand-400 font-medium'
+                            : 'text-text'
+                          : 'text-text-muted'
                       }`}
                     >
                       {field.value || '—'}
@@ -158,7 +173,8 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopy(field.label, field.value)}
-                      className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-white/5 rounded transition-colors cursor-pointer shrink-0"
+                      aria-label={`Copy ${field.label}`}
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-text-muted hover:text-brand-400 hover:bg-surface-2 rounded-md transition-colors cursor-pointer shrink-0"
                       title={`Copy ${field.label}`}
                     >
                       {copiedKey === field.label ? (
@@ -175,21 +191,21 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
 
           {/* Technical Specifications */}
           <div className="space-y-2">
-            <div className="text-sm font-medium text-slate-400">Specifications</div>
+            <div className="text-sm font-medium text-text-muted">Specifications</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {specFields.map((field) => (
                 <div
                   key={field.label}
-                  className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md min-w-0"
+                  className="px-3.5 py-2.5 bg-surface-0 border border-line rounded-md min-w-0"
                 >
-                  <div className="text-xs text-slate-400">{field.label}</div>
+                  <div className="text-xs text-text-muted">{field.label}</div>
                   <div
                     className={`text-sm mt-0.5 break-words ${
                       field.value
                         ? field.mono
-                          ? 'font-mono text-slate-100'
-                          : 'text-slate-100'
-                        : 'text-slate-600'
+                          ? 'font-mono text-text'
+                          : 'text-text'
+                        : 'text-text-muted'
                     }`}
                   >
                     {field.value || '—'}
@@ -202,33 +218,33 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           {/* Linked Stock Inventory Snapshot (if available) */}
           {(linkedStock || record.stockItemCode) && (
             <div className="space-y-2">
-              <div className="text-sm font-medium text-slate-400">
+              <div className="text-sm font-medium text-text-muted">
                 {canViewFastMovers ? 'Stock & Fast Mover Status' : 'Stock Snapshot'}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Stock Item Code</div>
-                  <div className="text-sm font-mono text-blue-300 mt-0.5">
+                <div className="px-3 py-2 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Stock Item Code</div>
+                  <div className="text-sm font-mono text-brand-400 mt-0.5">
                     {record.stockItemCode || linkedStock?.itemCode || '—'}
                   </div>
                 </div>
-                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Avg Monthly Demand</div>
-                  <div className="text-sm font-mono text-white mt-0.5">
+                <div className="px-3 py-2 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Avg Monthly Demand</div>
+                  <div className="text-sm font-mono tabular-nums text-text mt-0.5">
                     {(record.avgMonthlyDemand ?? linkedStock?.avgMonthlyDemand ?? 0).toFixed(2)}
                   </div>
                 </div>
-                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Qty / Min / Max</div>
-                  <div className="text-sm font-mono text-slate-200 mt-0.5">
+                <div className="px-3 py-2 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Qty / Min / Max</div>
+                  <div className="text-sm font-mono tabular-nums text-text mt-0.5">
                     {record.qtyOnHand ?? linkedStock?.qtyOnHand ?? 0} /{' '}
                     {record.minStock ?? linkedStock?.minStock ?? 0} /{' '}
                     {record.maxStock ?? linkedStock?.maxStock ?? 0}
                   </div>
                 </div>
-                <div className="px-3 py-2 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Bin / Brand</div>
-                  <div className="text-sm text-slate-200 mt-0.5 truncate">
+                <div className="px-3 py-2 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Bin / Brand</div>
+                  <div className="text-sm text-text mt-0.5 truncate">
                     {record.binLocation || linkedStock?.binLocation || '—'} ·{' '}
                     {record.brand || linkedStock?.brand || '—'}
                   </div>
@@ -237,7 +253,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               <div className="flex flex-wrap gap-2 pt-1">
                 {canViewFastMovers && (record.fastMoverStatus || linkedStock?.fastMoverStatus) && (
                   <span
-                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded ${getFastMoverBadgeClasses(
+                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded-md ${getFastMoverBadgeClasses(
                       (record.fastMoverStatus || linkedStock?.fastMoverStatus)!
                     )}`}
                   >
@@ -246,7 +262,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                 )}
                 {(record.stockAlertStatus || linkedStock?.stockAlertStatus) && (
                   <span
-                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded ${getStockAlertBadgeClasses(
+                    className={`inline-flex px-2.5 py-0.5 text-xs font-semibold rounded-md ${getStockAlertBadgeClasses(
                       (record.stockAlertStatus || linkedStock?.stockAlertStatus)!
                     )}`}
                   >
@@ -260,19 +276,19 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           {/* Admin-Only Pricing Snapshot */}
           {canViewPrices && (
             <div className="space-y-2">
-              <div className="text-sm font-medium text-slate-400">Pricing Snapshot (Admin Only)</div>
+              <div className="text-sm font-medium text-text-muted">Pricing Snapshot (Admin Only)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Hazmat List Price</div>
-                  <div className="text-sm font-mono text-emerald-300 mt-0.5">
+                <div className="px-3.5 py-2.5 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Hazmat List Price</div>
+                  <div className="text-sm font-mono tabular-nums text-emerald-300 mt-0.5">
                     {hazmatPrice
                       ? `${hazmatPrice.currency} ${hazmatPrice.unitPrice.toFixed(2)} / ${hazmatPrice.uom || 'EA'}`
                       : 'Not set'}
                   </div>
                 </div>
-                <div className="px-3.5 py-2.5 bg-[#090B0F] border border-[#222834] rounded-md">
-                  <div className="text-xs text-slate-400">Mining Stock Average Cost</div>
-                  <div className="text-sm font-mono text-slate-200 mt-0.5">
+                <div className="px-3.5 py-2.5 bg-surface-0 border border-line rounded-md">
+                  <div className="text-xs text-text-muted">Mining Stock Average Cost</div>
+                  <div className="text-sm font-mono tabular-nums text-text mt-0.5">
                     {typeof (linkedStock?.averageCost ?? record.averageCost) === 'number' &&
                     (linkedStock?.averageCost ?? record.averageCost ?? 0) > 0
                       ? `USD ${(linkedStock?.averageCost ?? record.averageCost ?? 0).toFixed(2)} / ${linkedStock?.uomCode || record.uom || 'EA'}`
@@ -284,40 +300,45 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           )}
 
           {/* Technical Notes */}
-          <div className="px-3.5 py-3 bg-[#090B0F] border border-[#222834] rounded-md">
-            <div className="text-xs text-slate-400 mb-1">Technical notes</div>
-            <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap break-words">
+          <div className="px-3.5 py-3 bg-surface-0 border border-line rounded-md">
+            <div className="text-xs text-text-muted mb-1">Technical notes</div>
+            <p className="text-sm text-text leading-relaxed whitespace-pre-wrap break-words">
               {record.technicalNotes || 'No technical notes recorded.'}
             </p>
           </div>
         </div>
 
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-t border-[#222834] bg-[#12161F]">
-          <div>
-            {isAdmin && (
-              confirmDelete ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-red-300">Delete permanently?</span>
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 px-4 sm:px-6 py-3.5 border-t border-line bg-surface-1">
+          <div className="flex items-center">
+            {isAdmin &&
+              (confirmDelete ? (
+                <div className="flex flex-wrap items-center gap-2 p-1.5 bg-red-950/30 border border-red-800/60 rounded-md">
+                  <span className="text-xs font-medium text-red-300 px-1">Delete permanently?</span>
                   <button
                     type="button"
                     disabled={deleting}
                     onClick={async () => {
                       setDeleting(true);
+                      setDeleteError(null);
                       try {
                         await onDelete(record);
                         onClose();
+                      } catch (err) {
+                        setDeleteError(
+                          err instanceof Error ? err.message : 'Unable to delete fitting record.'
+                        );
                       } finally {
                         setDeleting(false);
                       }
                     }}
-                    className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
                   >
                     {deleting ? 'Deleting...' : 'Confirm delete'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="px-2.5 py-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
+                    className="min-h-[36px] px-2.5 py-1.5 text-xs text-text-muted hover:text-text cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -326,20 +347,19 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-950/40 border border-red-900/40 rounded-md transition-colors cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-950/40 border border-red-800/60 rounded-md transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Delete record
                 </button>
-              )
-            )}
+              ))}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white bg-[#181D28] hover:bg-[#202736] border border-[#2A3242] rounded-md transition-colors cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer"
             >
               Close
             </button>
@@ -350,7 +370,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                   onClose();
                   onEdit(record);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer"
               >
                 <Edit2 className="w-4 h-4" />
                 Edit fitting

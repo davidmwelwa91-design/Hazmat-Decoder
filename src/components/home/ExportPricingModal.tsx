@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Download, X } from 'lucide-react';
 import { AiOrderLineResult, ExportPricingSource } from '../../types/fitting';
+import { useModalFocusTrap } from '../useModalFocusTrap';
 
 interface ExportPricingModalProps {
   exportModalFormat: 'csv' | 'xlsx' | null;
@@ -48,32 +49,39 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
   onOpenHazmatPrices,
   onConfirmExport,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const open = Boolean(exportModalFormat && canViewPrices);
+  useModalFocusTrap(open, dialogRef, onClose);
+
   if (!exportModalFormat || !canViewPrices) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="export-pricing-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#12161F] border border-[#252C3A] rounded-lg shadow-2xl p-5 sm:p-6 space-y-5"
+        className="w-full max-w-lg bg-surface-1 border border-line rounded-xl p-5 sm:p-6 space-y-5 focus:outline-none"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-lg font-semibold text-white">
+            <h3 id="export-pricing-title" className="text-lg font-display font-semibold text-text">
               Select Pricing List for {exportModalFormat === 'csv' ? 'CSV' : 'Excel (.xlsx)'} Export
             </h3>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-text-muted mt-1">
               Which pricing list should be applied to the {aiResults.length} decoded line(s)? Line totals will use your Client Qty values.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-white/5 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-text-muted hover:text-text rounded-md hover:bg-surface-2 cursor-pointer"
             aria-label="Close export modal"
           >
             <X className="w-5 h-5" />
@@ -105,10 +113,10 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
             return (
               <label
                 key={opt.id}
-                className={`flex items-start gap-3 p-3.5 rounded-md border cursor-pointer transition-colors ${
+                className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
                   active
-                    ? 'bg-blue-950/30 border-blue-500/70'
-                    : 'bg-[#090B0F] border-[#222834] hover:border-[#323C4E]'
+                    ? 'bg-brand-950/35 border-brand-400/70'
+                    : 'bg-surface-0 border-line hover:border-text-muted/50'
                 }`}
               >
                 <input
@@ -116,18 +124,18 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
                   name="export-pricing-source"
                   checked={active}
                   onChange={() => onSelectPricingSource(opt.id)}
-                  className="mt-1 accent-blue-500"
+                  className="mt-1 accent-brand-500"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-white">{opt.title}</span>
+                    <span className="text-sm font-semibold text-text">{opt.title}</span>
                     {statsForOpt && (
-                      <span className="text-xs font-mono tabular-nums text-blue-300">
+                      <span className="text-xs font-mono tabular-nums text-brand-300">
                         {statsForOpt.priced}/{aiResults.length} priced · Est. {statsForOpt.total.toFixed(2)}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400 mt-1">{opt.desc}</p>
+                  <p className="text-xs text-text-muted mt-1">{opt.desc}</p>
                 </div>
               </label>
             );
@@ -135,30 +143,30 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
         </div>
 
         {selectedPricingSource === 'HAZMAT' && isAdmin && (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#090B0F] border border-[#222834] rounded text-xs text-slate-300">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-0 border border-line rounded-md text-xs text-text-muted">
             <span>Need to add or update Hazmat prices before exporting?</span>
             <button
               type="button"
               onClick={onOpenHazmatPrices}
-              className="text-blue-400 hover:underline font-medium shrink-0 cursor-pointer"
+              className="text-brand-400 hover:underline font-medium shrink-0 cursor-pointer"
             >
               Open Hazmat Prices
             </button>
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm text-slate-300 bg-[#181D28] border border-[#2A3242] rounded-md cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => void onConfirmExport()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white rounded-md cursor-pointer"
           >
             <Download className="w-4 h-4" />
             Download {exportModalFormat === 'csv' ? 'CSV' : 'Excel (.xlsx)'}

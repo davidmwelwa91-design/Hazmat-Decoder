@@ -460,7 +460,7 @@ export async function handleEdgeSystemOverview(
           { method: 'GET', path: '/api/health', access: 'Public' },
           { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
           { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
-          { method: 'POST', path: '/api/designer-interpret', access: 'Active Signed-in User (Bearer)' },
+          { method: 'POST', path: '/api/designer-interpret', access: 'Main Admin (Bearer)' },
           { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
           { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
         ],
@@ -853,7 +853,7 @@ export async function handleEdgeDesignerInterpret(
   if (methodErr) return methodErr;
 
   try {
-    await verifyActiveUserRequest(request, env);
+    await verifyMainAdminRequest(request, env);
     const { description, currentRequirements } = await parseJsonBody<{
       description?: string;
       currentRequirements?: Record<string, unknown>;

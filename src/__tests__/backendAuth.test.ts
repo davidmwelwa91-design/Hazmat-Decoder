@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   handleCategorizeFittings,
   handleDecodeAi,
@@ -122,5 +122,86 @@ describe('Backend endpoint authentication & security hardening', () => {
         status: 'active',
       }).canAccessWorkbench
     ).toBe(true);
+  });
+
+  describe('Main-Admin-only /api/designer-interpret endpoint authorization', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('rejects active standard users and regular admins with 403', async () => {
+      for (const role of ['user', 'admin'] as const) {
+        const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('identitytoolkit.googleapis.com')) {
+            return new Response(
+              JSON.stringify({
+                users: [{ localId: `${role}-uid`, email: `${role}@hazmat.co`, emailVerified: true }],
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.includes('firestore.googleapis.com')) {
+            return new Response(
+              JSON.stringify({
+                fields: {
+                  role: { stringValue: role },
+                  status: { stringValue: 'active' },
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          throw new Error(`Unexpected fetch URL: ${url}`);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const mock = createMockResponse();
+        const req: ApiRequest = {
+          method: 'POST',
+          headers: { authorization: 'Bearer test-token' },
+          body: { description: '1/2 inch BSP female hose assembly' },
+        };
+        await handleDesignerInterpret(req, mock.res);
+        expect(mock.getStatus()).toBe(403);
+        expect(String(mock.getBody().error)).toContain('Insufficient permissions');
+      }
+    });
+
+    it('allows active Main Admin users past authorization check', async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('identitytoolkit.googleapis.com')) {
+          return new Response(
+            JSON.stringify({
+              users: [{ localId: 'main-uid', email: 'main@hazmat.co', emailVerified: true }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.includes('firestore.googleapis.com')) {
+          return new Response(
+            JSON.stringify({
+              fields: {
+                role: { stringValue: 'main_admin' },
+                status: { stringValue: 'active' },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const mock = createMockResponse();
+      const req: ApiRequest = {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-token' },
+        body: {},
+      };
+      await handleDesignerInterpret(req, mock.res);
+      expect(mock.getStatus()).toBe(400);
+    });
   });
 });

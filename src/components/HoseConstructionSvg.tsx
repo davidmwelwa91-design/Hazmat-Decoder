@@ -26,8 +26,8 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Oil-Resistant Synthetic Tube',
     reinforcementLabel: '1× High-Tensile Steel Wire Braid',
     coverLabel: 'Abrasion & Weather Cover',
-    coverColor: '#1E293B',
-    accentColor: '#38BDF8',
+    coverColor: '#22211E',
+    accentColor: '#4FC9B6',
     plyCount: 1,
   },
   braid_2: {
@@ -36,8 +36,8 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Synthetic / HT Elastomer Tube',
     reinforcementLabel: '2× Steel Wire Braids + Insulation Layer',
     coverLabel: 'MSHA Abrasion / HT Cover',
-    coverColor: '#1E293B',
-    accentColor: '#60A5FA',
+    coverColor: '#22211E',
+    accentColor: '#4FC9B6',
     plyCount: 2,
   },
   spiral_4: {
@@ -46,7 +46,7 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Thick High-Impulse NBR Tube',
     reinforcementLabel: '4× Alternating Steel Spiral Plies',
     coverLabel: 'Heavy Mining / Abrasion Cover',
-    coverColor: '#1E293B',
+    coverColor: '#22211E',
     accentColor: '#F59E0B',
     plyCount: 4,
   },
@@ -56,7 +56,7 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'High-Temp 121°C Inner Tube',
     reinforcementLabel: '4 to 6× Alternating Wire Spirals',
     coverLabel: 'Super-Abrasion MSHA Cover',
-    coverColor: '#1E293B',
+    coverColor: '#22211E',
     accentColor: '#EF4444',
     plyCount: 6,
   },
@@ -66,7 +66,7 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Fuel & Hydraulic Suction Tube',
     reinforcementLabel: 'Textile Plies + Steel Vacuum Helix Wire',
     coverLabel: 'Flexible Corrugated / Smooth Cover',
-    coverColor: '#1E293B',
+    coverColor: '#22211E',
     accentColor: '#10B981',
     plyCount: 2,
     hasHelix: true,
@@ -78,7 +78,7 @@ const VARIANT_LAYERS: Record<
     reinforcementLabel: 'Synthetic Aramid Fiber Braid (No Wire)',
     coverLabel: 'Unperforated Orange PU Cover',
     coverColor: '#9A3412',
-    accentColor: '#FB923C',
+    accentColor: '#F59E0B',
     plyCount: 2,
   },
   air_gp: {
@@ -87,8 +87,8 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Oil-Mist / Solvent Resistant Tube',
     reinforcementLabel: 'Multi-Ply Synthetic Textile Cord',
     coverLabel: 'Ozone / Cut-Resistant Rubber Cover',
-    coverColor: '#1E293B',
-    accentColor: '#22D3EE',
+    coverColor: '#22211E',
+    accentColor: '#4FC9B6',
     plyCount: 2,
   },
   sleeve_guard: {
@@ -97,7 +97,7 @@ const VARIANT_LAYERS: Record<
     tubeLabel: 'Base Hydraulic Hose Assembly',
     reinforcementLabel: 'S-B100 Nylon / PJA Silicone Fiberglass',
     coverLabel: 'HDPE Spiral Wrap (SGX) Shield',
-    coverColor: '#1E293B',
+    coverColor: '#22211E',
     accentColor: '#FBBF24',
     plyCount: 2,
     hasGuard: true,
@@ -111,33 +111,31 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
   const spec = VARIANT_LAYERS[hose.diagramVariant];
 
   return (
-    <div className="bg-[#090B0F] border border-[#222834] rounded-md p-3.5 flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 mb-2">
-        <span className="font-medium text-slate-300">{spec.title}</span>
-        <span className="font-mono text-blue-400 uppercase">{spec.badge}</span>
+    <div className="bg-surface-0 border border-line rounded-md p-3.5 flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted mb-2">
+        <span className="font-medium text-text">{spec.title}</span>
+        <span className="font-mono text-brand-400 uppercase">{spec.badge}</span>
       </div>
 
       <svg
-        viewBox="0 0 640 185"
+        viewBox="0 0 640 190"
         className="w-full h-44 sm:h-48 select-none"
         role="img"
         aria-label={`Stepped longitudinal cutaway diagram for ${hose.name}`}
       >
         <defs>
           <pattern id={gridId} width="16" height="16" patternUnits="userSpaceOnUse">
-            <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#151A24" strokeWidth="1" />
+            <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#1A1917" strokeWidth="1" />
           </pattern>
           <pattern id={braidId} width="12" height="12" patternUnits="userSpaceOnUse">
             <path d="M 0 12 L 12 0 M 0 0 L 12 12" stroke={spec.accentColor} strokeWidth="1.2" opacity="0.65" />
           </pattern>
         </defs>
 
-        <rect width="640" height="185" fill={`url(#${gridId})`} />
+        <rect width="640" height="190" fill={`url(#${gridId})`} />
 
-        {/* Stepped Longitudinal Hose Cutaway */}
         {/* Layer 1 (Outermost): Cover */}
-        <rect x="36" y="42" width="230" height="86" rx="4" fill={spec.coverColor} stroke="#64748B" strokeWidth="1.5" />
-        {/* Optional Spiral Guard / Sleeve bands */}
+        <rect x="36" y="42" width="230" height="86" rx="4" fill={spec.coverColor} stroke="#78736A" strokeWidth="1.5" />
         {spec.hasGuard && (
           <g>
             {[55, 85, 115, 145, 175, 205, 235].map((x) => (
@@ -157,14 +155,14 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
           </g>
         )}
 
-        {/* Layer 2: Reinforcement Plies (stepped out to right) */}
+        {/* Layer 2: Reinforcement Plies */}
         <rect
           x="266"
           y={48}
           width={spec.plyCount >= 4 ? 175 : 145}
           height={74}
-          fill="#0F172A"
-          stroke="#475569"
+          fill="#1A1917"
+          stroke="#46433D"
           strokeWidth="1.2"
         />
         <rect
@@ -175,15 +173,14 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
           fill={`url(#${braidId})`}
         />
 
-        {/* Multi-spiral / double-braid stepped sub-layers */}
         {spec.plyCount >= 2 && (
           <rect
             x="335"
             y="53"
             width={spec.plyCount >= 4 ? 106 : 76}
             height="64"
-            fill="#172030"
-            stroke="#64748B"
+            fill="#22211E"
+            stroke="#78736A"
             strokeWidth="1"
           />
         )}
@@ -215,8 +212,8 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
           y="58"
           width="115"
           height="54"
-          fill="#334155"
-          stroke="#94A3B8"
+          fill="#2E2C28"
+          stroke="#A09B92"
           strokeWidth="1.4"
         />
         {/* Hollow Fluid Bore Cut */}
@@ -225,8 +222,8 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
           y="67"
           width="135"
           height="36"
-          fill="#090B0F"
-          stroke="#475569"
+          fill="#0D0C0B"
+          stroke="#46433D"
           strokeWidth="1.2"
         />
         <ellipse
@@ -234,31 +231,31 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
           cy="85"
           rx="9"
           ry="18"
-          fill="#090B0F"
-          stroke="#64748B"
+          fill="#0D0C0B"
+          stroke="#78736A"
           strokeWidth="1.5"
         />
         {/* Flow direction arrow inside bore */}
-        <line x1="485" y1="85" x2="545" y2="85" stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="4 3" />
-        <polygon points="545,81 554,85 545,89" fill="#38BDF8" />
+        <line x1="485" y1="85" x2="545" y2="85" stroke="#4FC9B6" strokeWidth="1.5" strokeDasharray="4 3" />
+        <polygon points="545,81 554,85 545,89" fill="#4FC9B6" />
 
         {/* Engineering Callouts */}
-        <line x1="145" y1="42" x2="145" y2="22" stroke="#94A3B8" strokeWidth="1" />
-        <text x="36" y="17" fill="#CBD5E1" fontSize="11" fontFamily="JetBrains Mono, monospace">
+        <line x1="145" y1="42" x2="145" y2="22" stroke="#A09B92" strokeWidth="1" />
+        <text x="36" y="17" fill="#EEEBE6" fontSize="12" fontFamily="IBM Plex Mono, monospace">
           1. {spec.coverLabel}
         </text>
 
-        <line x1="345" y1="122" x2="345" y2="152" stroke={spec.accentColor} strokeWidth="1" />
-        <text x="190" y="167" fill={spec.accentColor} fontSize="11" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        <line x1="345" y1="122" x2="345" y2="154" stroke={spec.accentColor} strokeWidth="1" />
+        <text x="165" y="170" fill={spec.accentColor} fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
           2. {spec.reinforcementLabel}
         </text>
 
-        <line x1="505" y1="58" x2="505" y2="22" stroke="#93C5FD" strokeWidth="1" />
-        <text x="395" y="17" fill="#93C5FD" fontSize="11" fontFamily="JetBrains Mono, monospace">
+        <line x1="505" y1="58" x2="505" y2="22" stroke="#9EEFE3" strokeWidth="1" />
+        <text x="380" y="17" fill="#9EEFE3" fontSize="12" fontFamily="IBM Plex Mono, monospace">
           3. {spec.tubeLabel}
         </text>
 
-        <text x="530" y="142" fill="#64748B" fontSize="10" fontFamily="JetBrains Mono, monospace">
+        <text x="515" y="144" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
           ID Dash (-XX)
         </text>
       </svg>

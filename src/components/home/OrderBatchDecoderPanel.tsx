@@ -11,6 +11,7 @@ import {
   RotateCw,
   Sparkles,
   Upload,
+  XCircle,
 } from 'lucide-react';
 import {
   AiOrderLineResult,
@@ -99,28 +100,37 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
   onOpenAddFitting,
   canSaveSingleHazmatPrice,
 }) => {
+  const hasResults = aiResults.length > 0;
+  const matchedCount = aiResults.filter(
+    (r) => (r.matchSource === 'CATALOGUE_EXACT' && !r.uncertain) || r.autoAddedToCatalogue
+  ).length;
+  const notFoundCount = aiResults.filter((r) => r.matchSource === 'NOT_FOUND').length;
+  const reviewCount = aiResults.length - matchedCount - notFoundCount;
+
   return (
-    <section className="bg-[#12161F] border border-[#222834] rounded-lg p-5 sm:p-6 space-y-5">
+    <section
+      aria-label="Batch order decoder"
+      className="bg-surface-1 border border-line rounded-lg p-5 sm:p-6 space-y-5"
+    >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-blue-400" />
-            <h2 className="text-lg font-semibold text-white">Decode with AI</h2>
+            <Sparkles className="w-4 h-4 text-brand-400" />
+            <h2 className="text-lg font-display font-semibold text-text">Batch Order &amp; OCR Decoder</h2>
           </div>
-          <p className="text-sm text-slate-400 mt-1 max-w-3xl leading-relaxed">
-            Paste an order line or a code, one per line, such as a full description ending in{' '}
-            <span className="font-mono text-slate-200">12GS12FLH90M</span>. The AI follows the
-            pattern of the codes already in the catalogue.
+          <p className="text-sm text-text-muted mt-1 max-w-3xl leading-relaxed">
+            Paste order lines or upload a requisition scan, one item per line, such as{' '}
+            <span className="font-mono text-text">12GS12FLH90M</span>. Matched items resolve directly against the catalogue and Hazmat Stock.
           </p>
         </div>
 
-        {aiResults.length > 0 && (
+        {hasResults && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {canViewPrices && isAdmin && (
               <button
                 type="button"
                 onClick={() => onOpenImportModal('hazmat-prices')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#222938] text-blue-300 border border-blue-800/50 rounded-md cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-surface-2 hover:bg-line text-brand-300 border border-line rounded-md transition-colors cursor-pointer"
               >
                 Manage Hazmat Prices ({hazmatPricesCount})
               </button>
@@ -128,18 +138,18 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
             <button
               type="button"
               onClick={() => void onTriggerAiExport('csv')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" />
-              {canViewPrices ? 'Export CSV (with Pricing...)' : 'Export CSV'}
+              <Download className="w-3.5 h-3.5" />
+              {canViewPrices ? 'Export CSV (Pricing...)' : 'Export CSV'}
             </button>
             <button
               type="button"
               onClick={() => void onTriggerAiExport('xlsx')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-md transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" />
-              {canViewPrices ? 'Export Excel (with Pricing...)' : 'Export Excel'}
+              <Download className="w-3.5 h-3.5" />
+              {canViewPrices ? 'Export Excel (Pricing...)' : 'Export Excel'}
             </button>
           </div>
         )}
@@ -147,16 +157,17 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
 
       {/* 1. Document Upload & OCR + 2. Multiline Order Lines Textarea */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch min-w-0">
-        <div className="min-w-0 bg-[#090B0F] border border-[#222834] rounded-md p-4 flex flex-col justify-between space-y-3">
+        <div className="min-w-0 bg-surface-0 border border-line rounded-lg p-4 flex flex-col justify-between space-y-3">
           <div>
-            <div className="text-sm font-medium text-slate-200">1. Document upload (OCR)</div>
-            <p className="text-sm text-slate-400 mt-1">
-              Upload PDF order sheets, scanned requisitions, or photos in any orientation (portrait, landscape, rotated, or upside-down). Extracted lines populate the editor for verification.
+            <div className="text-sm font-semibold text-text">1. Document upload (OCR)</div>
+            <p className="text-xs text-text-muted mt-1 leading-relaxed">
+              Upload PDF order sheets, scanned requisitions, or photos in any orientation. Extracted lines populate the editor for verification.
             </p>
           </div>
 
           <input
             ref={ocrInputRef}
+            id="ocr-document-upload"
             type="file"
             accept="application/pdf,image/*,.txt,.csv"
             onChange={(e) => void onOcrFileUpload(e)}
@@ -167,20 +178,20 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
             type="button"
             disabled={ocrLoading}
             onClick={() => ocrInputRef.current?.click()}
-            className="w-full py-5 px-3 border border-dashed border-[#2E3748] hover:border-blue-500/70 rounded-md bg-[#0E121A] text-center transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[88px] py-5 px-3 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-1 text-center transition-colors cursor-pointer disabled:opacity-60"
           >
             {ocrLoading ? (
               <div className="flex flex-col items-center gap-2">
-                <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />
-                <span className="text-sm text-slate-300">Reading &amp; auto-orienting document...</span>
+                <Loader2 className="w-5 h-5 text-brand-400 animate-spin" />
+                <span className="text-sm text-text-muted">Reading &amp; auto-orienting document...</span>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-1.5">
-                <Upload className="w-5 h-5 text-blue-400" />
-                <span className="text-sm font-medium text-slate-200">
+                <Upload className="w-5 h-5 text-brand-400" />
+                <span className="text-sm font-medium text-text">
                   {ocrFileName ? `Uploaded: ${ocrFileName}` : 'Upload PDF, Photo or Scan'}
                 </span>
-                <span className="text-xs text-slate-500">PDF · PNG · JPG · WEBP · Any orientation</span>
+                <span className="text-xs text-text-muted">PDF · PNG · JPG · WEBP · Any orientation</span>
               </div>
             )}
           </button>
@@ -188,16 +199,16 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
           {(ocrRawText || ocrOrientationNote) && (
             <div className="space-y-1.5">
               {ocrOrientationNote && (
-                <div className="text-xs text-slate-400 leading-snug">{ocrOrientationNote}</div>
+                <div className="text-xs text-text-muted leading-snug">{ocrOrientationNote}</div>
               )}
               <div className="flex flex-wrap items-center gap-3">
                 {ocrRawText && (
                   <button
                     type="button"
                     onClick={onToggleRawOcr}
-                    className="inline-flex items-center gap-1.5 text-sm text-blue-400 hover:text-blue-300 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-400 hover:text-brand-300 cursor-pointer"
                   >
-                    <FileText className="w-4 h-4" />
+                    <FileText className="w-3.5 h-3.5" />
                     {showRawOcr ? 'Hide raw OCR text' : 'Inspect raw OCR text'}
                   </button>
                 )}
@@ -206,15 +217,15 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                     type="button"
                     disabled={ocrLoading}
                     onClick={() => void onRotateAndReread()}
-                    className="inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-text disabled:opacity-50 cursor-pointer"
                   >
-                    <RotateCw className="w-4 h-4" />
+                    <RotateCw className="w-3.5 h-3.5" />
                     Rotate 90° &amp; re-read
                   </button>
                 )}
               </div>
               {showRawOcr && ocrRawText && (
-                <pre className="p-2.5 bg-[#12161F] border border-[#222834] rounded text-xs font-mono text-slate-300 max-h-36 overflow-y-auto whitespace-pre-wrap">
+                <pre className="p-2.5 bg-surface-1 border border-line rounded-md text-xs font-mono text-text-muted max-h-36 overflow-y-auto whitespace-pre-wrap">
                   {ocrRawText}
                 </pre>
               )}
@@ -223,11 +234,11 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
         </div>
 
         <div className="lg:col-span-2 min-w-0 flex flex-col space-y-3">
-          <div className="flex items-center justify-between">
-            <label htmlFor="ai-order-lines" className="text-sm font-medium text-slate-200">
-              2. Codes or order lines (one per line — verify extracted text before decoding)
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="ai-order-lines" className="text-sm font-semibold text-text">
+              2. Codes or order lines (one per line)
             </label>
-            <span className="text-sm font-mono tabular-nums text-slate-500">
+            <span className="text-xs font-mono tabular-nums text-text-muted">
               {orderText.split(/\r?\n/).filter((l) => l.trim()).length} line(s)
             </span>
           </div>
@@ -238,7 +249,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
             value={orderText}
             onChange={(e) => onOrderTextChange(e.target.value)}
             placeholder={`2x Hose Assembly 3/4" 4SH w/ 12GS12FLH90M\nCDGMSLH9S25025\nNIP 06J08N\n10G-10FORFS45`}
-            className="w-full flex-1 px-3.5 py-2.5 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40"
+            className="w-full flex-1 px-3.5 py-2.5 bg-surface-2 border border-line rounded-md text-sm font-mono text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,17 +261,17 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                     '2x 3/4" 4SH Hydraulic Hose End 12GS12FLH90M\nCDGMSLH9S25025\nNIP 06J08N\n16G16FL90S'
                   )
                 }
-                className="text-sm text-slate-400 hover:text-blue-400 cursor-pointer"
+                className="text-xs font-medium text-text-muted hover:text-brand-400 cursor-pointer"
               >
                 Load sample order lines
               </button>
               {orderText && (
                 <>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-text-muted">·</span>
                   <button
                     type="button"
                     onClick={onClearOrder}
-                    className="text-sm text-slate-400 hover:text-slate-200 cursor-pointer"
+                    className="text-xs font-medium text-text-muted hover:text-text cursor-pointer"
                   >
                     Clear
                   </button>
@@ -272,7 +283,11 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
               type="button"
               disabled={aiLoading}
               onClick={() => void onAiDecode()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors cursor-pointer"
+              className={`min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md transition-colors cursor-pointer disabled:opacity-50 ${
+                hasResults
+                  ? 'bg-surface-2 hover:bg-line text-text border border-line'
+                  : 'bg-brand-600 hover:bg-brand-700 text-white'
+              }`}
             >
               {aiLoading ? (
                 <>
@@ -282,7 +297,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  Decode
+                  {hasResults ? 'Re-decode lines' : 'Decode'}
                 </>
               )}
             </button>
@@ -298,15 +313,15 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
       )}
 
       {/* Structured AI Decoding Results Table */}
-      {aiResults.length > 0 && (
-        <div className="space-y-3 pt-2">
+      {hasResults && (
+        <div className="space-y-3 pt-2 border-t border-line">
           {autoAddedCount > 0 && (
             <div className="flex items-center gap-2.5 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-sm text-emerald-200">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
                 Automatically added <strong>{autoAddedCount}</strong> high-confidence match(es) to the{' '}
                 {autoAddedCategories.length > 0 ? (
-                  <strong className="text-white">{autoAddedCategories.join(', ')}</strong>
+                  <strong className="text-text">{autoAddedCategories.join(', ')}</strong>
                 ) : (
                   'matching'
                 )}{' '}
@@ -315,51 +330,59 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
-            <span>
-              Decoded {aiResults.length} line(s) ·{' '}
-              <strong className="text-emerald-400">
-                {aiResults.filter((r) => r.matchSource === 'CATALOGUE_EXACT').length} catalogue confirmed
-              </strong>{' '}
+          {/* Status Summary Bar with Icon + Text */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="font-mono font-semibold text-text tabular-nums">
+                {aiResults.length} line(s)
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium tabular-nums">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                {matchedCount} Matched
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-amber-300 font-medium tabular-nums">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                {reviewCount} Needs Review
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-red-400 font-medium tabular-nums">
+                <XCircle className="w-3.5 h-3.5 shrink-0" />
+                {notFoundCount} Not Found
+              </span>
               {autoAddedCount > 0 && (
-                <>
-                  · <strong className="text-emerald-300">{autoAddedCount} auto-added</strong>{' '}
-                </>
+                <span className="text-emerald-300 font-medium tabular-nums">
+                  · {autoAddedCount} auto-added
+                </span>
               )}
-              ·{' '}
-              <strong className="text-amber-300">
-                {aiResults.filter((r) => r.uncertain).length} flagged uncertain
-              </strong>
-            </span>
+            </div>
             <span>Catalogue database remains source of truth</span>
           </div>
 
           <ScrollableContainer
             direction="both"
             maxHeightClass="max-h-[65vh]"
-            className="border border-[#222834] rounded-md overflow-hidden"
+            className="border border-line rounded-lg overflow-hidden"
           >
-            <table className="w-max min-w-full text-left text-sm">
-              <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+            <table className="w-max min-w-full text-left text-xs sm:text-sm">
+              <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
                 <tr>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">#</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Source & Confidence</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Description</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Client Qty</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">#</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Row State</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Description</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Hazmat / Supplier</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Qty</th>
                   {canViewPrices && (
-                    <th className="px-4 py-3 font-medium whitespace-nowrap">Hazmat / Mining Price</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Hazmat / Mining Price</th>
                   )}
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Item code</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Regular code</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Gates code</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Size</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Angle</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Hose type</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap text-right">Actions</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Item code</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Regular code</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Gates code</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Size</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Angle</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Hose type</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1D2330]">
+              <tbody className="divide-y divide-line">
                 {aiResults.map((row) => {
                   const qty =
                     typeof row.clientQty === 'number' && Number.isFinite(row.clientQty)
@@ -367,59 +390,76 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                       : 1;
                   const hp = canViewPrices ? resolveHazmatPriceRecord(row) : undefined;
                   const mp = canViewPrices ? resolveMiningPrice(row) : { unitPrice: null };
+
+                  const isMatched =
+                    (row.matchSource === 'CATALOGUE_EXACT' && !row.uncertain) ||
+                    Boolean(row.autoAddedToCatalogue);
+                  const isNotFound = row.matchSource === 'NOT_FOUND';
+
                   return (
                     <tr
                       key={row.lineNumber}
-                      className={row.uncertain ? 'bg-amber-950/10 hover:bg-amber-950/20' : 'hover:bg-white/[0.02]'}
+                      className={
+                        isNotFound
+                          ? 'bg-red-950/15 hover:bg-red-950/25'
+                          : !isMatched
+                            ? 'bg-amber-950/10 hover:bg-amber-950/20'
+                            : 'hover:bg-surface-2'
+                      }
                     >
-                      <td className="px-4 py-3 font-mono tabular-nums text-slate-500">
+                      <td className="px-3 py-2.5 font-mono tabular-nums text-text-muted">
                         {row.lineNumber}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div
-                          className={`font-medium ${
-                            row.matchSource === 'CATALOGUE_EXACT' || row.autoAddedToCatalogue
-                              ? 'text-emerald-400'
-                              : row.matchSource === 'NOT_FOUND'
-                                ? 'text-red-400'
-                                : 'text-amber-300'
-                          }`}
-                        >
-                          {row.matchSource === 'CATALOGUE_EXACT'
-                            ? 'Confirmed Match'
-                            : row.autoAddedToCatalogue
-                              ? 'Auto-Added to Catalogue'
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {isMatched ? (
+                          <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Matched</span>
+                          </div>
+                        ) : isNotFound ? (
+                          <div className="inline-flex items-center gap-1.5 font-semibold text-red-400">
+                            <XCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Not Found</span>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Needs Review</span>
+                          </div>
+                        )}
+                        <div className="text-xs font-mono text-text-muted mt-0.5">
+                          {row.autoAddedToCatalogue
+                            ? 'Auto-added'
+                            : row.matchSource === 'CATALOGUE_EXACT'
+                              ? `Exact · ${row.confidence}`
                               : row.matchSource === 'PATTERN_BASED'
-                                ? 'Pattern Interpreted'
+                                ? `Pattern · ${row.confidence}`
                                 : row.matchSource === 'AI_ASSISTED'
-                                  ? 'AI Suggestion'
-                                  : 'Not Found'}
-                        </div>
-                        <div className="text-xs text-slate-400 mt-0.5">
-                          {row.confidence} {row.uncertain ? '· Uncertain' : ''}
+                                  ? `AI · ${row.confidence}`
+                                  : 'Unresolved'}
                         </div>
                       </td>
-                      <td className="px-4 py-3 min-w-[240px] max-w-[360px]">
-                        <div className="text-slate-100">
+                      <td className="px-3 py-2.5 min-w-[220px] max-w-[340px]">
+                        <div className="text-text font-medium">
                           {row.fittingDescription || row.originalLine}
                         </div>
                         {(row.brand || row.category) && (
-                          <div className="text-xs text-blue-400/90 mt-0.5">
+                          <div className="text-xs text-brand-300 mt-0.5">
                             {[row.brand ? `Brand: ${row.brand}` : '', row.category ? `Category: ${row.category}` : '']
                               .filter(Boolean)
                               .join(' · ')}
                           </div>
                         )}
                         {row.uncertaintyReason && (
-                          <div className="text-xs text-amber-300/90 mt-0.5">
+                          <div className="text-xs text-amber-300 mt-0.5">
                             {row.uncertaintyReason}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono font-medium text-blue-300 whitespace-nowrap">
-                        {row.supplierItemCode || <span className="text-slate-600 font-normal">—</span>}
+                      <td className="px-3 py-2.5 font-mono font-medium text-brand-300 whitespace-nowrap">
+                        {row.supplierItemCode || <span className="text-text-muted font-normal">—</span>}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
                         <input
                           type="number"
                           min="0"
@@ -427,11 +467,11 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                           aria-label={`Client quantity for line ${row.lineNumber}`}
                           value={qty}
                           onChange={(e) => onUpdateRowClientQty(row.lineNumber, e.target.value)}
-                          className="w-20 px-2 py-1 bg-[#090B0F] border border-[#2A3242] rounded text-sm font-mono tabular-nums text-white focus:outline-none focus:border-blue-500"
+                          className="w-20 px-2 py-1 bg-surface-2 border border-line rounded-md text-xs font-mono tabular-nums text-text focus:outline-none focus:border-brand-400"
                         />
                       </td>
                       {canViewPrices && (
-                        <td className="px-4 py-3 whitespace-nowrap text-xs font-mono tabular-nums">
+                        <td className="px-3 py-2.5 whitespace-nowrap text-xs font-mono tabular-nums">
                           <div className="space-y-1">
                             {hp ? (
                               <div className="flex items-center gap-1.5 text-emerald-300">
@@ -442,7 +482,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onOpenQuickPriceEditor(row)}
-                                    className="text-blue-400 hover:underline cursor-pointer"
+                                    className="text-brand-400 hover:underline cursor-pointer"
                                   >
                                     Edit
                                   </button>
@@ -454,30 +494,30 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenQuickPriceEditor(row)}
-                                  className="text-blue-400 hover:underline cursor-pointer"
+                                  className="text-brand-400 hover:underline cursor-pointer"
                                 >
                                   + Set Hazmat price
                                 </button>
                               )
                             )}
                             {mp.unitPrice !== null && (
-                              <div className="text-slate-400">
+                              <div className="text-text-muted">
                                 MN: {mp.currency || 'USD'} {mp.unitPrice.toFixed(2)}/{mp.uom || 'EA'}
                               </div>
                             )}
                           </div>
                         </td>
                       )}
-                      <td className="px-4 py-3 font-mono text-slate-100 whitespace-nowrap">
-                        {row.jachrisCode || <span className="text-slate-600">—</span>}
+                      <td className="px-3 py-2.5 font-mono text-text whitespace-nowrap">
+                        {row.jachrisCode || <span className="text-text-muted">—</span>}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
-                        {row.regularCode || <span className="text-slate-600">—</span>}
+                      <td className="px-3 py-2.5 font-mono text-text-muted whitespace-nowrap">
+                        {row.regularCode || <span className="text-text-muted">—</span>}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
-                        {row.gatesCode || <span className="text-slate-600">—</span>}
+                      <td className="px-3 py-2.5 font-mono text-text-muted whitespace-nowrap">
+                        {row.gatesCode || <span className="text-text-muted">—</span>}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-mono text-text whitespace-nowrap">
                         <div>{row.size || '—'}</div>
                         {analyzeJumpSize({
                           size: row.size,
@@ -490,18 +530,18 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                           description: row.fittingDescription || row.originalLine,
                           connectionType: row.connectionType,
                         }).isJumpSize && (
-                          <div className="text-[11px] font-sans font-medium text-amber-300 mt-0.5">
+                          <div className="text-xs font-sans font-medium text-amber-300 mt-0.5">
                             Jump size
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-text-muted whitespace-nowrap">
                         {row.angle || '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-text-muted whitespace-nowrap">
                         {row.hoseType || '—'}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -519,7 +559,8 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                                 .join(' | ')
                             )
                           }
-                          className="p-1 text-slate-400 hover:text-blue-400 cursor-pointer"
+                          aria-label={`Copy decoded row ${row.lineNumber}`}
+                          className="p-1.5 text-text-muted hover:text-brand-400 cursor-pointer rounded"
                           title="Copy decoded row"
                         >
                           {copiedCode === `ai-${row.lineNumber}` ? (
@@ -533,10 +574,15 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                             type="button"
                             disabled={flaggedRowNumbers.includes(row.lineNumber)}
                             onClick={() => onFlagRow(row)}
-                            className={`p-1 ${
+                            aria-label={
+                              flaggedRowNumbers.includes(row.lineNumber)
+                                ? `Line ${row.lineNumber} flagged`
+                                : `Flag line ${row.lineNumber} for review`
+                            }
+                            className={`p-1.5 rounded ${
                               flaggedRowNumbers.includes(row.lineNumber)
                                 ? 'text-amber-400 cursor-default'
-                                : 'text-slate-400 hover:text-amber-300 cursor-pointer'
+                                : 'text-text-muted hover:text-amber-300 cursor-pointer'
                             }`}
                             title={
                               flaggedRowNumbers.includes(row.lineNumber)
@@ -571,7 +617,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                                 technicalNotes: row.notes,
                               })
                             }
-                            className="text-xs text-blue-400 hover:underline cursor-pointer"
+                            className="text-xs font-medium text-brand-400 hover:underline cursor-pointer"
                           >
                             + Save
                           </button>
@@ -588,3 +634,4 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
     </section>
   );
 };
+

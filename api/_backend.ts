@@ -358,7 +358,7 @@ export async function handleSystemOverview(req: ApiRequest, res: ApiResponse): P
         { method: 'GET', path: '/api/health', access: 'Public' },
         { method: 'POST', path: '/api/ocr', access: 'Active Signed-in User (Bearer)' },
         { method: 'POST', path: '/api/decode-ai', access: 'Active Signed-in User (Bearer)' },
-        { method: 'POST', path: '/api/designer-interpret', access: 'Active Signed-in User (Bearer)' },
+        { method: 'POST', path: '/api/designer-interpret', access: 'Main Admin (Bearer)' },
         { method: 'POST', path: '/api/categorize-fittings', access: 'Admin / Main Admin (Bearer)' },
         { method: 'GET', path: '/api/system-overview', access: 'Main Admin (Bearer)' },
       ],
@@ -812,7 +812,7 @@ function buildFieldSchema(valueSchema: Record<string, unknown>, nullable = true)
 
 export async function handleDesignerInterpret(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    await verifyActiveUserRequest(req);
+    await verifyMainAdminRequest(req);
     const { description, attachment, noSampleAvailable } = parseJsonBody<{
       description?: string;
       attachment?: { mimeType?: string; base64Data?: string; kind?: 'hose' | 'fitting' | 'layline' };

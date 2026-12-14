@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useModalFocusTrap } from '../useModalFocusTrap';
 import {
   ApprovedCombo,
   CrimpSpec,
@@ -52,6 +53,9 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   // Add record quick forms
   const [newHoseForm, setNewHoseForm] = useState({
@@ -272,33 +276,45 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl max-h-[90vh] bg-[#111622] border border-[#2A3346] rounded-xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="data-layer-admin-title"
+        tabIndex={-1}
+        className="w-full max-w-5xl max-h-[90vh] bg-surface-1 border border-line rounded-xl flex flex-col overflow-hidden text-text focus:outline-none"
+      >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#252E40] flex items-center justify-between gap-3 bg-[#0C1019]">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3 bg-surface-0">
           <div className="flex items-center gap-3">
-            <Database className="w-5 h-5 text-blue-400" />
+            <Database className="w-5 h-5 text-brand-400" />
             <div>
-              <h2 className="text-base font-bold text-white">Versioned Data Layer &amp; Policy Admin</h2>
-              <p className="text-xs text-slate-400 font-mono">
+              <h2 id="data-layer-admin-title" className="text-base font-bold text-text">Versioned Data Layer &amp; Policy Admin</h2>
+              <p className="text-xs text-text-muted font-mono tabular-nums">
                 Version: v{dataLayer.version} · Updated: {new Date(dataLayer.updatedAt).toLocaleString()} · Active Role: {userRole}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input ref={fileRef} type="file" accept=".json" onChange={handleImportJson} className="hidden" />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#1A2233] hover:bg-[#232D42] border border-[#2F3B52] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5 text-blue-400" />
+              <Upload className="w-3.5 h-3.5 text-brand-400" />
               Import JSON
             </button>
             <button
               type="button"
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#1A2233] hover:bg-[#232D42] border border-[#2F3B52] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
               Export JSON
@@ -309,7 +325,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                 onUpdateDataLayer(createSampleDataLayer());
                 setInfoMsg('Reset data layer to SAMPLE_DATA (PLACEHOLDER).');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#1A2233] hover:bg-[#232D42] border border-[#2F3B52] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
               Reset Sample
@@ -318,7 +334,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close admin panel"
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-[#1E2636] cursor-pointer"
+              className="p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -337,7 +353,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
             <button
               type="button"
               onClick={handleRetireAllPlaceholders}
-              className="px-2.5 py-1 rounded bg-amber-800/70 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-amber-800/70 hover:bg-amber-700 text-white font-semibold cursor-pointer"
             >
               Retire All Placeholders
             </button>
@@ -345,7 +361,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
         )}
 
         {/* Tabs */}
-        <div className="px-5 pt-3 border-b border-[#252E40] flex flex-wrap gap-2 bg-[#0E131D]">
+        <div className="px-5 pt-3 border-b border-line flex flex-wrap gap-2 bg-surface-0">
           {(
             [
               ['hoses', `Hoses (${dataLayer.hoses.filter((h) => !h.retired).length})`],
@@ -361,8 +377,8 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               onClick={() => setActiveTab(id)}
               className={`px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors cursor-pointer ${
                 activeTab === id
-                  ? 'border-blue-500 text-white bg-[#161D2C]'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-brand-400 text-text bg-surface-1'
+                  : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
               {label}
@@ -387,25 +403,48 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
 
           {activeTab === 'hoses' && (
             <div className="space-y-4">
-              <form onSubmit={handleAddHose} className="p-4 rounded-lg bg-[#161D2C] border border-[#273146] grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
-                <div className="col-span-2 md:col-span-5 font-semibold text-blue-300 flex items-center gap-1.5">
+              <form onSubmit={handleAddHose} className="p-4 rounded-lg bg-surface-0 border border-line grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+                <div className="col-span-full font-semibold text-brand-300 flex items-center gap-1.5">
                   <Plus className="w-3.5 h-3.5" /> Add Verified Hose Record
                 </div>
-                <input placeholder="Part Number *" value={newHoseForm.partNumber} onChange={(e) => setNewHoseForm({ ...newHoseForm, partNumber: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Standard (e.g. EN 856 4SH)" value={newHoseForm.standard} onChange={(e) => setNewHoseForm({ ...newHoseForm, standard: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Dash (e.g. 12)" value={newHoseForm.dashSize} onChange={(e) => setNewHoseForm({ ...newHoseForm, dashSize: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Max WP Bar *" value={newHoseForm.workingPressureBar} onChange={(e) => setNewHoseForm({ ...newHoseForm, workingPressureBar: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="MBR (mm) *" value={newHoseForm.minBendRadiusMm} onChange={(e) => setNewHoseForm({ ...newHoseForm, minBendRadiusMm: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Source Manufacturer *" value={newHoseForm.source} onChange={(e) => setNewHoseForm({ ...newHoseForm, source: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white col-span-2" />
-                <input placeholder="Source Doc & Page *" value={newHoseForm.sourceDoc} onChange={(e) => setNewHoseForm({ ...newHoseForm, sourceDoc: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white col-span-2" />
-                <button type="submit" className="px-3 py-2 rounded bg-blue-600 hover:bg-blue-500 font-semibold text-white cursor-pointer">
-                  Save Hose
-                </button>
+                <div className="space-y-1">
+                  <label htmlFor="dl-hose-part" className="block text-text-muted font-medium">Part Number *</label>
+                  <input id="dl-hose-part" placeholder="e.g. EFH4K-12" value={newHoseForm.partNumber} onChange={(e) => setNewHoseForm({ ...newHoseForm, partNumber: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-hose-std" className="block text-text-muted font-medium">Standard</label>
+                  <input id="dl-hose-std" placeholder="e.g. EN 856 4SH" value={newHoseForm.standard} onChange={(e) => setNewHoseForm({ ...newHoseForm, standard: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-hose-dash" className="block text-text-muted font-medium">Dash Size</label>
+                  <input id="dl-hose-dash" placeholder="e.g. 12" value={newHoseForm.dashSize} onChange={(e) => setNewHoseForm({ ...newHoseForm, dashSize: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-hose-wp" className="block text-text-muted font-medium">Max WP (bar) *</label>
+                  <input id="dl-hose-wp" placeholder="420" value={newHoseForm.workingPressureBar} onChange={(e) => setNewHoseForm({ ...newHoseForm, workingPressureBar: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-hose-mbr" className="block text-text-muted font-medium">Min Bend (mm) *</label>
+                  <input id="dl-hose-mbr" placeholder="280" value={newHoseForm.minBendRadiusMm} onChange={(e) => setNewHoseForm({ ...newHoseForm, minBendRadiusMm: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1 sm:col-span-1 md:col-span-2">
+                  <label htmlFor="dl-hose-source" className="block text-text-muted font-medium">Source Manufacturer *</label>
+                  <input id="dl-hose-source" placeholder="Gates / Manuli" value={newHoseForm.source} onChange={(e) => setNewHoseForm({ ...newHoseForm, source: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1 sm:col-span-1 md:col-span-2">
+                  <label htmlFor="dl-hose-doc" className="block text-text-muted font-medium">Source Doc &amp; Page *</label>
+                  <input id="dl-hose-doc" placeholder="Catalogue p. 14" value={newHoseForm.sourceDoc} onChange={(e) => setNewHoseForm({ ...newHoseForm, sourceDoc: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="flex items-end">
+                  <button type="submit" className="w-full px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg bg-brand-600 hover:bg-brand-700 font-semibold text-white cursor-pointer">
+                    Save Hose
+                  </button>
+                </div>
               </form>
 
-              <div className="overflow-x-auto border border-[#263044] rounded-lg">
+              <div className="overflow-x-auto max-h-[45vh] border border-line rounded-lg">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#182030] text-slate-300">
+                  <thead className="bg-surface-2 text-text-muted sticky top-0 z-10 border-b border-line">
                     <tr>
                       <th className="p-2.5">Part / Series</th>
                       <th className="p-2.5">Std / Dash</th>
@@ -414,23 +453,23 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                       <th className="p-2.5">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#222B3C]">
+                  <tbody className="divide-y divide-line">
                     {dataLayer.hoses.map((h) => (
-                      <tr key={h.id} className={h.retired ? 'opacity-45 bg-[#0C1018]' : ''}>
-                        <td className="p-2.5 font-mono font-semibold text-white">{h.partNumber} ({h.series})</td>
-                        <td className="p-2.5">{h.standard} · -{h.dashSize}</td>
-                        <td className="p-2.5 font-mono">{h.workingPressureBar} / {h.burstPressureBar}</td>
+                      <tr key={h.id} className={h.retired ? 'opacity-45 bg-surface-0' : ''}>
+                        <td className="p-2.5 font-mono font-semibold text-text">{h.partNumber} ({h.series})</td>
+                        <td className="p-2.5 text-text">{h.standard} · -{h.dashSize}</td>
+                        <td className="p-2.5 font-mono tabular-nums text-text">{h.workingPressureBar} / {h.burstPressureBar}</td>
                         <td className="p-2.5">
-                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] mr-1.5 ${h.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
+                          <span className={`px-1.5 py-0.5 rounded font-mono text-xs mr-1.5 ${h.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
                             {h.source}
                           </span>
-                          <span className="text-slate-400">{h.sourceDoc}</span>
+                          <span className="text-text-muted">{h.sourceDoc}</span>
                         </td>
                         <td className="p-2.5">
                           <button
                             type="button"
                             onClick={() => handleToggleRetire('hoses', h.id)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#1B2436] hover:bg-[#26334C] text-slate-200 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
                           >
                             <Archive className="w-3 h-3" />
                             {h.retired ? 'Restore' : 'Retire'}
@@ -445,9 +484,9 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
           )}
 
           {activeTab === 'fittings' && (
-            <div className="overflow-x-auto border border-[#263044] rounded-lg">
+            <div className="overflow-x-auto max-h-[60vh] border border-line rounded-lg">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#182030] text-slate-300">
+                <thead className="bg-surface-2 text-text-muted sticky top-0 z-10 border-b border-line">
                   <tr>
                     <th className="p-2.5">Code / Role</th>
                     <th className="p-2.5">Standard / Thread</th>
@@ -456,14 +495,14 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                     <th className="p-2.5">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#222B3C]">
+                <tbody className="divide-y divide-line">
                   {dataLayer.fittings.map((f) => (
                     <tr key={f.id} className={f.retired ? 'opacity-45' : ''}>
-                      <td className="p-2.5 font-mono font-semibold text-white">{f.manufacturerCode} ({f.role})</td>
-                      <td className="p-2.5">{f.connection.standard} · {f.connection.threadSize} · {f.connection.gender}</td>
-                      <td className="p-2.5 font-mono">-{f.hoseDash || f.connection.dashSize} · {f.ratedPressureBar} bar · ded {f.deductionMm}mm</td>
+                      <td className="p-2.5 font-mono font-semibold text-text">{f.manufacturerCode} ({f.role})</td>
+                      <td className="p-2.5 text-text">{f.connection.standard} · {f.connection.threadSize} · {f.connection.gender}</td>
+                      <td className="p-2.5 font-mono tabular-nums text-text">-{f.hoseDash || f.connection.dashSize} · {f.ratedPressureBar} bar · ded {f.deductionMm}mm</td>
                       <td className="p-2.5">
-                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${f.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
+                        <span className={`px-1.5 py-0.5 rounded font-mono text-xs ${f.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
                           {f.source}
                         </span>
                       </td>
@@ -471,7 +510,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleRetire('fittings', f.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#1B2436] hover:bg-[#26334C] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
                         >
                           <Archive className="w-3 h-3" />
                           {f.retired ? 'Restore' : 'Retire'}
@@ -486,29 +525,47 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
 
           {activeTab === 'combos' && (
             <div className="space-y-4">
-              <form onSubmit={handleAddCombo} className="p-4 rounded-lg bg-[#161D2C] border border-[#273146] grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
-                <select value={newComboForm.hoseId} onChange={(e) => setNewComboForm({ ...newComboForm, hoseId: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white">
-                  {dataLayer.hoses.filter((h) => !h.retired).map((h) => (
-                    <option key={h.id} value={h.id}>{h.partNumber}</option>
-                  ))}
-                </select>
-                <select value={newComboForm.fittingId} onChange={(e) => setNewComboForm({ ...newComboForm, fittingId: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white">
-                  {dataLayer.fittings.filter((f) => !f.retired && f.role === 'hose_end').map((f) => (
-                    <option key={f.id} value={f.id}>{f.manufacturerCode}</option>
-                  ))}
-                </select>
-                <input placeholder="Ferrule ID (opt)" value={newComboForm.ferruleId} onChange={(e) => setNewComboForm({ ...newComboForm, ferruleId: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Rated Bar *" value={newComboForm.assemblyRatedPressureBar} onChange={(e) => setNewComboForm({ ...newComboForm, assemblyRatedPressureBar: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Source *" value={newComboForm.source} onChange={(e) => setNewComboForm({ ...newComboForm, source: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <div className="flex gap-2">
-                  <input placeholder="Source Doc *" value={newComboForm.sourceDoc} onChange={(e) => setNewComboForm({ ...newComboForm, sourceDoc: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white flex-1 min-w-0" />
-                  <button type="submit" className="px-3 py-2 rounded bg-blue-600 hover:bg-blue-500 font-semibold text-white cursor-pointer">Add</button>
+              <form onSubmit={handleAddCombo} className="p-4 rounded-lg bg-surface-0 border border-line grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-hose" className="block text-text-muted font-medium">Hose</label>
+                  <select id="dl-combo-hose" value={newComboForm.hoseId} onChange={(e) => setNewComboForm({ ...newComboForm, hoseId: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text focus:outline-none focus:border-brand-400">
+                    {dataLayer.hoses.filter((h) => !h.retired).map((h) => (
+                      <option key={h.id} value={h.id}>{h.partNumber}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-fit" className="block text-text-muted font-medium">Fitting</label>
+                  <select id="dl-combo-fit" value={newComboForm.fittingId} onChange={(e) => setNewComboForm({ ...newComboForm, fittingId: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text focus:outline-none focus:border-brand-400">
+                    {dataLayer.fittings.filter((f) => !f.retired && f.role === 'hose_end').map((f) => (
+                      <option key={f.id} value={f.id}>{f.manufacturerCode}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-fer" className="block text-text-muted font-medium">Ferrule ID</label>
+                  <input id="dl-combo-fer" placeholder="Optional" value={newComboForm.ferruleId} onChange={(e) => setNewComboForm({ ...newComboForm, ferruleId: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-bar" className="block text-text-muted font-medium">Rated Bar *</label>
+                  <input id="dl-combo-bar" placeholder="350" value={newComboForm.assemblyRatedPressureBar} onChange={(e) => setNewComboForm({ ...newComboForm, assemblyRatedPressureBar: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-src" className="block text-text-muted font-medium">Source *</label>
+                  <input id="dl-combo-src" placeholder="Manufacturer" value={newComboForm.source} onChange={(e) => setNewComboForm({ ...newComboForm, source: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-combo-doc" className="block text-text-muted font-medium">Source Doc *</label>
+                  <div className="flex gap-2">
+                    <input id="dl-combo-doc" placeholder="Chart / p." value={newComboForm.sourceDoc} onChange={(e) => setNewComboForm({ ...newComboForm, sourceDoc: e.target.value })} className="px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400 flex-1 min-w-0" />
+                    <button type="submit" className="px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 font-semibold text-white cursor-pointer">Add</button>
+                  </div>
                 </div>
               </form>
 
-              <div className="overflow-x-auto border border-[#263044] rounded-lg">
+              <div className="overflow-x-auto max-h-[45vh] border border-line rounded-lg">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#182030] text-slate-300">
+                  <thead className="bg-surface-2 text-text-muted sticky top-0 z-10 border-b border-line">
                     <tr>
                       <th className="p-2.5">Hose ID</th>
                       <th className="p-2.5">Fitting ID</th>
@@ -518,16 +575,16 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                       <th className="p-2.5">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#222B3C]">
+                  <tbody className="divide-y divide-line">
                     {dataLayer.approvedCombos.map((c) => (
                       <tr key={c.id} className={c.retired ? 'opacity-45' : ''}>
-                        <td className="p-2.5 font-mono text-white">{c.hoseId}</td>
-                        <td className="p-2.5 font-mono text-white">{c.fittingId}</td>
-                        <td className="p-2.5 font-mono text-slate-300">{c.ferruleId || '—'}</td>
-                        <td className="p-2.5 font-mono font-semibold text-emerald-300">{c.assemblyRatedPressureBar} bar</td>
-                        <td className="p-2.5">{c.source} · <span className="text-slate-400">{c.sourceDoc}</span></td>
+                        <td className="p-2.5 font-mono text-text">{c.hoseId}</td>
+                        <td className="p-2.5 font-mono text-text">{c.fittingId}</td>
+                        <td className="p-2.5 font-mono text-text-muted">{c.ferruleId || '—'}</td>
+                        <td className="p-2.5 font-mono tabular-nums font-semibold text-emerald-300">{c.assemblyRatedPressureBar} bar</td>
+                        <td className="p-2.5 text-text">{c.source} · <span className="text-text-muted">{c.sourceDoc}</span></td>
                         <td className="p-2.5">
-                          <button type="button" onClick={() => handleToggleRetire('approvedCombos', c.id)} className="px-2 py-1 rounded bg-[#1B2436] hover:bg-[#26334C] cursor-pointer">
+                          <button type="button" onClick={() => handleToggleRetire('approvedCombos', c.id)} className="px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer">
                             {c.retired ? 'Restore' : 'Retire'}
                           </button>
                         </td>
@@ -541,31 +598,55 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
 
           {activeTab === 'crimp' && (
             <div className="space-y-4">
-              <form onSubmit={handleAddCrimpSpec} className="p-4 rounded-lg bg-[#161D2C] border border-[#273146] grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
-                <select value={newCrimpForm.hoseId} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, hoseId: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white">
-                  {dataLayer.hoses.filter((h) => !h.retired).map((h) => (
-                    <option key={h.id} value={h.id}>{h.partNumber}</option>
-                  ))}
-                </select>
-                <select value={newCrimpForm.fittingId} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, fittingId: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white">
-                  {dataLayer.fittings.filter((f) => !f.retired && f.role === 'hose_end').map((f) => (
-                    <option key={f.id} value={f.id}>{f.manufacturerCode}</option>
-                  ))}
-                </select>
-                <input placeholder="Die Set *" value={newCrimpForm.dieSet} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, dieSet: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Crimping Machine *" value={newCrimpForm.machine} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, machine: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Crimp OD (mm) *" value={newCrimpForm.crimpDiameterMm} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, crimpDiameterMm: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Tolerance (mm)" value={newCrimpForm.tolMm} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, tolMm: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <input placeholder="Source Manufacturer *" value={newCrimpForm.source} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, source: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white" />
-                <div className="flex gap-2">
-                  <input placeholder="Source Doc *" value={newCrimpForm.sourceDoc} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, sourceDoc: e.target.value })} className="px-2.5 py-2 rounded bg-[#0D111A] border border-[#2B364C] text-white flex-1 min-w-0" />
-                  <button type="submit" className="px-3 py-2 rounded bg-blue-600 hover:bg-blue-500 font-semibold text-white cursor-pointer">Add</button>
+              <form onSubmit={handleAddCrimpSpec} className="p-4 rounded-lg bg-surface-0 border border-line grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-hose" className="block text-text-muted font-medium">Hose</label>
+                  <select id="dl-crimp-hose" value={newCrimpForm.hoseId} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, hoseId: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text focus:outline-none focus:border-brand-400">
+                    {dataLayer.hoses.filter((h) => !h.retired).map((h) => (
+                      <option key={h.id} value={h.id}>{h.partNumber}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-fit" className="block text-text-muted font-medium">Fitting</label>
+                  <select id="dl-crimp-fit" value={newCrimpForm.fittingId} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, fittingId: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text focus:outline-none focus:border-brand-400">
+                    {dataLayer.fittings.filter((f) => !f.retired && f.role === 'hose_end').map((f) => (
+                      <option key={f.id} value={f.id}>{f.manufacturerCode}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-die" className="block text-text-muted font-medium">Die Set *</label>
+                  <input id="dl-crimp-die" placeholder="e.g. 746" value={newCrimpForm.dieSet} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, dieSet: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-machine" className="block text-text-muted font-medium">Crimping Machine *</label>
+                  <input id="dl-crimp-machine" placeholder="e.g. PC707" value={newCrimpForm.machine} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, machine: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-od" className="block text-text-muted font-medium">Crimp OD (mm) *</label>
+                  <input id="dl-crimp-od" placeholder="32.4" value={newCrimpForm.crimpDiameterMm} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, crimpDiameterMm: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-tol" className="block text-text-muted font-medium">Tolerance (mm)</label>
+                  <input id="dl-crimp-tol" placeholder="0.25" value={newCrimpForm.tolMm} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, tolMm: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-src" className="block text-text-muted font-medium">Source Manufacturer *</label>
+                  <input id="dl-crimp-src" placeholder="Gates / Manuli" value={newCrimpForm.source} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, source: e.target.value })} className="w-full px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400" />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="dl-crimp-doc" className="block text-text-muted font-medium">Source Doc *</label>
+                  <div className="flex gap-2">
+                    <input id="dl-crimp-doc" placeholder="Chart / p." value={newCrimpForm.sourceDoc} onChange={(e) => setNewCrimpForm({ ...newCrimpForm, sourceDoc: e.target.value })} className="px-2.5 py-2 rounded-lg bg-surface-2 border border-line text-text placeholder:text-text-muted/75 focus:outline-none focus:border-brand-400 flex-1 min-w-0" />
+                    <button type="submit" className="px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 font-semibold text-white cursor-pointer">Add</button>
+                  </div>
                 </div>
               </form>
 
-              <div className="overflow-x-auto border border-[#263044] rounded-lg">
+              <div className="overflow-x-auto max-h-[45vh] border border-line rounded-lg">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#182030] text-slate-300">
+                  <thead className="bg-surface-2 text-text-muted sticky top-0 z-10 border-b border-line">
                     <tr>
                       <th className="p-2.5">Hose + Fitting</th>
                       <th className="p-2.5">Die / Machine</th>
@@ -574,15 +655,15 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                       <th className="p-2.5">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#222B3C]">
+                  <tbody className="divide-y divide-line">
                     {dataLayer.crimpSpecs.map((c) => (
                       <tr key={c.id} className={c.retired ? 'opacity-45' : ''}>
-                        <td className="p-2.5 font-mono text-white">{c.hoseId} + {c.fittingId} ({c.ferruleId || '—'})</td>
-                        <td className="p-2.5">{c.dieSet} · {c.machine}</td>
-                        <td className="p-2.5 font-mono font-semibold text-amber-300">{c.crimpDiameterMm} ± {c.tolMm} mm</td>
-                        <td className="p-2.5">{c.source} · <span className="text-slate-400">{c.sourceDoc}</span></td>
+                        <td className="p-2.5 font-mono text-text">{c.hoseId} + {c.fittingId} ({c.ferruleId || '—'})</td>
+                        <td className="p-2.5 text-text">{c.dieSet} · {c.machine}</td>
+                        <td className="p-2.5 font-mono tabular-nums font-semibold text-amber-300">{c.crimpDiameterMm} ± {c.tolMm} mm</td>
+                        <td className="p-2.5 text-text">{c.source} · <span className="text-text-muted">{c.sourceDoc}</span></td>
                         <td className="p-2.5">
-                          <button type="button" onClick={() => handleToggleRetire('crimpSpecs', c.id)} className="px-2 py-1 rounded bg-[#1B2436] hover:bg-[#26334C] cursor-pointer">
+                          <button type="button" onClick={() => handleToggleRetire('crimpSpecs', c.id)} className="px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer">
                             {c.retired ? 'Restore' : 'Retire'}
                           </button>
                         </td>
@@ -595,14 +676,14 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
           )}
 
           {activeTab === 'policy' && (
-            <div className="p-5 rounded-lg bg-[#161D2C] border border-[#273146] space-y-4">
+            <div className="p-5 rounded-lg bg-surface-0 border border-line space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-blue-400" />
+                  <h3 className="text-sm font-bold text-text flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-brand-400" />
                     approved_combinations_only Policy
                   </h3>
-                  <p className="text-xs text-slate-300 mt-1">
+                  <p className="text-xs text-text-muted mt-1">
                     Default ON: Blocks any hose + fitting (+ ferrule) combination not listed in ApprovedCombo (R-APP-01 Fail).
                     When switched to Supervisor Override Allowed, an Approver with a typed justification may apply a logged override (capping readiness at Compatible until a proof test is recorded).
                   </p>
@@ -623,7 +704,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                         : 'OFF — Supervisor Override Allowed'}
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs bg-[#0E131D] border border-[#2C364D] text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs bg-surface-2 border border-line text-text-muted">
                       <Lock className="w-3.5 h-3.5" />
                       Admin role required to toggle (Current: {policy.approved_combinations_only ? 'ON' : 'OFF'})
                     </span>

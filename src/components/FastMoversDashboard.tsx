@@ -72,14 +72,14 @@ export function getStockAlertBadgeClasses(status: StockAlertStatus): string {
     case 'ADEQUATE':
       return 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/60';
     default:
-      return 'bg-slate-800/70 text-slate-400 border border-slate-700/70';
+      return 'bg-surface-2 text-text-muted border border-line';
   }
 }
 
 export function getFastMoverBadgeClasses(status: StockItemRecord['fastMoverStatus']): string {
   return status === 'FAST MOVER'
-    ? 'bg-blue-950/80 text-blue-300 border border-blue-700/70'
-    : 'bg-slate-800/70 text-slate-400 border border-slate-700/70';
+    ? 'bg-brand-950/70 text-brand-300 border border-brand-700/70'
+    : 'bg-surface-2 text-text-muted border border-line';
 }
 
 interface TableRowEntry {
@@ -115,20 +115,20 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
   const rows = rowsData.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   return (
-    <section className="bg-[#12161F] border border-[#222834] rounded-lg overflow-hidden">
-      <div className="px-4 sm:px-5 py-3.5 border-b border-[#222834] flex flex-wrap items-center justify-between gap-2 bg-[#0E1118]">
+    <section className="bg-surface-1 border border-line rounded-lg overflow-hidden">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-surface-0">
         <div>
           <h2 className="text-base font-semibold text-white">{title}</h2>
-          <p className="text-sm text-slate-400">{subtitle}</p>
+          <p className="text-sm text-text-muted">{subtitle}</p>
         </div>
-        <div className="text-sm font-mono tabular-nums text-blue-300">
+        <div className="text-sm font-mono tabular-nums text-brand-300">
           {rowsData.length.toLocaleString()} items
         </div>
       </div>
 
       <ScrollableContainer direction="both" maxHeightClass="max-h-[32rem]">
         <table className="w-max min-w-full text-left text-sm border-collapse">
-          <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+          <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
             <tr>
               <th className="px-4 py-3 font-medium whitespace-nowrap">Item Code</th>
               <th className="px-4 py-3 font-medium whitespace-nowrap">Description</th>
@@ -144,10 +144,10 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
               <th className="px-4 py-3 font-medium whitespace-nowrap">Stock Alert &amp; Replenish</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1D2330]">
+          <tbody className="divide-y divide-line">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={10} className="px-4 py-8 text-center text-text-muted">
                   No stock items match the active filters in this group.
                 </td>
               </tr>
@@ -159,12 +159,12 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
                   className="hover:bg-white/[0.03] transition-colors cursor-pointer"
                 >
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="font-mono font-semibold text-blue-300">
+                    <div className="font-mono font-semibold text-brand-300">
                       {item.itemCode || <span className="text-amber-400">(Missing)</span>}
                     </div>
                     {item.supplierItemCode &&
                       item.supplierItemCode.toUpperCase() !== item.itemCode.toUpperCase() && (
-                        <div className="text-xs font-mono text-sky-400/90">
+                        <div className="text-xs font-mono text-brand-300">
                           Hazmat: {item.supplierItemCode}
                         </div>
                       )}
@@ -174,14 +174,14 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
                   </td>
                   <td className="px-4 py-3 max-w-[340px]">
                     <div className="text-slate-100 truncate" title={item.description}>
-                      {item.description || <span className="text-slate-500">—</span>}
+                      {item.description || <span className="text-text-muted">—</span>}
                     </div>
-                    <div className="text-xs text-slate-400 truncate">
+                    <div className="text-xs text-text-muted truncate">
                       {item.mainCategory} · {item.subcategory}
                     </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-200">
-                    {normalizeBrandName(item.brand) || <span className="text-slate-600">—</span>}
+                    {normalizeBrandName(item.brand) || <span className="text-text-muted">—</span>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-white">
                     {item.avgMonthlyDemand.toLocaleString(undefined, {
@@ -202,7 +202,7 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
                       {item.qtyOnHand.toLocaleString()}
                     </div>
                     {clientMeta && clientMeta.monthsOfCover !== null && (
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-text-muted">
                         {clientMeta.monthsOfCover} mo cover
                       </div>
                     )}
@@ -257,7 +257,7 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
       </ScrollableContainer>
 
       {totalPages > 1 && (
-        <div className="px-4 py-3 border-t border-[#222834] bg-[#0E1118] flex items-center justify-between text-sm text-slate-400">
+        <div className="px-4 py-3 border-t border-line bg-surface-0 flex items-center justify-between text-sm text-text-muted">
           <span className="tabular-nums">
             Page {safePage + 1} of {totalPages}
           </span>
@@ -266,7 +266,7 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
               type="button"
               disabled={safePage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-2 hover:bg-line text-slate-200 border border-line rounded disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" /> Prev
             </button>
@@ -274,7 +274,7 @@ const FastMoverTableSection: React.FC<StockTableSectionProps> = ({
               type="button"
               disabled={safePage + 1 >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-2 hover:bg-line text-slate-200 border border-line rounded disabled:opacity-40 cursor-pointer"
             >
               Next <ChevronRight className="w-4 h-4" />
             </button>
@@ -482,9 +482,9 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
 
   if (!canViewFastMovers) {
     return (
-      <div className="max-w-lg mx-auto mt-12 bg-[#12161F] border border-[#252C3A] rounded-lg p-6 space-y-2.5">
+      <div className="max-w-lg mx-auto mt-12 bg-surface-1 border border-line rounded-lg p-6 space-y-2.5">
         <h2 className="text-lg font-semibold text-white">Fast Movers Restricted</h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-text-muted">
           Fast Movers and item pricing data are restricted to Admin and Main Admin accounts.
         </p>
       </div>
@@ -506,10 +506,10 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-white tracking-tight flex items-center gap-2.5">
-            <Flame className="w-6 h-6 text-blue-400" />
+            <Flame className="w-6 h-6 text-brand-400" />
             Fast Movers &amp; Stock Replenishment
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-text-muted mt-1">
             Strict threshold rules: Hydraulic hoses &gt; {fastMoverSettings.hoseThreshold}/mo ·
             Fittings, couplings, accessories &amp; components &gt;{' '}
             {fastMoverSettings.fittingComponentThreshold}/mo
@@ -535,9 +535,9 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
             <button
               type="button"
               onClick={onOpenThresholdSettings}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-slate-200 border border-line rounded-md cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4 text-blue-400" />
+              <SlidersHorizontal className="w-4 h-4 text-brand-400" />
               Configure Thresholds
             </button>
           )}
@@ -547,7 +547,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => exportClientRestockReportToCsv(clientAnalysis.items)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-slate-200 border border-line rounded-md cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Export Restock CSV
@@ -555,7 +555,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => exportClientRestockReportToExcel(clientAnalysis.items)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white rounded-md cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Export Restock (.xlsx)
@@ -567,7 +567,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
                 type="button"
                 disabled={stockItems.length === 0}
                 onClick={() => exportFastMoversToCsv(stockItems)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-[#181D28] hover:bg-[#202736] text-slate-200 border border-[#2A3242] rounded-md disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-slate-200 border border-line rounded-md disabled:opacity-40 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Export Fast Movers CSV
@@ -576,7 +576,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
                 type="button"
                 disabled={stockItems.length === 0}
                 onClick={() => exportFastMoversToExcel(stockItems)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-md disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white rounded-md disabled:opacity-40 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Export Excel (.xlsx)
@@ -606,7 +606,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
 
       {/* Client Stock Upload Summary & Quick Restock Banner */}
       {clientAnalysis && (
-        <div className="p-4 sm:p-5 bg-[#0E1522] border border-emerald-700/50 rounded-lg space-y-4">
+        <div className="p-4 sm:p-5 bg-surface-1 border border-emerald-700/50 rounded-lg space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <div className="p-2 bg-emerald-950/70 border border-emerald-700/60 rounded-md shrink-0">
@@ -640,7 +640,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
                   type="button"
                   disabled={syncingToFirestore}
                   onClick={() => void handleApplyClientStockToFirestore()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
                 >
                   {syncingToFirestore ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -653,7 +653,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleClearClientFile}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#181D28] hover:bg-[#222938] text-slate-200 border border-[#2A3242] rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-slate-200 border border-line rounded-md cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Return to Master Stock
@@ -673,40 +673,40 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
 
           {/* Client Restock Metrics Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Needs Restocking</div>
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Needs Restocking</div>
               <div className="text-lg font-bold font-mono text-orange-300 tabular-nums">
                 {clientAnalysis.summary.needsRestockingCount.toLocaleString()}
               </div>
             </div>
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Out of Stock (Critical)</div>
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Out of Stock (Critical)</div>
               <div className="text-lg font-bold font-mono text-red-300 tabular-nums">
                 {clientAnalysis.summary.criticalCount.toLocaleString()}
               </div>
             </div>
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Below Min (Reorder)</div>
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Below Min (Reorder)</div>
               <div className="text-lg font-bold font-mono text-amber-300 tabular-nums">
                 {(
                   clientAnalysis.summary.reorderCount + clientAnalysis.summary.lowStockCount
                 ).toLocaleString()}
               </div>
             </div>
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Fast Movers Low</div>
-              <div className="text-lg font-bold font-mono text-blue-300 tabular-nums">
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Fast Movers Low</div>
+              <div className="text-lg font-bold font-mono text-brand-300 tabular-nums">
                 {clientAnalysis.summary.fastMoversNeedingRestockCount.toLocaleString()}
               </div>
             </div>
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Units to Restock</div>
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Units to Restock</div>
               <div className="text-lg font-bold font-mono text-white tabular-nums">
                 +{clientAnalysis.summary.totalRecommendedUnits.toLocaleString()}
               </div>
             </div>
-            <div className="p-2.5 bg-[#090B0F] border border-[#222834] rounded">
-              <div className="text-slate-400">Adequate Stock</div>
+            <div className="p-2.5 bg-surface-0 border border-line rounded">
+              <div className="text-text-muted">Adequate Stock</div>
               <div className="text-lg font-bold font-mono text-emerald-300 tabular-nums">
                 {clientAnalysis.summary.adequateCount.toLocaleString()}
               </div>
@@ -742,7 +742,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   clientScope === btn.id
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-[#090B0F] text-slate-300 hover:text-white border border-[#252D3D]'
+                    : 'bg-surface-0 text-slate-300 hover:text-white border border-line'
                 }`}
               >
                 {btn.label}
@@ -754,67 +754,67 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
 
       {/* 6 Dynamic KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div className="p-4 bg-[#12161F] border border-blue-900/50 rounded-lg">
-          <div className="flex items-center justify-between text-xs font-medium text-blue-300 uppercase tracking-wider">
+        <div className="p-4 bg-surface-1 border border-line border-t-2 border-t-brand-400/60 rounded-lg">
+          <div className="flex items-center justify-between text-xs font-medium text-brand-300 uppercase tracking-wider">
             <span>Fast-Moving Hoses</span>
-            <TrendingUp className="w-4 h-4 text-blue-400" />
+            <TrendingUp className="w-4 h-4 text-brand-400" />
           </div>
           <div className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
             {kpis.totalFastMovingHoses.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-text-muted">
             Demand &gt; {fastMoverSettings.hoseThreshold} / mo
           </div>
         </div>
 
-        <div className="p-4 bg-[#12161F] border border-blue-900/50 rounded-lg">
-          <div className="flex items-center justify-between text-xs font-medium text-blue-300 uppercase tracking-wider">
+        <div className="p-4 bg-surface-1 border border-line border-t-2 border-t-brand-400/60 rounded-lg">
+          <div className="flex items-center justify-between text-xs font-medium text-brand-300 uppercase tracking-wider">
             <span>Fast-Moving Fittings</span>
-            <Layers className="w-4 h-4 text-blue-400" />
+            <Layers className="w-4 h-4 text-brand-400" />
           </div>
           <div className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
             {kpis.totalFastMovingFittings.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-text-muted">
             Demand &gt; {fastMoverSettings.fittingComponentThreshold} / mo
           </div>
         </div>
 
-        <div className="p-4 bg-[#12161F] border border-blue-900/50 rounded-lg">
-          <div className="flex items-center justify-between text-xs font-medium text-blue-300 uppercase tracking-wider">
+        <div className="p-4 bg-surface-1 border border-line border-t-2 border-t-brand-400/60 rounded-lg">
+          <div className="flex items-center justify-between text-xs font-medium text-brand-300 uppercase tracking-wider">
             <span>Fast-Moving Components</span>
-            <Flame className="w-4 h-4 text-blue-400" />
+            <Flame className="w-4 h-4 text-brand-400" />
           </div>
           <div className="mt-2 text-2xl font-bold text-white font-mono tabular-nums">
             {kpis.totalFastMovingComponents.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-text-muted">
             Demand &gt; {fastMoverSettings.fittingComponentThreshold} / mo
           </div>
         </div>
 
-        <div className="p-4 bg-[#12161F] border border-[#222834] rounded-lg">
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="p-4 bg-surface-1 border border-line rounded-lg">
+          <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Non-Fast-Moving
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-100 font-mono tabular-nums">
             {kpis.totalNonFastMovingItems.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">At or below threshold</div>
+          <div className="mt-1 text-xs text-text-muted">At or below threshold</div>
         </div>
 
-        <div className="p-4 bg-[#12161F] border border-[#222834] rounded-lg">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-400 uppercase tracking-wider">
+        <div className="p-4 bg-surface-1 border border-line rounded-lg">
+          <div className="flex items-center justify-between text-xs font-medium text-text-muted uppercase tracking-wider">
             <span>Zero Monthly Demand</span>
-            <PackageX className="w-4 h-4 text-slate-500" />
+            <PackageX className="w-4 h-4 text-text-muted" />
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-200 font-mono tabular-nums">
             {kpis.itemsWithZeroMonthlyDemand.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">Avg Mth Deman = 0</div>
+          <div className="mt-1 text-xs text-text-muted">Avg Mth Deman = 0</div>
         </div>
 
-        <div className="p-4 bg-[#12161F] border border-orange-900/60 rounded-lg">
+        <div className="p-4 bg-surface-1 border border-orange-900/60 rounded-lg">
           <div className="flex items-center justify-between text-xs font-medium text-orange-300 uppercase tracking-wider">
             <span>Needs Replenishment</span>
             <AlertTriangle className="w-4 h-4 text-orange-400" />
@@ -822,28 +822,28 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
           <div className="mt-2 text-2xl font-bold text-orange-300 font-mono tabular-nums">
             {kpis.itemsRequiringReplenishment.toLocaleString()}
           </div>
-          <div className="mt-1 text-xs text-slate-400">Critical, Reorder &amp; Low Stock</div>
+          <div className="mt-1 text-xs text-text-muted">Critical, Reorder &amp; Low Stock</div>
         </div>
       </div>
 
       {/* Filters & Search Bar */}
-      <div className="p-4 bg-[#12161F] border border-[#222834] rounded-lg space-y-3">
+      <div className="p-4 bg-surface-1 border border-line rounded-lg space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="lg:col-span-2 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Item Code, Hazmat Code, Description, or Brand..."
-              className="w-full pl-9 pr-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              className="w-full pl-9 pr-3 py-2 bg-surface-0 border border-line rounded-md text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-400"
             />
           </div>
 
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | StockMainCategory)}
-            className="px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 bg-surface-0 border border-line rounded-md text-sm text-white focus:outline-none focus:border-brand-400"
           >
             <option value="ALL">All categories</option>
             {STOCK_MAIN_CATEGORIES.map((c) => (
@@ -856,7 +856,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
           <select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            className="px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 bg-surface-0 border border-line rounded-md text-sm text-white focus:outline-none focus:border-brand-400"
           >
             <option value="ALL">All brands ({brands.length})</option>
             {brands.map((b) => (
@@ -869,7 +869,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
           <select
             value={alertFilter}
             onChange={(e) => setAlertFilter(e.target.value as FastMoversFilterAlert)}
-            className="px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white focus:outline-none focus:border-blue-500"
+            className="px-3 py-2 bg-surface-0 border border-line rounded-md text-sm text-white focus:outline-none focus:border-brand-400"
           >
             <option value="ALL">All stock statuses</option>
             <option value="NEEDS_REPLENISHMENT">Requiring replenishment (All alerts)</option>
@@ -888,21 +888,21 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
                 type="checkbox"
                 checked={showFastMoversOnly}
                 onChange={(e) => setShowFastMoversOnly(e.target.checked)}
-                className="accent-blue-600"
+                className="accent-brand-600"
               />
               Show Fast Movers only
             </label>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-text-muted">
               Color guide: <span className="text-red-400 font-medium">Red = Critical</span> ·{' '}
               <span className="text-orange-400 font-medium">Orange = Reorder / Low stock</span> ·{' '}
               <span className="text-emerald-400 font-medium">Green = Adequate</span> ·{' '}
-              <span className="text-blue-400 font-medium">Blue = Fast mover</span>
+              <span className="text-brand-400 font-medium">Blue = Fast mover</span>
             </span>
           </div>
 
           <div className="flex items-center gap-2.5">
             {!isClientMode && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-text-muted">
                 <PackageCheck className="w-3.5 h-3.5 text-emerald-400" />
                 Upload a client CSV/Excel stock file to check restocking
               </span>
@@ -910,7 +910,7 @@ export const FastMoversDashboard: React.FC<FastMoversDashboardProps> = ({
             <select
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
-              className="px-2.5 py-1.5 bg-[#090B0F] border border-[#262D3B] rounded text-sm text-slate-200"
+              className="px-2.5 py-1.5 bg-surface-0 border border-line rounded text-sm text-slate-200"
             >
               <option value={15}>15 rows / page</option>
               <option value={25}>25 rows / page</option>

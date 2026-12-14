@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  AlertOctagon,
+  AlertTriangle,
   ArrowDownUp,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Edit2,
   Eye,
   FileSpreadsheet,
+  Flame,
   Plus,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -26,6 +33,9 @@ interface FittingsCatalogueProps {
   defaultPageSize: number;
   isAdmin: boolean;
   canViewFastMovers?: boolean;
+  loading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   onAddFitting: () => void;
   onViewFitting: (record: FittingRecord) => void;
   onEditFitting: (record: FittingRecord) => void;
@@ -101,22 +111,46 @@ function getFittingCategory(f: FittingRecord): string {
   });
 }
 
-function getStatusTextClass(status: string): string {
+function getStatusDisplay(status: string): {
+  textClass: string;
+  icon: React.ReactNode;
+} {
   switch (status) {
     case 'CRITICAL':
-      return 'text-red-400';
+      return {
+        textClass: 'text-red-400',
+        icon: <AlertOctagon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     case 'REORDER':
-      return 'text-orange-400';
+      return {
+        textClass: 'text-amber-300',
+        icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     case 'LOW STOCK':
-      return 'text-amber-400';
+      return {
+        textClass: 'text-amber-400',
+        icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     case 'ADEQUATE':
-      return 'text-emerald-400';
+      return {
+        textClass: 'text-emerald-400',
+        icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     case 'FAST MOVER':
-      return 'text-blue-400';
+      return {
+        textClass: 'text-brand-400',
+        icon: <Flame className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     case 'REVIEW':
-      return 'text-amber-300';
+      return {
+        textClass: 'text-amber-300',
+        icon: <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      };
     default:
-      return 'text-slate-400';
+      return {
+        textClass: 'text-text-muted',
+        icon: null,
+      };
   }
 }
 
@@ -127,6 +161,9 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   defaultPageSize,
   isAdmin,
   canViewFastMovers = true,
+  loading = false,
+  errorMessage = null,
+  onRetry,
   onAddFitting,
   onViewFitting,
   onEditFitting,
@@ -146,6 +183,8 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   const [pageSize, setPageSize] = useState(defaultPageSize || 25);
   const [page, setPage] = useState(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [editingStockItem, setEditingStockItem] = useState<StockItemRecord | null>(null);
 
   useEffect(() => {
@@ -332,6 +371,14 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     brandFilter !== 'ALL' ||
     statusFilter !== 'ALL';
 
+  const resetFilters = () => {
+    setSearchQuery('');
+    setCategoryFilter('ALL');
+    setBrandFilter('ALL');
+    setStatusFilter('ALL');
+    setPage(0);
+  };
+
   // Filter + Sort
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -428,24 +475,38 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
     }
   };
 
+  const handleDeleteRow = async (fitting: FittingRecord) => {
+    setDeletingId(fitting.id);
+    setActionError(null);
+    try {
+      await onDeleteFitting(fitting);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to delete fitting record.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const renderDash = (val: string, mono = false) =>
     val && val.trim() ? (
-      <span className={mono ? 'font-mono text-slate-200' : 'text-slate-200'}>{val}</span>
+      <span className={mono ? 'font-mono text-text' : 'text-text'}>{val}</span>
     ) : (
-      <span className="text-slate-600">—</span>
+      <span className="text-text-muted">—</span>
     );
 
   const totalUnifiedCount = catalogue.length + unlinkedStockItems.length;
+  const isInitialLoading = loading && scopeRows.length === 0;
 
   return (
     <div className="space-y-5 min-w-0 w-full">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[#1E2430]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-line">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-display font-semibold text-text tracking-tight">
             Catalogue
           </h1>
-          <p className="text-sm text-slate-400 mt-1 tabular-nums">
+          <p className="text-sm text-text-muted mt-1 tabular-nums">
             {totalUnifiedCount.toLocaleString()} unified items ·{' '}
             {catalogue.length.toLocaleString()} fittings &amp; hoses ·{' '}
             {stockItems.length.toLocaleString()} ERP stock records
@@ -456,16 +517,20 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
           <button
             type="button"
             onClick={onOpenImportExport}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-200 bg-[#12161F] hover:bg-[#1A202D] border border-[#262D3B] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isAdmin
+                ? 'text-text bg-surface-1 hover:bg-surface-2 border border-line'
+                : 'text-white bg-brand-600 hover:bg-brand-700'
+            }`}
           >
-            <FileSpreadsheet className="w-4 h-4 text-slate-400" />
+            <FileSpreadsheet className={`w-4 h-4 ${isAdmin ? 'text-text-muted' : ''}`} />
             Import / Export
           </button>
           {isAdmin && (
             <button
               type="button"
               onClick={onAddFitting}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Add fitting
@@ -474,8 +539,47 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
         </div>
       </div>
 
+      {/* Explicit Load / Action Error State */}
+      {(errorMessage || actionError) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-red-950/40 border border-red-800/70 rounded-lg text-sm text-red-200"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{actionError || errorMessage}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {errorMessage && onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry
+              </button>
+            )}
+            {actionError && (
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                aria-label="Dismiss catalogue error"
+                className="p-1.5 text-red-300 hover:text-white rounded-md cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Unified Scope Switcher */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-[#222834]">
+      <div
+        role="tablist"
+        aria-label="Catalogue scopes"
+        className="flex items-center gap-1 border-b border-line overflow-x-auto"
+      >
         {(
           [
             { id: 'ALL', label: 'All Items', count: totalUnifiedCount },
@@ -489,22 +593,24 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => {
                 setScopeTab(tab.id);
                 setCategoryFilter('ALL');
                 setBrandFilter('ALL');
                 setPage(0);
               }}
-              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[44px] px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-brand-400 text-text'
+                  : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`ml-2 font-mono text-xs tabular-nums ${
-                  active ? 'text-blue-400' : 'text-slate-500'
+                  active ? 'text-brand-400' : 'text-text-muted'
                 }`}
               >
                 {tab.count.toLocaleString()}
@@ -514,91 +620,112 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
         })}
       </div>
 
-      {/* Unified Search & Filter Row */}
-      <div className="bg-[#12161F] border border-[#222834] rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
+      {/* Unified Search & Filter Bar */}
+      <div className="bg-surface-1 border border-line rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 min-w-0">
-          <div className="lg:col-span-2 relative min-w-0">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setPage(0);
-              }}
-              placeholder="Search code, Jachris, Gates, Regular, brand, size, or description..."
-              className="w-full pl-9 pr-8 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
+          <div className="lg:col-span-2 min-w-0">
+            <label htmlFor="catalogue-search" className="block text-xs font-medium text-text-muted mb-1">
+              Search codes or descriptions
+            </label>
+            <div className="relative min-w-0">
+              <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="catalogue-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
                   setPage(0);
                 }}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+                placeholder="Jachris, Gates, Regular, brand, size..."
+                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-9 py-2 bg-surface-2 border border-line rounded-md text-sm text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setPage(0);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-text-muted hover:text-text rounded cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <select
-            value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
-              setPage(0);
-            }}
-            aria-label="Filter by category"
-            className="w-full min-w-0 px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-slate-200 focus:outline-none focus:border-blue-500"
-          >
-            <option value="ALL">All categories ({categories.length})</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0">
+            <label htmlFor="catalogue-category-filter" className="block text-xs font-medium text-text-muted mb-1">
+              Category
+            </label>
+            <select
+              id="catalogue-category-filter"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(0);
+              }}
+              className="w-full min-h-[44px] sm:min-h-0 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text focus:outline-none focus:border-brand-400 cursor-pointer"
+            >
+              <option value="ALL">All categories ({categories.length})</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <select
-            value={brandFilter}
-            onChange={(e) => {
-              setBrandFilter(e.target.value);
-              setPage(0);
-            }}
-            aria-label="Filter by brand"
-            className="w-full min-w-0 px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-slate-200 focus:outline-none focus:border-blue-500"
-          >
-            <option value="ALL">All brands ({brands.length})</option>
-            {brands.map((br) => (
-              <option key={br} value={br}>
-                {br} ({(brandCounts.get(br) || 0).toLocaleString()})
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0">
+            <label htmlFor="catalogue-brand-filter" className="block text-xs font-medium text-text-muted mb-1">
+              Brand
+            </label>
+            <select
+              id="catalogue-brand-filter"
+              value={brandFilter}
+              onChange={(e) => {
+                setBrandFilter(e.target.value);
+                setPage(0);
+              }}
+              className="w-full min-h-[44px] sm:min-h-0 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text focus:outline-none focus:border-brand-400 cursor-pointer"
+            >
+              <option value="ALL">All brands ({brands.length})</option>
+              {brands.map((br) => (
+                <option key={br} value={br}>
+                  {br} ({(brandCounts.get(br) || 0).toLocaleString()})
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as StatusFilter);
-              setPage(0);
-            }}
-            aria-label="Filter by status"
-            className="w-full min-w-0 px-3 py-2 bg-[#090B0F] border border-[#262D3B] rounded-md text-sm text-slate-200 focus:outline-none focus:border-blue-500"
-          >
-            <option value="ALL">All stock statuses</option>
-            {canViewFastMovers && <option value="FAST MOVER">Fast Movers</option>}
-            <option value="CRITICAL">Critical (Zero Stock)</option>
-            <option value="REORDER">Reorder (Below Min)</option>
-            <option value="LOW STOCK">Low Stock</option>
-            <option value="ADEQUATE">Adequate</option>
-            <option value="UNCLASSIFIED">Unclassified</option>
-          </select>
+          <div className="min-w-0">
+            <label htmlFor="catalogue-status-filter" className="block text-xs font-medium text-text-muted mb-1">
+              Stock status
+            </label>
+            <select
+              id="catalogue-status-filter"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as StatusFilter);
+                setPage(0);
+              }}
+              className="w-full min-h-[44px] sm:min-h-0 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text focus:outline-none focus:border-brand-400 cursor-pointer"
+            >
+              <option value="ALL">All stock statuses</option>
+              {canViewFastMovers && <option value="FAST MOVER">Fast Movers</option>}
+              <option value="CRITICAL">Critical (Zero Stock)</option>
+              <option value="REORDER">Reorder (Below Min)</option>
+              <option value="LOW STOCK">Low Stock</option>
+              <option value="ADEQUATE">Adequate</option>
+              <option value="UNCLASSIFIED">Unclassified</option>
+            </select>
+          </div>
         </div>
 
         {hasActiveFilter && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1D2330] text-sm text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-line text-sm text-text-muted">
             <span className="tabular-nums">
               {filteredRows.length.toLocaleString()} matching record(s)
               {categoryFilter !== 'ALL' ? ` · ${categoryFilter}` : ''}
@@ -607,14 +734,8 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setCategoryFilter('ALL');
-                setBrandFilter('ALL');
-                setStatusFilter('ALL');
-                setPage(0);
-              }}
-              className="text-sm font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+              onClick={resetFilters}
+              className="text-sm font-medium text-brand-400 hover:text-brand-300 cursor-pointer"
             >
               Reset filters
             </button>
@@ -623,19 +744,19 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       </div>
 
       {/* Unified Catalogue Table */}
-      <div className="bg-[#12161F] border border-[#222834] rounded-lg overflow-hidden min-w-0">
+      <div className="bg-surface-1 border border-line rounded-lg overflow-hidden min-w-0">
         <ScrollableContainer direction="both" maxHeightClass="max-h-[65vh]">
           <table className="w-max min-w-full text-left text-sm border-collapse">
-            <thead className="bg-[#0B0E14] text-slate-400 border-b border-[#222834] sticky top-0 z-10">
+            <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
               <tr>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort('primaryCode')}
-                    className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 hover:text-text cursor-pointer"
                   >
                     Item / Primary Code
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Brand</th>
@@ -643,10 +764,10 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('regularCode')}
-                    className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 hover:text-text cursor-pointer"
                   >
                     Regular Code
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Gates Code</th>
@@ -655,56 +776,112 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSort('category')}
-                    className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 hover:text-text cursor-pointer"
                   >
                     Category
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort('size')}
-                    className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 hover:text-text cursor-pointer"
                   >
                     Size
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap text-right">
                   <button
                     type="button"
                     onClick={() => handleSort('qtyOnHand')}
-                    className="inline-flex items-center justify-end gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center justify-end gap-1 hover:text-text cursor-pointer"
                   >
                     On Hand
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap text-right">
                   <button
                     type="button"
                     onClick={() => handleSort('avgDemand')}
-                    className="inline-flex items-center justify-end gap-1 hover:text-white cursor-pointer"
+                    className="inline-flex items-center justify-end gap-1 hover:text-text cursor-pointer"
                   >
                     Avg Demand
-                    <ArrowDownUp className="w-3 h-3" />
+                    <ArrowDownUp className="w-3.5 h-3.5" />
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2330]">
-              {displayedRows.length === 0 ? (
+            <tbody className="divide-y divide-line">
+              {isInitialLoading ? (
+                Array.from({ length: 8 }).map((_, idx) => (
+                  <tr key={`skeleton-${idx}`} aria-hidden="true">
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-32 bg-surface-2 rounded animate-pulse" />
+                      <div className="h-3 w-48 bg-surface-2/70 rounded animate-pulse mt-1.5" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-20 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-24 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-24 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-24 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-28 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-12 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-12 bg-surface-2 rounded animate-pulse ml-auto" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-16 bg-surface-2 rounded animate-pulse ml-auto" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-20 bg-surface-2 rounded animate-pulse" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-4 w-20 bg-surface-2 rounded animate-pulse ml-auto" />
+                    </td>
+                  </tr>
+                ))
+              ) : displayedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center space-y-1.5">
-                    <div className="text-base text-slate-300 font-medium">
-                      No matching catalogue records found
+                  <td colSpan={11} className="px-4 py-12 text-center space-y-2.5">
+                    <div className="text-base text-text font-medium">
+                      {hasActiveFilter
+                        ? 'No matching catalogue records found'
+                        : scopeTab === 'NEEDS_REVIEW'
+                          ? 'No items currently require review'
+                          : 'No records available in this scope yet'}
                     </div>
-                    <div className="text-sm text-slate-500">
-                      Adjust your search, scope tab, or import a stock sheet via Import / Export.
+                    <div className="text-sm text-text-muted max-w-md mx-auto">
+                      {hasActiveFilter
+                        ? 'Try clearing or broadening your search query, category, brand, or stock status filter.'
+                        : 'Import a fittings or stock sheet via Import / Export or switch to another scope tab.'}
                     </div>
+                    {hasActiveFilter && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="px-3.5 py-2 text-xs font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer"
+                        >
+                          Reset filters
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -717,31 +894,39 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                         : row.requiresReview
                           ? 'REVIEW'
                           : '';
+                  const statusDisplay = statusLabel ? getStatusDisplay(statusLabel) : null;
 
                   return (
                     <tr
                       key={row.rowKey}
+                      tabIndex={0}
                       onClick={() => handleRowClick(row)}
-                      className="hover:bg-white/[0.03] transition-colors cursor-pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleRowClick(row);
+                        }
+                      }}
+                      className="hover:bg-surface-2 focus-visible:outline-none focus-visible:bg-surface-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 transition-colors cursor-pointer"
                     >
                       <td className="px-4 py-3 max-w-[340px]">
                         <div className="flex items-center gap-2 whitespace-nowrap">
                           <span
                             className={`font-mono font-medium ${
-                              row.jachrisCode ? 'text-blue-400' : 'text-sky-300'
+                              row.jachrisCode ? 'text-brand-400' : 'text-brand-300'
                             }`}
                           >
                             {row.primaryCode}
                           </span>
                           {row.stockItemCode && row.stockItemCode !== row.primaryCode && (
-                            <span className="font-mono text-xs text-slate-400">
+                            <span className="font-mono text-xs text-text-muted">
                               · {row.stockItemCode}
                             </span>
                           )}
                         </div>
                         {row.description && (
                           <div
-                            className="text-xs text-slate-400 truncate mt-0.5"
+                            className="text-xs text-text-muted truncate mt-0.5"
                             title={row.description}
                           >
                             {row.description}
@@ -759,9 +944,9 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                         {renderDash(row.supplierItemCode, true)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-slate-200">{row.category}</div>
+                        <div className="text-text">{row.category}</div>
                         {row.subcategory && row.subcategory !== row.category && (
-                          <div className="text-xs text-slate-400">{row.subcategory}</div>
+                          <div className="text-xs text-text-muted">{row.subcategory}</div>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -771,43 +956,44 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                           code: row.primaryCode || row.supplierItemCode || row.gatesCode || row.regularCode,
                           description: row.description,
                         }).isJumpSize && (
-                          <div className="text-[11px] font-medium text-amber-300 mt-0.5">
-                            Jump size
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 mt-0.5">
+                            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Jump size</span>
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-right font-mono tabular-nums text-slate-200">
+                      <td className="px-4 py-3 whitespace-nowrap text-right font-mono tabular-nums text-text">
                         {row.qtyOnHand !== null ? (
                           row.qtyOnHand.toLocaleString()
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-text-muted">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-right font-mono tabular-nums text-slate-200">
+                      <td className="px-4 py-3 whitespace-nowrap text-right font-mono tabular-nums text-text">
                         {row.avgMonthlyDemand !== null ? (
                           `${row.avgMonthlyDemand.toFixed(1)}/mo`
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-text-muted">—</span>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex flex-col">
-                          {statusLabel ? (
+                        <div className="flex flex-col gap-0.5">
+                          {statusLabel && statusDisplay ? (
                             <span
-                              className={`text-xs font-semibold uppercase tracking-wide ${getStatusTextClass(
-                                statusLabel
-                              )}`}
+                              className={`inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide ${statusDisplay.textClass}`}
                             >
-                              {statusLabel}
+                              {statusDisplay.icon}
+                              <span>{statusLabel}</span>
                             </span>
                           ) : (
-                            <span className="text-slate-600">—</span>
+                            <span className="text-text-muted">—</span>
                           )}
                           {canViewFastMovers &&
                             row.fastMoverStatus === 'FAST MOVER' &&
                             statusLabel !== 'FAST MOVER' && (
-                              <span className="text-[11px] font-medium text-blue-400">
-                                FAST MOVER
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-400">
+                                <Flame className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>FAST MOVER</span>
                               </span>
                             )}
                         </div>
@@ -815,13 +1001,15 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                       <td
                         className="px-4 py-3 whitespace-nowrap text-right"
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
                           {row.fitting && (
                             <button
                               type="button"
                               onClick={() => onViewFitting(row.fitting!)}
-                              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/5 rounded cursor-pointer"
+                              aria-label={`View fitting details for ${row.primaryCode}`}
+                              className="p-2 text-text-muted hover:text-text hover:bg-surface-2 rounded-md cursor-pointer"
                               title="View fitting details"
                             >
                               <Eye className="w-4 h-4" />
@@ -831,7 +1019,12 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingStockItem(row.stock!)}
-                              className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-white/5 rounded cursor-pointer"
+                              aria-label={
+                                isAdmin
+                                  ? `Classify or map stock codes for ${row.primaryCode}`
+                                  : `Inspect stock item ${row.primaryCode}`
+                              }
+                              className="p-2 text-text-muted hover:text-brand-300 hover:bg-surface-2 rounded-md cursor-pointer"
                               title={isAdmin ? 'Classify / map stock codes' : 'Inspect stock item'}
                             >
                               <SlidersHorizontal className="w-4 h-4" />
@@ -842,32 +1035,43 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onEditFitting(row.fitting!)}
-                                className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-white/5 rounded cursor-pointer"
+                                aria-label={`Edit fitting ${row.primaryCode}`}
+                                className="p-2 text-text-muted hover:text-brand-400 hover:bg-surface-2 rounded-md cursor-pointer"
                                 title="Edit fitting"
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
-                              {confirmDeleteId === row.fitting.id ? (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await onDeleteFitting(row.fitting!);
-                                    setConfirmDeleteId(null);
-                                  }}
-                                  className="px-2 py-1 text-xs bg-red-600 hover:bg-red-500 text-white rounded cursor-pointer"
-                                >
-                                  Confirm
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(row.fitting!.id)}
-                                  className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-white/5 rounded cursor-pointer"
-                                  title="Delete fitting"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
+                              <span className="ml-1 pl-1.5 border-l border-line inline-flex items-center gap-1">
+                                {confirmDeleteId === row.fitting.id ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={deletingId === row.fitting.id}
+                                      onClick={() => void handleDeleteRow(row.fitting!)}
+                                      className="px-2.5 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded-md cursor-pointer"
+                                    >
+                                      {deletingId === row.fitting.id ? 'Deleting...' : 'Confirm'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                      className="px-2 py-1.5 text-xs text-text-muted hover:text-text rounded-md cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(row.fitting!.id)}
+                                    aria-label={`Delete fitting ${row.primaryCode}`}
+                                    className="p-2 text-red-400/80 hover:text-red-300 hover:bg-red-950/40 rounded-md cursor-pointer"
+                                    title="Delete fitting"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </span>
                             </>
                           )}
                         </div>
@@ -881,16 +1085,17 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
         </ScrollableContainer>
 
         {/* Pagination Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#222834] bg-[#0E1219] text-sm text-slate-400">
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-line bg-surface-0 text-sm text-text-muted">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="catalogue-page-size">Rows per page:</label>
             <select
+              id="catalogue-page-size"
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
                 setPage(0);
               }}
-              className="px-2.5 py-1 bg-[#090B0F] border border-[#262D3B] rounded text-slate-200 focus:outline-none focus:border-blue-500"
+              className="min-h-[40px] sm:min-h-0 px-2.5 py-1 bg-surface-1 border border-line rounded-md text-text focus:outline-none focus:border-brand-400 cursor-pointer"
             >
               <option value={25}>25</option>
               <option value={50}>50</option>
@@ -911,19 +1116,19 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
               type="button"
               disabled={safePage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#12161F] hover:bg-[#1B2230] border border-[#262D3B] rounded text-slate-200 disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 bg-surface-1 hover:bg-surface-2 border border-line rounded-md text-text disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               Previous
             </button>
-            <span className="tabular-nums text-slate-300">
+            <span className="tabular-nums text-text px-1">
               {safePage + 1} / {totalPages}
             </span>
             <button
               type="button"
               disabled={safePage + 1 >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#12161F] hover:bg-[#1B2230] border border-[#262D3B] rounded text-slate-200 disabled:opacity-40 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 bg-surface-1 hover:bg-surface-2 border border-line rounded-md text-text disabled:opacity-40 cursor-pointer"
             >
               Next
               <ChevronRight className="w-4 h-4" />

@@ -114,7 +114,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
             }}
             aria-label="Scroll left"
             title="Scroll left"
-            className="shrink-0 w-7 h-7 flex items-center justify-center bg-[#12161F] hover:bg-[#1C2331] border border-[#262D3B] rounded text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+            className="shrink-0 w-7 h-7 flex items-center justify-center bg-surface-1 hover:bg-surface-2 border border-line rounded text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -144,7 +144,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
             }}
             aria-label="Scroll right"
             title="Scroll right"
-            className="shrink-0 w-7 h-7 flex items-center justify-center bg-[#12161F] hover:bg-[#1C2331] border border-[#262D3B] rounded text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+            className="shrink-0 w-7 h-7 flex items-center justify-center bg-surface-1 hover:bg-surface-2 border border-line rounded text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -169,7 +169,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
         </div>
 
         {showVerticalRail && (
-          <div className="shrink-0 w-7 bg-[#0E1219] border-l border-[#222834] flex flex-col items-center justify-between py-1 select-none">
+          <div className="shrink-0 w-7 bg-surface-0 border-l border-line flex flex-col items-center justify-between py-1 select-none">
             <button
               type="button"
               disabled={!scrollState.canUp}
@@ -185,12 +185,12 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
               }}
               aria-label="Scroll up"
               title="Scroll up"
-              className="w-5 h-6 flex items-center justify-center rounded bg-[#151B26] hover:bg-[#212A3A] border border-[#262D3B] text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+              className="w-5 h-6 flex items-center justify-center rounded bg-surface-1 hover:bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
 
-            <div className="w-0.5 flex-1 my-1.5 bg-[#1C2230] rounded-full" aria-hidden="true" />
+            <div className="w-0.5 flex-1 my-1.5 bg-line rounded-full" aria-hidden="true" />
 
             <button
               type="button"
@@ -207,7 +207,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
               }}
               aria-label="Scroll down"
               title="Scroll down"
-              className="w-5 h-6 flex items-center justify-center rounded bg-[#151B26] hover:bg-[#212A3A] border border-[#262D3B] text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+              className="w-5 h-6 flex items-center justify-center rounded bg-surface-1 hover:bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -216,7 +216,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
       </div>
 
       {showHorizontalBar && (
-        <div className="shrink-0 h-7 bg-[#0E1219] border-t border-[#222834] flex items-center justify-between px-1 gap-2 select-none">
+        <div className="shrink-0 h-7 bg-surface-0 border-t border-line flex items-center justify-between px-1 gap-2 select-none">
           <button
             type="button"
             disabled={!scrollState.canLeft}
@@ -232,12 +232,12 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
             }}
             aria-label="Scroll left"
             title="Scroll left"
-            className="w-6 h-5 flex items-center justify-center rounded bg-[#151B26] hover:bg-[#212A3A] border border-[#262D3B] text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+            className="w-6 h-5 flex items-center justify-center rounded bg-surface-1 hover:bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
 
-          <div className="h-0.5 flex-1 bg-[#1C2230] rounded-full" aria-hidden="true" />
+          <div className="h-0.5 flex-1 bg-line rounded-full" aria-hidden="true" />
 
           <button
             type="button"
@@ -254,7 +254,7 @@ export const ScrollableContainer: React.FC<ScrollableContainerProps> = ({
             }}
             aria-label="Scroll right"
             title="Scroll right"
-            className="w-6 h-5 flex items-center justify-center rounded bg-[#151B26] hover:bg-[#212A3A] border border-[#262D3B] text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
+            className="w-6 h-5 flex items-center justify-center rounded bg-surface-1 hover:bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-30 cursor-pointer disabled:cursor-default transition-colors"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>

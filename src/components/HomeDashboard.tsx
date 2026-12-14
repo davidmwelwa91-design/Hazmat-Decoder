@@ -1356,22 +1356,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   return (
     <div className="space-y-6 min-w-0 w-full">
-      {/* Header matching Home dashboard */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[#1E2430]">
+      {/* Compact Workshop Desk Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-line">
         <div>
-          <div className="text-sm text-slate-400 mb-1 tabular-nums">{todayFormatted}</div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">Fittings catalogue</h1>
-          <p className="text-base text-slate-400 mt-1">
-            Look up any fitting by its item, regular or supplier code.
+          <div className="text-xs font-mono uppercase tracking-wider text-text-muted mb-1 tabular-nums">
+            {todayFormatted}
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-display font-semibold text-text tracking-tight">
+            Parts &amp; Code Desk
+          </h1>
+          <p className="text-sm text-text-muted mt-0.5">
+            Translate brand codes, verify thread specs, and decode requisition sheets.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {isAdmin && stats.sampleCount > 0 && (
             <button
               type="button"
               onClick={() => onOpenImportModal()}
-              className="px-3.5 py-2 text-sm font-medium text-amber-300 bg-amber-950/30 hover:bg-amber-950/50 border border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 text-sm font-medium text-amber-300 bg-amber-950/30 hover:bg-amber-950/50 border border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Import Softr Catalogue
             </button>
@@ -1379,34 +1383,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <button
             type="button"
             onClick={onBrowseFittings}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Browse Catalogue
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 text-brand-400" />
           </button>
         </div>
       </div>
 
-      {/* Four Dynamic Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {statCards.map((card) => (
-          <div
-            key={card.label}
-            className="bg-[#12161F] border border-[#222834] rounded-lg px-5 py-4 min-w-0"
-          >
-            <div className="text-sm font-medium text-slate-400">{card.label}</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
-              {statsLoading ? (
-                <span className="inline-block w-14 h-7 bg-[#1D2330] rounded animate-pulse" />
-              ) : (
-                card.value.toLocaleString()
-              )}
-            </div>
-            <div className="mt-1 text-xs text-slate-500 leading-snug">{card.sub}</div>
-          </div>
-        ))}
-      </div>
-
+      {/* Hero: Single-Code Lookup */}
       <SingleCodeDecoderPanel
         singleQuery={singleQuery}
         onSingleQueryChange={setSingleQuery}
@@ -1426,6 +1411,28 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         onOpenFittingDetail={onOpenFittingDetail}
         onOpenAddFitting={onOpenAddFitting}
       />
+
+      {/* Quiet Catalogue Statistics Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {statCards.map((card) => (
+          <div
+            key={card.label}
+            className="bg-surface-1 border border-line border-t-2 border-t-brand-400/50 rounded-lg px-4 py-3.5 min-w-0"
+          >
+            <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+              {card.label}
+            </div>
+            <div className="mt-1.5 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-text">
+              {statsLoading ? (
+                <span className="inline-block w-14 h-7 bg-surface-2 rounded animate-pulse" />
+              ) : (
+                card.value.toLocaleString()
+              )}
+            </div>
+            <div className="mt-1 text-xs text-text-muted leading-snug">{card.sub}</div>
+          </div>
+        ))}
+      </div>
 
       <OrderBatchDecoderPanel
         orderText={orderText}
