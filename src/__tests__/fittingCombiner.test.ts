@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { solveFittingCombination } from '../lib/designer/fittingCombiner';
+import {
+  createConnectingFitting,
+  evaluateCustomFittingChain,
+  solveFittingCombination,
+} from '../lib/designer/fittingCombiner';
 import { autoConfigureHoseAssembly } from '../lib/designer/hoseAutoConfigurator';
 import { createSampleDataLayer } from '../data/designerDataLayer';
 import { DesignerInventoryContext } from '../lib/designer/stockMatcher';
@@ -192,5 +196,91 @@ describe('Fitting Combination & In-Between Connection Solver', () => {
     expect(res.endA.isDirectConnection).toBe(false);
     expect(res.endA.inBetweenSolution).not.toBeNull();
     expect(res.bomRows.some((r) => r.role === 'End A Adapter / Reducer')).toBe(true);
+  });
+
+  it('validates a 3-fitting custom chain cleanly across all 4 joints', () => {
+    const f1 = createConnectingFitting(
+      { standard: 'NPT', dashSize: '16', gender: 'MALE' },
+      { standard: 'NPT', dashSize: '12', gender: 'FEMALE' },
+      dummyCtx,
+      { labelHint: 'Stage 1 Reducer' }
+    );
+    const f2 = createConnectingFitting(
+      { standard: 'NPT', dashSize: '12', gender: 'MALE' },
+      { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+      dummyCtx,
+      { labelHint: 'Stage 2 Adapter' }
+    );
+    const f3 = createConnectingFitting(
+      { standard: 'JIC_37', dashSize: '12', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+      dummyCtx,
+      { geometry: '90°', labelHint: 'Stage 3 90° Elbow' }
+    );
+
+    const evalRes = evaluateCustomFittingChain(
+      { standard: 'NPT', dashSize: '16', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '12', gender: 'FEMALE' },
+      [f1, f2, f3],
+      dummyCtx,
+      200
+    );
+
+    expect(evalRes.stepCount).toBe(3);
+    expect(evalRes.joints).toHaveLength(4);
+    expect(evalRes.joints.every((j) => j.status === 'GREEN')).toBe(true);
+    expect(evalRes.solution.verdict).toBe('GREEN');
+    expect(evalRes.solution.leakPointsCount).toBe(4);
+    expect(evalRes.solution.components).toHaveLength(3);
+  });
+
+  it('catches mid-chain mismatch and computes pressure bottleneck across 4 fittings', () => {
+    const f1 = createConnectingFitting(
+      { standard: 'NPT', dashSize: '16', gender: 'MALE' },
+      { standard: 'NPT', dashSize: '12', gender: 'FEMALE' },
+      dummyCtx
+    );
+    const badMid = createConnectingFitting(
+      { standard: 'BSPP', dashSize: '12', gender: 'MALE' },
+      { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+      dummyCtx
+    );
+    const f3 = createConnectingFitting(
+      { standard: 'JIC_37', dashSize: '12', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '08', gender: 'MALE' },
+      dummyCtx
+    );
+    const f4 = createConnectingFitting(
+      { standard: 'JIC_37', dashSize: '08', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '08', gender: 'MALE' },
+      dummyCtx,
+      { geometry: '45°' }
+    );
+
+    const evalRes = evaluateCustomFittingChain(
+      { standard: 'NPT', dashSize: '16', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '08', gender: 'FEMALE' },
+      [f1, badMid, f3, f4],
+      dummyCtx,
+      200
+    );
+
+    expect(evalRes.solution.verdict).toBe('RED');
+    expect(evalRes.joints[1].status).toBe('RED');
+    expect(evalRes.joints[1].message).toContain('NPT');
+    expect(evalRes.joints[1].message).toContain('BSPP');
+    expect(evalRes.solution.leakPointsCount).toBe(5);
+  });
+
+  it('offers a 3-piece staged chain alternative when bridging large dash + standard changes', () => {
+    const sol = solveFittingCombination(
+      { standard: 'NPT', dashSize: '24', gender: 'FEMALE' },
+      { standard: 'JIC_37', dashSize: '08', gender: 'FEMALE' },
+      dummyCtx,
+      200
+    );
+
+    expect(sol.alternatives && sol.alternatives.length > 0).toBe(true);
+    expect(sol.alternatives?.[0].components.length).toBe(3);
   });
 });

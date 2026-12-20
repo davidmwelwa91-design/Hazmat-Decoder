@@ -40,6 +40,10 @@ export class ErrorBoundary extends React.Component<
       }
 
       const isQuota = isFirestoreQuotaError(this.state.message);
+      const isChunkError =
+        /failed to fetch dynamically imported module|loading chunk|importing a module script failed/i.test(
+          this.state.message
+        );
 
       return (
         <div className="min-h-screen bg-surface-0 text-text flex items-center justify-center p-6">
@@ -47,7 +51,11 @@ export class ErrorBoundary extends React.Component<
             <div className="flex items-center gap-3 text-amber-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h1 className="text-lg font-semibold text-text">
-                {isQuota ? 'Firestore Daily Quota Limit Reached' : 'Application Error'}
+                {isQuota
+                  ? 'Firestore Daily Quota Limit Reached'
+                  : isChunkError
+                    ? 'Update Available / View Failed to Load'
+                    : 'Application Error'}
               </h1>
             </div>
 
@@ -77,6 +85,10 @@ export class ErrorBoundary extends React.Component<
                   </a>
                 </div>
               </div>
+            ) : isChunkError ? (
+              <p className="text-sm text-text leading-relaxed">
+                A view could not be loaded because the app was just updated or the connection was briefly interrupted. Reload the application to fetch the latest version.
+              </p>
             ) : (
               <p className="text-sm text-text leading-relaxed break-words">{parsedDetail}</p>
             )}

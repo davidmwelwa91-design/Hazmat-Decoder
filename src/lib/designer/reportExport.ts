@@ -12,7 +12,7 @@ import { StockItemRecord } from '../../types/fitting';
 import { analyzeFailureDescription } from './fittingIdentifier';
 import { resolveStockItemForFitting, resolveStockItemForHose } from './stockMatcher';
 
-const APP_LOGO_ASSET_URL = '/assets/aistudio/1001578713_096a57aa.png';
+const APP_LOGO_ASSET_URL = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);

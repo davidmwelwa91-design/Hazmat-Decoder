@@ -109,7 +109,7 @@ export interface HazmatLogoImage {
   height: number;
 }
 
-const HAZMAT_LOGO_ASSET_URL = '/assets/aistudio/1001578713_096a57aa.png';
+const HAZMAT_LOGO_ASSET_URL = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
 
 function sanitizeCsvTextCell(value: string): string {
   if (/^[=+\t\r@]/.test(value)) {

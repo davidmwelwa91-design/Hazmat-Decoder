@@ -103,31 +103,46 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
 import type { AdminPanelTab } from './components/AdminPanelModal';
 
-const FittingsCatalogue = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(() =>
+    factory().catch(async (firstErr) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      try {
+        return await factory();
+      } catch {
+        throw firstErr;
+      }
+    })
+  );
+}
+
+const FittingsCatalogue = lazyWithRetry(() =>
   import('./components/FittingsCatalogue').then((m) => ({ default: m.FittingsCatalogue }))
 );
-const ThreadGuide = lazy(() =>
+const ThreadGuide = lazyWithRetry(() =>
   import('./components/ThreadGuide').then((m) => ({ default: m.ThreadGuide }))
 );
-const FastMoversDashboard = lazy(() =>
+const FastMoversDashboard = lazyWithRetry(() =>
   import('./components/FastMoversDashboard').then((m) => ({ default: m.FastMoversDashboard }))
 );
-const InventoryAnalytics = lazy(() =>
+const InventoryAnalytics = lazyWithRetry(() =>
   import('./components/InventoryAnalytics').then((m) => ({ default: m.InventoryAnalytics }))
 );
-const FittingFormModal = lazy(() =>
+const FittingFormModal = lazyWithRetry(() =>
   import('./components/FittingFormModal').then((m) => ({ default: m.FittingFormModal }))
 );
-const FittingDetailModal = lazy(() =>
+const FittingDetailModal = lazyWithRetry(() =>
   import('./components/FittingDetailModal').then((m) => ({ default: m.FittingDetailModal }))
 );
-const ImportExportModal = lazy(() =>
+const ImportExportModal = lazyWithRetry(() =>
   import('./components/ImportExportModal').then((m) => ({ default: m.ImportExportModal }))
 );
-const AdminPanelModal = lazy(() =>
+const AdminPanelModal = lazyWithRetry(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
 );
-const HoseDesignerWorkspace = lazy(() =>
+const HoseDesignerWorkspace = lazyWithRetry(() =>
   import('./components/designer/HoseDesignerWorkspace').then((m) => ({
     default: m.HoseDesignerWorkspace,
   }))
@@ -148,7 +163,8 @@ type NavTab =
   | 'fast-movers'
   | 'analytics';
 
-const APP_LOGO_PATH = '/assets/aistudio/1001578713_096a57aa.png';
+const APP_LOGO_PATH = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
+const APP_ICON_PATH = '/src/assets/images/hydraforge_icon_1797743641949.jpg';
 const APP_NAME = 'HydraForge';
 const APP_TAGLINE = 'Engineer. Configure. Connect';
 const APP_DESCRIPTION = 'Intelligent Hydraulic Hose & Fittings Designer';
@@ -1633,13 +1649,13 @@ function AppShell() {
       {/* Brand Lockup */}
       <div className="shrink-0 px-4 py-4 border-b border-line flex items-center gap-3">
         {!logoFailed ? (
-          <div className="w-14 h-10 bg-surface-0 rounded-lg border border-line overflow-hidden flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 bg-surface-0 rounded-lg border border-line overflow-hidden flex items-center justify-center shrink-0">
             <img
-              src={APP_LOGO_PATH}
+              src={APP_ICON_PATH}
               alt="HydraForge Logo"
               referrerPolicy="no-referrer"
               onError={() => setLogoFailed(true)}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-cover"
             />
           </div>
         ) : (
@@ -1877,13 +1893,13 @@ function AppShell() {
       <header className="lg:hidden flex items-center justify-between px-4 py-2 bg-surface-1 border-b border-line sticky top-0 z-40">
         <div className="flex items-center gap-2.5 min-w-0">
           {!logoFailed && (
-            <div className="h-8 bg-surface-0 rounded-md border border-line overflow-hidden flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 bg-surface-0 rounded-md border border-line overflow-hidden flex items-center justify-center shrink-0">
               <img
-                src={APP_LOGO_PATH}
+                src={APP_ICON_PATH}
                 alt="HydraForge"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
-                className="h-full w-auto object-contain"
+                className="w-full h-full object-cover"
               />
             </div>
           )}
@@ -2023,13 +2039,13 @@ function AppShell() {
           {!authReady ? (
             <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
               {!logoFailed ? (
-                <div className="bg-surface-1 rounded-lg border border-line mb-4 overflow-hidden inline-flex items-center justify-center">
+                <div className="bg-surface-0 rounded-lg border border-line mb-4 overflow-hidden inline-flex items-center justify-center">
                   <img
                     src={APP_LOGO_PATH}
                     alt="HydraForge Logo"
                     referrerPolicy="no-referrer"
                     onError={() => setLogoFailed(true)}
-                    className="h-24 w-auto object-contain"
+                    className="h-28 w-auto object-contain"
                   />
                 </div>
               ) : (
@@ -2068,7 +2084,7 @@ function AppShell() {
                       alt="HydraForge Logo"
                       referrerPolicy="no-referrer"
                       onError={() => setLogoFailed(true)}
-                      className="h-16 w-auto object-contain"
+                      className="h-20 w-auto object-contain"
                     />
                   </div>
                 )}

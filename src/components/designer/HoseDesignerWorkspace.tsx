@@ -15,12 +15,14 @@ import {
   Layers,
   Link as LinkIcon,
   PackageCheck,
+  Plus,
   RefreshCw,
   RotateCw,
   Ruler,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { FittingRecord, HazmatStockRecord, StockItemRecord } from '../../types/fitting';
@@ -69,8 +71,13 @@ import {
   exportWorkbenchReportToPdf,
 } from '../../lib/designer/reportExport';
 import {
+  createConnectingFitting,
+  CustomFittingChainEvaluation,
+  evaluateCustomFittingChain,
   FittingCombinationSolution,
+  FittingComponentItem,
   FittingSideSpec,
+  seedCustomChainFromSolution,
   solveFittingCombination,
 } from '../../lib/designer/fittingCombiner';
 import {
@@ -78,6 +85,7 @@ import {
   AutoHoseConfigResult,
 } from '../../lib/designer/hoseAutoConfigurator';
 import { VisualAssemblyCanvas } from './VisualAssemblyCanvas';
+import { FittingCombinationSvg } from './FittingCombinationSvg';
 import { DataLayerAdminModal } from './DataLayerAdminModal';
 import { StampedAssistantModal } from './StampedAssistantModal';
 import { ThreadGaugeReferenceModal } from './ThreadGaugeReferenceModal';
@@ -192,6 +200,13 @@ const QUICK_FITTING_PRESETS = [
     sideA: { standard: 'NPT' as ThreadStandardKey, dashSize: '08', gender: 'MALE' as const, geometry: 'Straight' as const },
     sideB: { standard: 'BSPP' as ThreadStandardKey, dashSize: '08', gender: 'FEMALE' as const, geometry: 'Straight' as const },
     pressureBar: 200,
+  },
+  {
+    label: '3-Piece Chain: 1" NPT → -12 JIC 90°',
+    sideA: { standard: 'NPT' as ThreadStandardKey, dashSize: '16', gender: 'FEMALE' as const, geometry: 'Straight' as const },
+    sideB: { standard: 'JIC_37' as ThreadStandardKey, dashSize: '12', gender: 'FEMALE' as const, geometry: 'Straight' as const },
+    pressureBar: 240,
+    buildThreePiece: true as const,
   },
 ];
 
@@ -975,10 +990,186 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
     geometry: 'Straight',
   });
   const [fittingPressureBar, setFittingPressureBar] = useState<number>(350);
+  const [useCustomChain, setUseCustomChain] = useState<boolean>(false);
+  const [customChain, setCustomChain] = useState<FittingComponentItem[]>([]);
+  const [showAddFittingForm, setShowAddFittingForm] = useState<boolean>(false);
+  const [draftEndA, setDraftEndA] = useState<FittingSideSpec>({
+    standard: 'JIC_37',
+    dashSize: '12',
+    gender: 'FEMALE',
+  });
+  const [draftEndB, setDraftEndB] = useState<FittingSideSpec>({
+    standard: 'JIC_37',
+    dashSize: '10',
+    gender: 'MALE',
+  });
+  const [draftGeometry, setDraftGeometry] = useState<ComponentGeometryAngle>('Straight');
+  const [draftPartNumber, setDraftPartNumber] = useState<string>('');
 
-  const fittingSolution: FittingCombinationSolution = useMemo(() => {
+  const autoFittingSolution: FittingCombinationSolution = useMemo(() => {
     return solveFittingCombination(sideA, sideB, inventoryContext, fittingPressureBar);
   }, [sideA, sideB, inventoryContext, fittingPressureBar]);
+
+  const customChainEval: CustomFittingChainEvaluation | null = useMemo(() => {
+    if (!useCustomChain) return null;
+    return evaluateCustomFittingChain(sideA, sideB, customChain, inventoryContext, fittingPressureBar);
+  }, [useCustomChain, sideA, sideB, customChain, inventoryContext, fittingPressureBar]);
+
+  const fittingSolution: FittingCombinationSolution = customChainEval
+    ? customChainEval.solution
+    : autoFittingSolution;
+
+  const flipGender = (g: FittingSideSpec['gender']): FittingSideSpec['gender'] => {
+    if (g === 'MALE') return 'FEMALE';
+    if (g === 'FEMALE') return 'MALE';
+    return 'FLANGE_HEAD';
+  };
+
+  const primeDraftFromChainTail = (items: FittingComponentItem[], baseSideA: FittingSideSpec) => {
+    const tailSpec: FittingSideSpec =
+      items.length > 0 && items[items.length - 1].sideBSpec
+        ? items[items.length - 1].sideBSpec!
+        : baseSideA;
+    const nextIn: FittingSideSpec = {
+      standard: tailSpec.standard,
+      dashSize: tailSpec.dashSize,
+      gender: isFlangeStandard(tailSpec.standard) ? 'FLANGE_HEAD' : flipGender(tailSpec.gender),
+    };
+    setDraftEndA(nextIn);
+    setDraftEndB({
+      standard: nextIn.standard,
+      dashSize: nextIn.dashSize,
+      gender: isFlangeStandard(nextIn.standard) ? 'FLANGE_HEAD' : flipGender(nextIn.gender),
+    });
+    setDraftGeometry('Straight');
+    setDraftPartNumber('');
+  };
+
+  const handleLoadAutoIntoCustom = () => {
+    const seeded = seedCustomChainFromSolution(autoFittingSolution, sideA, sideB);
+    setCustomChain(seeded);
+    setUseCustomChain(true);
+    primeDraftFromChainTail(seeded, sideA);
+  };
+
+  const handleAddCustomFitting = (
+    end1: FittingSideSpec,
+    end2: FittingSideSpec,
+    geometry: ComponentGeometryAngle,
+    partNumber?: string,
+    labelHint?: string
+  ) => {
+    const item = createConnectingFitting(end1, end2, inventoryContext, {
+      geometry,
+      partNumber,
+      labelHint,
+    });
+    setCustomChain((prev) => {
+      const next = [...prev, item];
+      primeDraftFromChainTail(next, sideA);
+      return next;
+    });
+    setUseCustomChain(true);
+  };
+
+  const handleQuickAddBlock = (kind: 'REDUCER' | 'CONVERTER' | 'NIPPLE' | 'UNION' | 'ELBOW90' | 'ELBOW45' | 'BULKHEAD' | 'FLANGE') => {
+    const tailSpec: FittingSideSpec =
+      customChain.length > 0 && customChain[customChain.length - 1].sideBSpec
+        ? customChain[customChain.length - 1].sideBSpec!
+        : sideA;
+    const inStd = tailSpec.standard;
+    const inDash = tailSpec.dashSize;
+    const inGender: FittingSideSpec['gender'] = isFlangeStandard(inStd) ? 'FLANGE_HEAD' : flipGender(tailSpec.gender);
+
+    if (kind === 'REDUCER') {
+      const nextDashNum = Math.max(4, cleanDashNum(inDash) - 4);
+      handleAddCustomFitting(
+        { standard: inStd, dashSize: inDash, gender: inGender },
+        { standard: inStd, dashSize: padDash(nextDashNum), gender: isFlangeStandard(inStd) ? 'FLANGE_HEAD' : 'MALE' },
+        'Straight',
+        undefined,
+        'Reducer'
+      );
+    } else if (kind === 'CONVERTER') {
+      handleAddCustomFitting(
+        { standard: inStd, dashSize: inDash, gender: inGender },
+        { standard: sideB.standard, dashSize: inDash, gender: isFlangeStandard(sideB.standard) ? 'FLANGE_HEAD' : flipGender(sideB.gender) },
+        'Straight',
+        undefined,
+        'Adapter'
+      );
+    } else if (kind === 'NIPPLE') {
+      const std = isFlangeStandard(inStd) ? 'JIC_37' : inStd;
+      handleAddCustomFitting(
+        { standard: std, dashSize: inDash, gender: 'MALE' },
+        { standard: std, dashSize: inDash, gender: 'MALE' },
+        'Straight',
+        undefined,
+        'Hex Nipple'
+      );
+    } else if (kind === 'UNION') {
+      const std = isFlangeStandard(inStd) ? 'JIC_37' : inStd;
+      handleAddCustomFitting(
+        { standard: std, dashSize: inDash, gender: 'FEMALE' },
+        { standard: std, dashSize: inDash, gender: 'FEMALE' },
+        'Straight',
+        undefined,
+        'Swivel Union'
+      );
+    } else if (kind === 'ELBOW90' || kind === 'ELBOW45') {
+      handleAddCustomFitting(
+        { standard: inStd, dashSize: inDash, gender: inGender },
+        { standard: inStd, dashSize: inDash, gender: isFlangeStandard(inStd) ? 'FLANGE_HEAD' : flipGender(inGender) },
+        kind === 'ELBOW90' ? '90°' : '45°',
+        undefined,
+        kind === 'ELBOW90' ? '90° Elbow' : '45° Elbow'
+      );
+    } else if (kind === 'BULKHEAD') {
+      handleAddCustomFitting(
+        { standard: inStd, dashSize: inDash, gender: inGender },
+        { standard: inStd, dashSize: inDash, gender: isFlangeStandard(inStd) ? 'FLANGE_HEAD' : 'MALE' },
+        'Bulkhead',
+        undefined,
+        'Bulkhead'
+      );
+    } else {
+      const flStd: ThreadStandardKey = inStd === 'SAE_FLANGE_61' ? 'SAE_FLANGE_61' : 'SAE_FLANGE_62';
+      handleAddCustomFitting(
+        { standard: flStd, dashSize: inDash, gender: 'FLANGE_HEAD' },
+        { standard: flStd, dashSize: inDash, gender: 'FLANGE_HEAD' },
+        'Straight',
+        undefined,
+        'Flange Kit'
+      );
+    }
+  };
+
+  const handleMoveChainItem = (index: number, delta: -1 | 1) => {
+    setCustomChain((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleRemoveChainItem = (index: number) => {
+    setCustomChain((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateChainItemAngle = (index: number, geometry: ComponentGeometryAngle) => {
+    setCustomChain((prev) =>
+      prev.map((item, i) => {
+        if (i !== index || !item.sideASpec || !item.sideBSpec) return item;
+        return createConnectingFitting(item.sideASpec, item.sideBSpec, inventoryContext, {
+          id: item.id,
+          geometry,
+        });
+      })
+    );
+  };
 
   const evaluation = useMemo(
     () => state.evaluation || evaluateAssemblyRules(state, dataLayer, policy, currentRole),
@@ -1120,6 +1311,34 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
     setSideA(p.sideA);
     setSideB(p.sideB);
     setFittingPressureBar(p.pressureBar);
+    if ('buildThreePiece' in p && p.buildThreePiece) {
+      const f1 = createConnectingFitting(
+        { standard: 'NPT', dashSize: '16', gender: 'MALE' },
+        { standard: 'NPT', dashSize: '12', gender: 'FEMALE' },
+        inventoryContext,
+        { labelHint: 'Stage 1 Reducer' }
+      );
+      const f2 = createConnectingFitting(
+        { standard: 'NPT', dashSize: '12', gender: 'MALE' },
+        { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+        inventoryContext,
+        { labelHint: 'Stage 2 Adapter' }
+      );
+      const f3 = createConnectingFitting(
+        { standard: 'JIC_37', dashSize: '12', gender: 'FEMALE' },
+        { standard: 'JIC_37', dashSize: '12', gender: 'MALE' },
+        inventoryContext,
+        { geometry: '90°', labelHint: 'Stage 3 90° Elbow' }
+      );
+      setCustomChain([f1, f2, f3]);
+      setUseCustomChain(true);
+      setShowAddFittingForm(true);
+      primeDraftFromChainTail([f1, f2, f3], p.sideA);
+    } else {
+      setUseCustomChain(false);
+      setCustomChain([]);
+      setShowAddFittingForm(false);
+    }
   };
 
   const handleSameAsEndA = () => {
@@ -2373,137 +2592,394 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             </div>
           </aside>
 
-          {/* CENTRE ZONE: Visual Connection Pathfinder Canvas & Sealing Procedure */}
+          {/* CENTRE ZONE: Visual Connection Pathfinder Canvas & Multi-Fitting Chain Builder */}
           <section aria-label="Visual connection pathfinder and procedure" className="lg:col-span-7 xl:col-span-5 min-w-0 space-y-4">
-            {/* Visual Bridge CAD Schematic */}
-            <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-4">
-              <div className="flex items-center justify-between gap-2">
+            {/* Realistic CAD Engineering Schematic */}
+            <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
-                  Visual Connection Pathfinder
+                  Engineering Connection Drawing
                 </h2>
-                <span className="text-xs font-mono text-text-muted tabular-nums">
-                  {fittingSolution.leakPointsCount} joint{fittingSolution.leakPointsCount === 1 ? '' : 's'}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="px-2 py-0.5 rounded bg-surface-0 border border-line font-mono text-text-muted tabular-nums">
+                    {fittingSolution.components.filter((c) => c.role !== 'DIRECT_MATE').length} fitting{fittingSolution.components.filter((c) => c.role !== 'DIRECT_MATE').length === 1 ? '' : 's'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-surface-0 border border-line font-mono text-text-muted tabular-nums">
+                    {fittingSolution.leakPointsCount} joint{fittingSolution.leakPointsCount === 1 ? '' : 's'}
+                  </span>
+                </div>
               </div>
 
-              {/* Warm-graphite + Teal SVG Connection Schematic */}
-              <div className="overflow-x-auto rounded-md border border-line bg-surface-0 p-2">
-                <svg
-                  viewBox="0 0 680 150"
-                  className="w-full min-w-[480px] h-auto"
-                  role="img"
-                  aria-label={`Connection pathfinder diagram from ${sideA.standard} -${sideA.dashSize} to ${sideB.standard} -${sideB.dashSize}`}
-                >
-                  <rect width="680" height="150" fill="#0D0C0B" rx="4" />
-                  <line x1="20" y1="75" x2="660" y2="75" stroke="#2E2C28" strokeDasharray="8 4" strokeWidth="1" />
+              <FittingCombinationSvg
+                sideA={sideA}
+                sideB={sideB}
+                solution={fittingSolution}
+                joints={customChainEval?.joints}
+              />
 
-                  {/* Side A Block */}
-                  <rect x="20" y="34" width="168" height="82" rx="6" fill="#1A1917" stroke="#4FC9B6" strokeWidth="1.5" />
-                  <text x="104" y="56" textAnchor="middle" fill="#4FC9B6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
-                    SIDE A
-                  </text>
-                  <text x="104" y="79" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-                    {sideA.standard.replace(/_/g, ' ').slice(0, 14)} -{sideA.dashSize}
-                  </text>
-                  <text x="104" y="100" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    {sideA.gender === 'FLANGE_HEAD' ? 'FLANGE' : sideA.gender}
-                  </text>
-
-                  {/* Connector Line A -> Bridge */}
-                  <line x1="188" y1="75" x2="232" y2="75" stroke="#4FC9B6" strokeWidth="2" />
-                  <polygon points="224,70 234,75 224,80" fill="#4FC9B6" />
-
-                  {/* Center Bridge Adapter Block */}
-                  <rect
-                    x="236"
-                    y="26"
-                    width="208"
-                    height="98"
-                    rx="6"
-                    fill="#22211E"
-                    stroke={
-                      fittingSolution.verdict === 'RED'
-                        ? '#EF4444'
-                        : fittingSolution.verdict === 'AMBER'
-                          ? '#F59E0B'
-                          : '#10B981'
-                    }
-                    strokeWidth="1.75"
-                  />
-                  <text
-                    x="340"
-                    y="49"
-                    textAnchor="middle"
-                    fill={
-                      fittingSolution.verdict === 'RED'
-                        ? '#F87171'
-                        : fittingSolution.verdict === 'AMBER'
-                          ? '#FBBF24'
-                          : '#34D399'
-                    }
-                    fontSize="12"
-                    fontWeight="700"
-                    fontFamily='"IBM Plex Mono", monospace'
+              {/* Mode Switcher: Auto-Solve vs Custom Multi-Fitting Chain */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-line">
+                <div className="inline-flex rounded-md border border-line overflow-hidden text-xs" role="group" aria-label="Chain builder mode">
+                  <button
+                    type="button"
+                    aria-pressed={!useCustomChain}
+                    onClick={() => setUseCustomChain(false)}
+                    className={`px-3 py-1.5 min-h-[40px] sm:min-h-0 font-semibold cursor-pointer transition-colors ${
+                      !useCustomChain
+                        ? 'bg-brand-600/20 text-brand-300'
+                        : 'bg-surface-2 text-text-muted hover:text-text'
+                    }`}
                   >
-                    {fittingSolution.solutionType.replace(/_/g, ' ').slice(0, 22)}
-                  </text>
-                  <text x="340" y="77" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
-                    {fittingSolution.components.map((c) => c.partNumber).join(' + ').slice(0, 22)}
-                  </text>
-                  <text x="340" y="103" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    MAX {fittingSolution.maxPressureBar} BAR · {fittingSolution.leakPointsCount} JOINT(S)
-                  </text>
-
-                  {/* Connector Line Bridge -> B */}
-                  <line x1="444" y1="75" x2="488" y2="75" stroke="#4FC9B6" strokeWidth="2" />
-                  <polygon points="480,70 490,75 480,80" fill="#4FC9B6" />
-
-                  {/* Side B Block */}
-                  <rect x="492" y="34" width="168" height="82" rx="6" fill="#1A1917" stroke="#10B981" strokeWidth="1.5" />
-                  <text x="576" y="56" textAnchor="middle" fill="#34D399" fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
-                    SIDE B
-                  </text>
-                  <text x="576" y="79" textAnchor="middle" fill="#EEEBE6" fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-                    {sideB.standard.replace(/_/g, ' ').slice(0, 14)} -{sideB.dashSize}
-                  </text>
-                  <text x="576" y="100" textAnchor="middle" fill="#A09B92" fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    {sideB.gender === 'FLANGE_HEAD' ? 'FLANGE' : sideB.gender}
-                  </text>
-                </svg>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center text-xs">
-                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-0 border border-line space-y-1">
-                  <div className="uppercase tracking-wider text-brand-400 font-semibold">Side A</div>
-                  <div className="font-bold text-text">{sideA.standard.replace(/_/g, ' ')} -{sideA.dashSize}</div>
-                  <div className="text-text-muted">{sideA.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideA.gender}</div>
+                    Auto-Solve
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={useCustomChain}
+                    onClick={() => {
+                      if (!useCustomChain && customChain.length === 0) {
+                        handleLoadAutoIntoCustom();
+                      } else {
+                        setUseCustomChain(true);
+                      }
+                    }}
+                    className={`px-3 py-1.5 min-h-[40px] sm:min-h-0 font-semibold border-l border-line cursor-pointer transition-colors ${
+                      useCustomChain
+                        ? 'bg-brand-600/20 text-brand-300'
+                        : 'bg-surface-2 text-text-muted hover:text-text'
+                    }`}
+                  >
+                    Multi-Fitting Chain ({customChain.length})
+                  </button>
                 </div>
 
-                <ArrowRight className="w-4 h-4 text-text-muted shrink-0 rotate-90 sm:rotate-0" />
-
-                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-2 border border-brand-500/60 space-y-1">
-                  <div className="uppercase tracking-wider text-emerald-400 font-semibold">
-                    {fittingSolution.solutionType.replace(/_/g, ' ')}
-                  </div>
-                  <div className="font-bold text-text font-mono">
-                    {fittingSolution.components.map((c) => c.partNumber).join(' + ')}
-                  </div>
-                  <div className="text-text-muted">
-                    {fittingSolution.components.length === 1 && fittingSolution.components[0].role === 'DIRECT_MATE'
-                      ? '0 Extra Adapters (Direct)'
-                      : `${fittingSolution.components.length} Part(s)`}
-                  </div>
-                </div>
-
-                <ArrowRight className="w-4 h-4 text-text-muted shrink-0 rotate-90 sm:rotate-0" />
-
-                <div className="w-full sm:w-1/3 p-3 rounded-md bg-surface-0 border border-line space-y-1">
-                  <div className="uppercase tracking-wider text-emerald-400 font-semibold">Side B</div>
-                  <div className="font-bold text-text">{sideB.standard.replace(/_/g, ' ')} -{sideB.dashSize}</div>
-                  <div className="text-text-muted">{sideB.gender === 'FLANGE_HEAD' ? 'Flange Head' : sideB.gender}</div>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={handleLoadAutoIntoCustom}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-text-muted hover:text-text cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-brand-400" />
+                    Seed from Auto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!useCustomChain && customChain.length === 0) {
+                        handleLoadAutoIntoCustom();
+                      } else {
+                        setUseCustomChain(true);
+                        primeDraftFromChainTail(customChain, sideA);
+                      }
+                      setShowAddFittingForm((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Fitting
+                  </button>
                 </div>
               </div>
             </div>
+
+            {/* Multi-Fitting Chain Editor (allows 3, 4, 5, 6+ connecting fittings) */}
+            {useCustomChain && (
+              <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <div>
+                    <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-brand-400" />
+                      Multi-Fitting Chain Builder
+                    </h3>
+                    <p className="text-xs text-text-muted mt-0.5">
+                      Stack as many connecting fittings as needed (3, 4, 5+). Every joint is checked live for thread, dash size, and gender.
+                    </p>
+                  </div>
+                  {customChain.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomChain([]);
+                        primeDraftFromChainTail([], sideA);
+                      }}
+                      className="text-xs text-red-300 hover:text-red-200 underline cursor-pointer"
+                    >
+                      Clear chain
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick-Add One-Click Fitting Blocks */}
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium text-text-muted">Quick-add next fitting in chain:</div>
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {[
+                      { id: 'REDUCER' as const, label: '+ Step-Down Reducer' },
+                      { id: 'CONVERTER' as const, label: '+ Standard Adapter' },
+                      { id: 'NIPPLE' as const, label: '+ Male Hex Nipple' },
+                      { id: 'UNION' as const, label: '+ Female Swivel Union' },
+                      { id: 'ELBOW90' as const, label: '+ 90° Elbow' },
+                      { id: 'ELBOW45' as const, label: '+ 45° Elbow' },
+                      { id: 'BULKHEAD' as const, label: '+ Bulkhead' },
+                      { id: 'FLANGE' as const, label: '+ Flange Kit' },
+                    ].map((blk) => (
+                      <button
+                        key={blk.id}
+                        type="button"
+                        onClick={() => handleQuickAddBlock(blk.id)}
+                        className="px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-300 cursor-pointer transition-colors"
+                      >
+                        {blk.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Custom Connecting Fitting Form */}
+                {showAddFittingForm && (
+                  <div className="p-3 rounded-md bg-surface-0 border border-brand-700/50 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-brand-300">Add Custom Connecting Fitting</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddFittingForm(false)}
+                        className="text-text-muted hover:text-text cursor-pointer"
+                      >
+                        Hide
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <div className="text-text-muted font-medium">Left End (Connects to previous)</div>
+                        <select
+                          aria-label="Custom fitting left standard"
+                          value={draftEndA.standard}
+                          onChange={(e) => {
+                            const s = e.target.value as ThreadStandardKey;
+                            setDraftEndA({ ...draftEndA, standard: s, gender: isFlangeStandard(s) ? 'FLANGE_HEAD' : draftEndA.gender === 'FLANGE_HEAD' ? 'FEMALE' : draftEndA.gender });
+                          }}
+                          className="w-full min-h-[40px] sm:min-h-0 px-2 py-1.5 rounded bg-surface-2 border border-line text-text"
+                        >
+                          {COMMON_STANDARDS.map((s) => (
+                            <option key={s.key} value={s.key}>{s.label}</option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            aria-label="Custom fitting left dash size"
+                            value={draftEndA.dashSize}
+                            onChange={(e) => setDraftEndA({ ...draftEndA, dashSize: e.target.value })}
+                            className="px-2 py-1.5 rounded bg-surface-2 border border-line text-text font-mono"
+                          >
+                            {DASH_SIZE_OPTIONS.map((d) => (
+                              <option key={d} value={d}>-{d}</option>
+                            ))}
+                          </select>
+                          {isFlangeStandard(draftEndA.standard) ? (
+                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-300 text-center">Flange</div>
+                          ) : (
+                            <select
+                              aria-label="Custom fitting left gender"
+                              value={draftEndA.gender}
+                              onChange={(e) => setDraftEndA({ ...draftEndA, gender: e.target.value as any })}
+                              className="px-2 py-1.5 rounded bg-surface-2 border border-line text-text"
+                            >
+                              <option value="MALE">Male</option>
+                              <option value="FEMALE">Female</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-text-muted font-medium">Right End (Connects onward)</div>
+                        <select
+                          aria-label="Custom fitting right standard"
+                          value={draftEndB.standard}
+                          onChange={(e) => {
+                            const s = e.target.value as ThreadStandardKey;
+                            setDraftEndB({ ...draftEndB, standard: s, gender: isFlangeStandard(s) ? 'FLANGE_HEAD' : draftEndB.gender === 'FLANGE_HEAD' ? 'MALE' : draftEndB.gender });
+                          }}
+                          className="w-full min-h-[40px] sm:min-h-0 px-2 py-1.5 rounded bg-surface-2 border border-line text-text"
+                        >
+                          {COMMON_STANDARDS.map((s) => (
+                            <option key={s.key} value={s.key}>{s.label}</option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            aria-label="Custom fitting right dash size"
+                            value={draftEndB.dashSize}
+                            onChange={(e) => setDraftEndB({ ...draftEndB, dashSize: e.target.value })}
+                            className="px-2 py-1.5 rounded bg-surface-2 border border-line text-text font-mono"
+                          >
+                            {DASH_SIZE_OPTIONS.map((d) => (
+                              <option key={d} value={d}>-{d}</option>
+                            ))}
+                          </select>
+                          {isFlangeStandard(draftEndB.standard) ? (
+                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-300 text-center">Flange</div>
+                          ) : (
+                            <select
+                              aria-label="Custom fitting right gender"
+                              value={draftEndB.gender}
+                              onChange={(e) => setDraftEndB({ ...draftEndB, gender: e.target.value as any })}
+                              className="px-2 py-1.5 rounded bg-surface-2 border border-line text-text"
+                            >
+                              <option value="MALE">Male</option>
+                              <option value="FEMALE">Female</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <select
+                        aria-label="Custom fitting geometry"
+                        value={draftGeometry}
+                        onChange={(e) => setDraftGeometry(e.target.value as ComponentGeometryAngle)}
+                        className="px-2 py-1.5 rounded bg-surface-2 border border-line text-text"
+                      >
+                        <option value="Straight">Straight</option>
+                        <option value="45°">45° Elbow</option>
+                        <option value="90°">90° Elbow</option>
+                        <option value="Bulkhead">Bulkhead</option>
+                      </select>
+                      <input
+                        type="text"
+                        aria-label="Optional part number"
+                        placeholder="Part # (optional)"
+                        value={draftPartNumber}
+                        onChange={(e) => setDraftPartNumber(e.target.value)}
+                        className="px-2.5 py-1.5 rounded bg-surface-2 border border-line text-text font-mono placeholder:text-text-muted/70"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddCustomFitting(draftEndA, draftEndB, draftGeometry, draftPartNumber || undefined)}
+                        className="px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded bg-brand-600 hover:bg-brand-500 text-white font-semibold cursor-pointer"
+                      >
+                        + Append to Chain
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Live Ordered Fitting List with Per-Joint Status */}
+                <div className="space-y-2 text-xs">
+                  {customChain.length === 0 ? (
+                    <div className="p-3 rounded-md bg-surface-0 border border-dashed border-line text-text-muted text-center">
+                      No intermediate fittings added yet. Use a quick-add button above or &ldquo;Seed from Auto&rdquo;.
+                    </div>
+                  ) : (
+                    customChain.map((item, idx) => {
+                      const jointBefore = customChainEval?.joints[idx];
+                      return (
+                        <div key={item.id} className="space-y-1.5">
+                          {jointBefore && (
+                            <div
+                              className={`px-2.5 py-1 rounded border flex items-center gap-1.5 font-mono ${
+                                jointBefore.status === 'RED'
+                                  ? 'bg-red-950/40 border-red-700/70 text-red-300'
+                                  : jointBefore.status === 'AMBER'
+                                    ? 'bg-amber-950/35 border-amber-700/60 text-amber-300'
+                                    : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+                              }`}
+                            >
+                              {jointBefore.status === 'RED' ? (
+                                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                              ) : jointBefore.status === 'AMBER' ? (
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span className="font-bold">{jointBefore.label}:</span>
+                              <span className="font-sans truncate">{jointBefore.message}</span>
+                            </div>
+                          )}
+                          <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-line font-mono font-bold text-brand-300">
+                                  #{idx + 1}
+                                </span>
+                                <span className="font-mono font-semibold text-text truncate">{item.partNumber}</span>
+                                <span className="font-mono text-text-muted">{item.ratedPressureBar} bar</span>
+                              </div>
+                              <div className="text-text-muted mt-0.5 truncate">
+                                {item.sideAConnection} → {item.sideBConnection}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <select
+                                aria-label={`Fitting ${idx + 1} angle`}
+                                value={item.geometry || 'Straight'}
+                                onChange={(e) => handleUpdateChainItemAngle(idx, e.target.value as ComponentGeometryAngle)}
+                                className="px-2 py-1 rounded bg-surface-2 border border-line text-text text-xs"
+                              >
+                                <option value="Straight">Straight</option>
+                                <option value="45°">45°</option>
+                                <option value="90°">90°</option>
+                                <option value="Bulkhead">Bulkhead</option>
+                              </select>
+                              <button
+                                type="button"
+                                aria-label={`Move fitting ${idx + 1} earlier`}
+                                disabled={idx === 0}
+                                onClick={() => handleMoveChainItem(idx, -1)}
+                                className="p-1.5 rounded bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move fitting ${idx + 1} later`}
+                                disabled={idx === customChain.length - 1}
+                                onClick={() => handleMoveChainItem(idx, 1)}
+                                className="p-1.5 rounded bg-surface-2 border border-line text-text-muted hover:text-text disabled:opacity-40 cursor-pointer"
+                              >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove fitting ${idx + 1}`}
+                                onClick={() => handleRemoveChainItem(idx)}
+                                className="p-1.5 rounded bg-surface-2 border border-line text-red-300 hover:bg-red-950/50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  {customChain.length > 0 && customChainEval?.joints[customChain.length] && (() => {
+                    const lastJ = customChainEval.joints[customChain.length];
+                    return (
+                      <div
+                        className={`px-2.5 py-1 rounded border flex items-center gap-1.5 font-mono ${
+                          lastJ.status === 'RED'
+                            ? 'bg-red-950/40 border-red-700/70 text-red-300'
+                            : lastJ.status === 'AMBER'
+                              ? 'bg-amber-950/35 border-amber-700/60 text-amber-300'
+                              : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+                        }`}
+                      >
+                        {lastJ.status === 'RED' ? (
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        ) : lastJ.status === 'AMBER' ? (
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="font-bold">{lastJ.label}:</span>
+                        <span className="font-sans truncate">{lastJ.message}</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
 
             {/* Assembly Procedure & Seal Guidance */}
             <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-3">
@@ -2528,16 +3004,32 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             </div>
 
             {/* Alternative Connection Options */}
-            {fittingSolution.alternatives && fittingSolution.alternatives.length > 0 && (
+            {!useCustomChain && autoFittingSolution.alternatives && autoFittingSolution.alternatives.length > 0 && (
               <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2 text-xs">
-                <div className="font-semibold text-text uppercase tracking-wider">Alternative Connection Options</div>
-                {fittingSolution.alternatives.map((alt, idx) => (
-                  <div key={idx} className="p-3 rounded-md bg-surface-0 border border-line space-y-1">
-                    <div className="font-semibold text-text flex items-center justify-between">
+                <div className="font-semibold text-text uppercase tracking-wider">Alternative Multi-Fitting Chains</div>
+                {autoFittingSolution.alternatives.map((alt, idx) => (
+                  <div key={idx} className="p-3 rounded-md bg-surface-0 border border-line space-y-2">
+                    <div className="font-semibold text-text flex flex-wrap items-center justify-between gap-2">
                       <span>{alt.title}</span>
                       <span className="font-mono text-text-muted tabular-nums">{alt.leakPointsCount} joint(s)</span>
                     </div>
                     <div className="text-text-muted">{alt.description}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="font-mono text-brand-300">
+                        {alt.components.map((c) => c.partNumber).join(' → ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomChain(seedCustomChainFromSolution({ ...autoFittingSolution, components: alt.components }, sideA, sideB));
+                          setUseCustomChain(true);
+                          primeDraftFromChainTail(alt.components, sideA);
+                        }}
+                        className="px-2.5 py-1 rounded bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-300 font-semibold cursor-pointer"
+                      >
+                        Load into Builder
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

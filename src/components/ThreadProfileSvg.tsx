@@ -1,5 +1,12 @@
 import React, { useId } from 'react';
 import { ThreadStandard } from '../types/fitting';
+import {
+  DraftingDefs,
+  IsoDimensionLine,
+  IsoSheetFrame,
+  SchematicThread,
+  getDraftingPalette,
+} from './designer/CadDraftingPrimitives';
 
 interface ThreadProfileSvgProps {
   standard: ThreadStandard;
@@ -15,340 +22,461 @@ const isFlange = (t: ThreadStandard['diagramType']) => t === 'sae61' || t === 's
 const getPanelTitles = (type: ThreadStandard['diagramType']) => {
   switch (type) {
     case 'jic37':
-      return { left: 'Mating Seal: 37° Metal-to-Metal Cone', right: '60° UN/UNF Flank & Caliper Check' };
+      return { left: 'Section A-A · 37° Flare Cone Seat', right: '60° UN/UNF Tooth & Caliper Check' };
     case 'sae45':
-      return { left: 'Mating Seal: 45° Flare Cone (vs 37°)', right: '60° UN/UNF Flank & Caliper Check' };
+      return { left: 'Section A-A · 45° Flare Cone Seat', right: '60° UN/UNF Tooth & Caliper Check' };
     case 'orfs':
-      return { left: 'Mating Seal: 0° Flat Face + Groove O-Ring', right: '60° UN/UNF Flank & Face Check' };
+      return { left: 'Section A-A · 0° Flat Face + O-Ring', right: '60° UN/UNF Tooth & Caliper Check' };
     case 'orb':
-      return { left: 'Mating Seal: Chamfered Boss + AS568-9xx O-Ring', right: '60° UN/UNF Straight Boss Check' };
+      return { left: 'Section A-A · Boss + AS568-9xx O-Ring', right: '60° UN/UNF Parallel Boss Check' };
     case 'komatsu30':
-      return { left: 'Mating Seal: 30° Internal Cone (Metric)', right: '60° Metric 1.5 mm Pitch Check' };
+      return { left: 'Section A-A · 30° Internal Metric Cone', right: '60° Metric 1.5 mm Pitch Check' };
     case 'jis30_bspp':
-      return { left: 'Mating Seal: 30° External BSPP Flare', right: '55° Whitworth Flank & Caliper Check' };
+      return { left: 'Section A-A · 30° External BSPP Flare', right: '55° Whitworth Tooth & Caliper Check' };
     case 'bspp':
-      return { left: 'Mating Seal: 60° Internal Cone & Dowty Port', right: '55° Whitworth Flank & Caliper Check' };
+      return { left: 'Section A-A · 60° Cone + Dowty Seal', right: '55° Whitworth Tooth & Caliper Check' };
     case 'bspt':
-      return { left: 'Mating Seal: 1:16 Taper Thread Interference', right: '55° Whitworth Taper (1°47\') Check' };
+      return { left: 'Section A-A · 1:16 Taper Interference', right: "55° Whitworth Taper (1°47') Check" };
     case 'npt':
-      return { left: 'Mating Seal: 1:16 Taper + Dryseal Interference', right: '60° Sellers Taper (1°47\') Check' };
+      return { left: 'Section A-A · 1:16 Dryseal Taper', right: "60° Sellers Taper (1°47') Check" };
     case 'din_l':
-      return { left: 'Mating Seal: 24° Light Cone + DKO O-Ring', right: '60° Metric Fine & Tube Bore Check' };
+      return { left: 'Section A-A · 24° Light (L) + DKOL', right: '60° Metric Fine & Bore Check' };
     case 'din_s':
-      return { left: 'Mating Seal: 24° Heavy Wall Cone + DKO O-Ring', right: '60° Metric Fine & Heavy Bore Check' };
+      return { left: 'Section A-A · 24° Heavy (S) + DKOS', right: '60° Metric Fine & Heavy Bore' };
     case 'metric':
-      return { left: 'Mating Seal: ISO 6149 Boss / ED Seal Ring', right: '60° ISO Metric Parallel Check' };
+      return { left: 'Section A-A · ISO 6149 Boss / ED Seal', right: '60° ISO Metric Parallel Check' };
     case 'sae61':
-      return { left: 'Mating Seal: Code 61 Shoulder & Face O-Ring', right: '4-Bolt Pattern & Head Thickness (C)' };
+      return { left: 'Section A-A · Code 61 Flange + O-Ring', right: 'ISO 6162 4-Bolt Pattern & Head (C)' };
     case 'sae62':
-      return { left: 'Mating Seal: Code 62 vs CAT 14.2 mm Head', right: '4-Bolt Pattern & Head Thickness (C)' };
+      return { left: 'Section A-A · Code 62 / CAT 14.2 mm', right: 'ISO 6162 4-Bolt Pattern & Head (C)' };
   }
 };
 
 export const ThreadProfileSvg: React.FC<ThreadProfileSvgProps> = ({ standard }) => {
   const uid = useId().replace(/:/g, '');
-  const gridId = `cad-grid-${uid}`;
-  const hatchId = `cad-hatch-${uid}`;
+  const p = getDraftingPalette('BLUEPRINT');
   const type = standard.diagramType;
   const titles = getPanelTitles(type);
+  const cy = 96;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-      {/* Panel 1: Mating Geometry & Seal Location */}
+      {/* Panel 1: ASME Y14.5 Opposing-Hatch Mating Seal Half-Section */}
       <div className="bg-surface-0 border border-line rounded-md p-3.5 flex flex-col">
         <div className="flex items-center justify-between gap-2 text-xs text-text-muted mb-2">
           <span className="font-medium text-text">{titles.left}</span>
-          <span className="font-mono text-brand-400 uppercase shrink-0">{standard.shortCode}</span>
+          <span className="font-mono text-text-muted uppercase shrink-0">{standard.shortCode}</span>
         </div>
 
         <svg
-          viewBox="0 0 420 180"
-          className="w-full h-44 select-none"
+          viewBox="0 0 430 198"
+          className="w-full h-auto select-none"
           role="img"
-          aria-label={`Mating seal cross-section schematic for ${standard.standardName}`}
+          aria-label={`ASME Y14.5 mating seal cross-section drawing for ${standard.standardName}`}
         >
-          <defs>
-            <pattern id={gridId} width="16" height="16" patternUnits="userSpaceOnUse">
-              <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#1A1917" strokeWidth="1" />
-            </pattern>
-            <pattern id={hatchId} width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-              <line x1="0" y1="0" x2="0" y2="8" stroke="#2E2C28" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="420" height="180" fill={`url(#${gridId})`} />
-          <line x1="16" y1="90" x2="404" y2="90" stroke="#46433D" strokeDasharray="6 4" strokeWidth="1" />
+          <DraftingDefs uid={uid} p={p} />
+          <IsoSheetFrame width={430} height={198} p={p} uid={uid} showGrid />
 
-          {/* JIC 37°, SAE 45°, JIS 30° BSPP */}
+          {/* Chain centerline */}
+          <line x1="24" y1={cy} x2="408" y2={cy} stroke={p.centerline} strokeWidth="0.65" strokeDasharray="14 3 2.5 3" />
+
+          {/* 1. JIC 37°, SAE 45°, JIS 30° BSPP */}
           {(type === 'jic37' || type === 'sae45' || type === 'jis30_bspp') && (() => {
-            const noseDx = type === 'sae45' ? 26 : type === 'jic37' ? 35 : 44;
-            const label = type === 'sae45' ? '45° Cone (90° Incl.)' : type === 'jic37' ? '37° Cone (74° Incl.)' : '30° Ext. Flare (60°)';
-            const threadNote = type === 'jis30_bspp' ? '55° BSPP Parallel (G)' : '60° UN/UNF Parallel';
+            const noseDx = type === 'sae45' ? 22 : type === 'jic37' ? 30 : 38;
+            const seatLabel = type === 'sae45' ? '45° CONE (90° INCL.)' : type === 'jic37' ? '37° CONE (74° INCL.)' : '30° EXT. FLARE (60°)';
+            const threadNote = type === 'jis30_bspp' ? '55° BSPP (G)' : '60° UN/UNF';
+            const boreHalf = 15;
+            const noseTipX = 180 + noseDx;
             return (
               <g>
+                {/* Male body cross-section (45° hatch A) */}
                 <path
-                  d={`M 32 36 L 70 36 L 70 44 L 170 44 L ${170 + noseDx} 68 L ${170 + noseDx} 112 L 170 136 L 70 136 L 70 144 L 32 144 Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 36 42 L 74 42 L 74 52 L 180 52 L ${noseTipX} ${cy - boreHalf - 2} L ${noseTipX} ${cy - boreHalf} L 36 ${cy - boreHalf} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                  strokeLinejoin="round"
                 />
-                <rect x="32" y="72" width={138 + noseDx} height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-                <path d="M 80 44 L 85 39 L 90 44 L 95 39 L 100 44 L 105 39 L 110 44 L 115 39 L 120 44 L 125 39 L 130 44 L 135 39 L 140 44 L 145 39 L 150 44" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-                <path d="M 80 136 L 85 141 L 90 136 L 95 141 L 100 136 L 105 141 L 110 136 L 115 141 L 120 136 L 125 141 L 130 136 L 135 141 L 140 136 L 145 141 L 150 136" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-
-                <line x1="170" y1="44" x2={170 + noseDx} y2="68" stroke="#4FC9B6" strokeWidth="3" />
-                <line x1="170" y1="136" x2={170 + noseDx} y2="112" stroke="#4FC9B6" strokeWidth="3" />
-
                 <path
-                  d={`M 232 30 L 322 30 L 322 48 L 284 48 L ${250 + (noseDx - 26) * 0.2} 70 L 385 70 L 385 110 L ${250 + (noseDx - 26) * 0.2} 110 L 284 132 L 322 132 L 322 150 L 232 150 L 232 130 L 270 130 L 245 110 L 245 70 L 270 50 L 232 50 Z`}
-                  fill="#1A1917"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 36 ${cy + boreHalf} L ${noseTipX} ${cy + boreHalf} L ${noseTipX} ${cy + boreHalf + 2} L 180 140 L 74 140 L 74 150 L 36 150 Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                  strokeLinejoin="round"
                 />
-                <rect x="275" y="74" width="110" height="32" fill="#0D0C0B" />
-                <line x1="246" y1="70" x2="274" y2="50" stroke="#F59E0B" strokeWidth="2.2" strokeDasharray="3 2" />
-                <line x1="246" y1="110" x2="274" y2="130" stroke="#F59E0B" strokeWidth="2.2" strokeDasharray="3 2" />
+                {/* Unhatched bore */}
+                <rect x="36" y={cy - boreHalf} width={noseTipX - 36} height={boreHalf * 2} fill={p.boreFill} />
+                <line x1="36" y1={cy - boreHalf} x2={noseTipX} y2={cy - boreHalf} stroke={p.inkHeavy} strokeWidth="1.2" />
+                <line x1="36" y1={cy + boreHalf} x2={noseTipX} y2={cy + boreHalf} stroke={p.inkHeavy} strokeWidth="1.2" />
 
-                <text x="155" y="18" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                  {label}
+                {/* Schematic thread crest/root ticks along top & bottom OD */}
+                {[84, 92, 100, 108, 116, 124, 132, 140, 148, 156, 164].map((tx, idx) => (
+                  <g key={tx}>
+                    <line x1={tx} y1={idx % 2 === 0 ? 48 : 52} x2={tx} y2={56} stroke={idx % 2 === 0 ? p.inkThin : p.inkHeavy} strokeWidth={idx % 2 === 0 ? 0.65 : 1.1} />
+                    <line x1={tx} y1={idx % 2 === 0 ? 144 : 140} x2={tx} y2={136} stroke={idx % 2 === 0 ? p.inkThin : p.inkHeavy} strokeWidth={idx % 2 === 0 ? 0.65 : 1.1} />
+                  </g>
+                ))}
+                {/* Thin minor-diameter thread root line */}
+                <line x1="78" y1="56" x2="176" y2="56" stroke={p.inkThin} strokeWidth="0.6" />
+                <line x1="78" y1="136" x2="176" y2="136" stroke={p.inkThin} strokeWidth="0.6" />
+
+                {/* Primary metal-to-metal cone contact highlight */}
+                <line x1="180" y1="52" x2={noseTipX} y2={cy - boreHalf - 2} stroke={p.sealInk} strokeWidth="2.2" />
+                <line x1="180" y1="140" x2={noseTipX} y2={cy + boreHalf + 2} stroke={p.sealInk} strokeWidth="2.2" />
+
+                {/* Female swivel nut & flared seat (opposing 135° hatch B) */}
+                <path
+                  d={`M 232 38 L 326 38 L 326 56 L 284 56 L 254 ${cy - boreHalf - 2} L 392 ${cy - boreHalf - 2} L 392 ${cy - boreHalf} L 246 ${cy - boreHalf} L 246 ${cy - boreHalf - 4} L 274 52 L 232 52 Z`}
+                  fill={`url(#isoHatchB-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={`M 232 140 L 274 140 L 246 ${cy + boreHalf + 4} L 246 ${cy + boreHalf} L 392 ${cy + boreHalf} L 392 ${cy + boreHalf + 2} L 254 ${cy + boreHalf + 2} L 284 136 L 326 136 L 326 154 L 232 154 Z`}
+                  fill={`url(#isoHatchB-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                  strokeLinejoin="round"
+                />
+                <rect x="246" y={cy - boreHalf} width="146" height={boreHalf * 2} fill={p.boreFill} />
+                <line x1="246" y1={cy - boreHalf} x2="392" y2={cy - boreHalf} stroke={p.inkHeavy} strokeWidth="1.2" />
+                <line x1="246" y1={cy + boreHalf} x2="392" y2={cy + boreHalf} stroke={p.inkHeavy} strokeWidth="1.2" />
+                {/* Matching female flare face */}
+                <line x1="246" y1={cy - boreHalf - 4} x2="274" y2="52" stroke={p.sealInk} strokeWidth="1.8" strokeDasharray="3 2" />
+                <line x1="246" y1={cy + boreHalf + 4} x2="274" y2="140" stroke={p.sealInk} strokeWidth="1.8" strokeDasharray="3 2" />
+
+                {/* ISO Callouts */}
+                <polyline points={`196,64 210,33 348,33`} fill="none" stroke={p.inkHeavy} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+                <text x="214" y="29" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                  {seatLabel}
                 </text>
-                <line x1="190" y1="56" x2="205" y2="23" stroke="#4FC9B6" strokeWidth="1" />
-                <text x="26" y="168" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+                <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                   {threadNote}
                 </text>
-                <text x="234" y="168" fill="#F59E0B" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                  Female Swivel Seat
+                <text x="234" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  Swivel Nut Seat
                 </text>
               </g>
             );
           })()}
 
-          {/* ORFS */}
+          {/* 2. ORFS (0° Flat Face + Groove O-Ring) */}
           {type === 'orfs' && (
             <g>
-              <path d="M 36 34 L 72 34 L 72 42 L 188 42 L 188 138 L 72 138 L 72 146 L 36 146 Z" fill="#22211E" stroke="#78736A" strokeWidth="1.5" />
-              <rect x="36" y="72" width="152" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-              <path d="M 85 42 L 91 37 L 97 42 L 103 37 L 109 42 L 115 37 L 121 42 L 127 37 L 133 42 L 139 37 L 145 42 L 151 37 L 157 42" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <path d="M 85 138 L 91 143 L 97 138 L 103 143 L 109 138 L 115 143 L 121 138 L 127 143 L 133 138 L 139 143 L 145 138 L 151 143 L 157 138" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <rect x="178" y="53" width="10" height="12" fill="#0D0C0B" stroke="#78736A" strokeWidth="1" />
-              <rect x="178" y="115" width="10" height="12" fill="#0D0C0B" stroke="#78736A" strokeWidth="1" />
-              <circle cx="185" cy="59" r="5.5" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
-              <circle cx="185" cy="121" r="5.5" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
-              <line x1="191" y1="28" x2="191" y2="152" stroke="#4FC9B6" strokeDasharray="4 3" strokeWidth="1.5" />
+              {/* Male flat-face stud (hatch A) */}
+              <path
+                d={`M 42 40 L 76 40 L 76 48 L 194 48 L 194 ${cy - 15} L 42 ${cy - 15} Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <path
+                d={`M 42 ${cy + 15} L 194 ${cy + 15} L 194 144 L 76 144 L 76 152 L 42 152 Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <rect x="42" y={cy - 15} width="152" height="30" fill={p.boreFill} />
+              <line x1="42" y1={cy - 15} x2="194" y2={cy - 15} stroke={p.inkHeavy} strokeWidth="1.2" />
+              <line x1="42" y1={cy + 15} x2="194" y2={cy + 15} stroke={p.inkHeavy} strokeWidth="1.2" />
+              {/* O-ring face groove pockets & captive elastomer rings */}
+              <rect x="184" y="56" width="10" height="12" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1" />
+              <rect x="184" y="124" width="10" height="12" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1" />
+              <circle cx="191" cy="62" r="5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+              <circle cx="191" cy="130" r="5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+              {/* 0° vertical datum plane */}
+              <line x1="196" y1="34" x2="196" y2="158" stroke={p.inkThin} strokeDasharray="4 2" strokeWidth="0.85" />
 
-              <path d="M 225 30 L 315 30 L 315 50 L 285 50 L 285 130 L 315 130 L 315 150 L 225 150 L 225 132 L 265 132 L 265 48 L 225 48 Z" fill="#1A1917" stroke="#78736A" strokeWidth="1.5" />
-              <rect x="238" y="44" width="142" height="92" fill="#22211E" stroke="#78736A" strokeWidth="1.5" />
-              <rect x="238" y="72" width="142" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-              <line x1="238" y1="44" x2="238" y2="136" stroke="#F59E0B" strokeWidth="2.5" />
+              {/* Female swivel nut (hatch B) + flat sleeve (hatch A) */}
+              <path d="M 226 36 L 318 36 L 318 52 L 284 52 L 284 56 L 226 56 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+              <path d="M 226 136 L 284 136 L 284 140 L 318 140 L 318 156 L 226 156 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+              <rect x="240" y="52" width="148" height={cy - 15 - 52} fill={`url(#isoHatchA-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+              <rect x="240" y={cy + 15} width="148" height={140 - (cy + 15)} fill={`url(#isoHatchA-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+              <rect x="240" y={cy - 15} width="148" height="30" fill={p.boreFill} />
+              <line x1="240" y1="52" x2="240" y2="140" stroke={p.sealInk} strokeWidth="2.2" />
 
-              <text x="128" y="18" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                0° Flat Face + Groove O-Ring
+              <polyline points="191,57 206,31 372,31" fill="none" stroke={p.inkHeavy} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+              <text x="210" y="27" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                0° FLAT FACE + O-RING
               </text>
-              <text x="24" y="168" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+              <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 UN/UNF Thread · No Cone
               </text>
-              <text x="224" y="168" fill="#F59E0B" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                Flat Sleeve Drop Seal
+              <text x="236" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Flat Braze Sleeve
               </text>
             </g>
           )}
 
-          {/* SAE ORB & Metric ISO 6149 */}
+          {/* 3. SAE ORB & Metric ISO 6149 Boss */}
           {(type === 'orb' || type === 'metric') && (
             <g>
-              <path d="M 42 28 L 92 28 L 92 44 L 106 44 L 106 48 L 195 48 L 195 132 L 106 132 L 106 136 L 92 136 L 92 152 L 42 152 Z" fill="#22211E" stroke="#78736A" strokeWidth="1.5" />
-              <rect x="42" y="72" width="153" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-              <path d="M 114 48 L 120 43 L 126 48 L 132 43 L 138 48 L 144 43 L 150 48 L 156 43 L 162 48 L 168 43 L 174 48 L 180 43 L 186 48" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <path d="M 114 132 L 120 137 L 126 132 L 132 137 L 138 132 L 144 137 L 150 132 L 156 137 L 162 132 L 168 137 L 174 132 L 180 137 L 186 132" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <circle cx="99" cy="42" r="6" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
-              <circle cx="99" cy="138" r="6" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
+              {/* Stud with undercut neck (hatch A) */}
+              <path
+                d={`M 42 36 L 94 36 L 94 49 L 110 49 L 110 53 L 198 53 L 198 ${cy - 15} L 42 ${cy - 15} Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <path
+                d={`M 42 ${cy + 15} L 198 ${cy + 15} L 198 139 L 110 139 L 110 143 L 94 143 L 94 156 L 42 156 Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <rect x="42" y={cy - 15} width="156" height="30" fill={p.boreFill} />
+              {/* Captive O-ring in undercut groove */}
+              <ellipse cx="102" cy="46" rx="5.5" ry="5.5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+              <ellipse cx="102" cy="146" rx="5.5" ry="5.5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
 
-              <path d="M 240 26 L 385 26 L 385 154 L 240 154 L 240 140 L 254 130 L 350 130 L 350 50 L 254 50 L 240 40 Z" fill={`url(#${hatchId})`} stroke="#78736A" strokeWidth="1.5" />
-              <line x1="240" y1="40" x2="254" y2="50" stroke="#4FC9B6" strokeWidth="2.5" />
-              <line x1="240" y1="140" x2="254" y2="130" stroke="#4FC9B6" strokeWidth="2.5" />
-              <rect x="350" y="72" width="35" height="36" fill="#0D0C0B" />
+              {/* Port block with chamfered seat (hatch B) */}
+              <path
+                d={`M 244 34 L 392 34 L 392 ${cy - 15} L 348 ${cy - 15} L 348 54 L 260 54 L 244 44 Z`}
+                fill={`url(#isoHatchB-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <path
+                d={`M 244 148 L 260 138 L 348 138 L 348 ${cy + 15} L 392 ${cy + 15} L 392 158 L 244 158 Z`}
+                fill={`url(#isoHatchB-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <rect x="348" y={cy - 15} width="44" height="30" fill={p.boreFill} />
+              {/* 12° Boss chamfer edge */}
+              <line x1="244" y1="44" x2="260" y2="54" stroke={p.sealInk} strokeWidth="2.2" />
+              <line x1="244" y1="148" x2="260" y2="138" stroke={p.sealInk} strokeWidth="2.2" />
 
-              <text x="90" y="16" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                {type === 'orb' ? 'Boss O-Ring (AS568) + 12° Chamfer' : 'ISO 6149 Boss O-Ring / ED Seal'}
+              <polyline points="104,41 118,28 340,28" fill="none" stroke={p.inkHeavy} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+              <text x="122" y="24" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                {type === 'orb' ? 'AS568 O-RING + 12° CHAMFER' : 'ISO 6149 O-RING / ED SEAL'}
               </text>
-              <line x1="103" y1="38" x2="115" y2="20" stroke="#4FC9B6" strokeWidth="1" />
-              <text x="32" y="169" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+              <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 {type === 'orb' ? 'UN/UNF Parallel Stud' : 'Metric Parallel Stud'}
               </text>
-              <text x="234" y="169" fill="#4FC9B6" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+              <text x="242" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 Chamfered Port Block
               </text>
             </g>
           )}
 
-          {/* Komatsu 30° & British BSPP 60° */}
+          {/* 4. Komatsu 30° & BSPP 60° Internal Cone */}
           {(type === 'komatsu30' || type === 'bspp') && (() => {
             const isKomatsu = type === 'komatsu30';
-            const seatDepth = isKomatsu ? 26 : 16;
+            const depth = isKomatsu ? 26 : 16;
             return (
               <g>
+                {/* Male body with internal seat cone */}
                 <path
-                  d={`M 36 32 L 74 32 L 74 44 L 190 44 L 190 56 L ${190 - seatDepth} 72 L ${190 - seatDepth} 108 L 190 124 L 190 136 L 74 136 L 74 148 L 36 148 Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 38 38 L 76 38 L 76 50 L 194 50 L 194 62 L ${194 - depth} ${cy - 15} L 38 ${cy - 15} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
                 />
-                <rect x="36" y="72" width={154 - seatDepth} height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-                <path d="M 86 44 L 92 39 L 98 44 L 104 39 L 110 44 L 116 39 L 122 44 L 128 39 L 134 44 L 140 39 L 146 44 L 152 39 L 158 44 L 164 39 L 170 44" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-                <path d="M 86 136 L 92 141 L 98 136 L 104 141 L 110 136 L 116 141 L 122 136 L 128 141 L 134 136 L 140 141 L 146 136 L 152 141 L 158 136 L 164 141 L 170 136" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-                <line x1="190" y1="56" x2={190 - seatDepth} y2="72" stroke="#4FC9B6" strokeWidth="3" />
-                <line x1="190" y1="124" x2={190 - seatDepth} y2="108" stroke="#4FC9B6" strokeWidth="3" />
+                <path
+                  d={`M 38 ${cy + 15} L ${194 - depth} ${cy + 15} L 194 130 L 194 142 L 76 142 L 76 154 L 38 154 Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                />
+                <rect x="38" y={cy - 15} width={156 - depth} height="30" fill={p.boreFill} />
+                <line x1="194" y1="62" x2={194 - depth} y2={cy - 15} stroke={p.sealInk} strokeWidth="2.2" />
+                <line x1="194" y1="130" x2={194 - depth} y2={cy + 15} stroke={p.sealInk} strokeWidth="2.2" />
 
+                {/* Dowty bonded seal washer for BSPP */}
                 {!isKomatsu && (
                   <g>
-                    <rect x="75" y="30" width="9" height="14" rx="1" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.2" />
-                    <rect x="75" y="136" width="9" height="14" rx="1" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.2" />
+                    <rect x="78" y="34" width="8" height="15" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1" />
+                    <rect x="78" y="143" width="8" height="15" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1" />
+                    <rect x="78" y="45" width="8" height="4" fill={p.sealInk} />
+                    <rect x="78" y="143" width="8" height="4" fill={p.sealInk} />
                   </g>
                 )}
 
-                <path d="M 225 30 L 315 30 L 315 50 L 285 50 L 285 130 L 315 130 L 315 150 L 225 150 L 225 130 L 260 130 L 260 50 L 225 50 Z" fill="#1A1917" stroke="#78736A" strokeWidth="1.5" />
-                <path
-                  d={`M 235 68 L 264 54 L 385 54 L 385 126 L 264 126 L 235 112 Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
-                />
-                <rect x="235" y="74" width="150" height="32" fill="#0D0C0B" />
-                <line x1="235" y1="68" x2="264" y2="54" stroke="#F59E0B" strokeWidth="2.5" />
-                <line x1="235" y1="112" x2="264" y2="126" stroke="#F59E0B" strokeWidth="2.5" />
+                {/* Female protruding cone nose (hatch A) + swivel nut (hatch B) */}
+                <path d="M 228 36 L 316 36 L 316 54 L 278 54 L 278 58 L 228 58 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+                <path d="M 228 134 L 278 134 L 278 138 L 316 138 L 316 156 L 228 156 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+                <path d={`M 238 ${cy - 18} L 266 56 L 390 56 L 390 ${cy - 14} L 238 ${cy - 14} Z`} fill={`url(#isoHatchA-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+                <path d={`M 238 ${cy + 14} L 390 ${cy + 14} L 390 136 L 266 136 L 238 ${cy + 18} Z`} fill={`url(#isoHatchA-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+                <rect x="238" y={cy - 14} width="152" height="28" fill={p.boreFill} />
+                <line x1="238" y1={cy - 18} x2="266" y2="56" stroke={p.sealInk} strokeWidth="2" strokeDasharray="3 2" />
+                <line x1="238" y1={cy + 18} x2="266" y2="136" stroke={p.sealInk} strokeWidth="2" strokeDasharray="3 2" />
 
-                <text x="108" y="18" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                  {isKomatsu ? '30° Internal Cone (Metric 1.5 mm)' : '60° Internal Cone (+ Dowty Port)'}
+                <text x="86" y="25" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                  {isKomatsu ? '30° INT. CONE (METRIC 1.5)' : '60° INT. CONE + DOWTY SEAL'}
                 </text>
-                <text x="26" y="168" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                  {isKomatsu ? 'Parallel Metric Thread' : '55° BSPP Parallel (G)'}
+                <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  {isKomatsu ? 'Metric Parallel' : '55° BSPP (G)'}
                 </text>
-                <text x="228" y="168" fill="#F59E0B" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                  Protruding Female Nose
+                <text x="234" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  Protruding Nose
                 </text>
               </g>
             );
           })()}
 
-          {/* BSPT & NPT/NPTF */}
+          {/* 5. BSPT & NPT/NPTF 1:16 Taper */}
           {isTapered(type) && (
             <g>
-              <path d="M 40 32 L 80 32 L 80 40 L 200 51 L 200 129 L 80 140 L 80 148 L 40 148 Z" fill="#22211E" stroke="#78736A" strokeWidth="1.5" />
-              <rect x="40" y="72" width="160" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-              <path d="M 90 41 L 95 36 L 100 42 L 105 37 L 110 43 L 115 38 L 120 44 L 125 39 L 130 45 L 135 40 L 140 46 L 145 41 L 150 47 L 155 42 L 160 48 L 165 43 L 170 49 L 175 44 L 180 50" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <path d="M 90 139 L 95 144 L 100 138 L 105 143 L 110 137 L 115 142 L 120 136 L 125 141 L 130 135 L 135 140 L 140 134 L 145 139 L 150 133 L 155 138 L 160 132 L 165 137 L 170 131 L 175 136 L 180 130" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-              <line x1="80" y1="37" x2="200" y2="48" stroke="#4FC9B6" strokeWidth="2.5" />
-              <line x1="80" y1="143" x2="200" y2="132" stroke="#4FC9B6" strokeWidth="2.5" />
+              <path
+                d={`M 42 40 L 82 40 L 82 47 L 204 59 L 204 ${cy - 15} L 42 ${cy - 15} Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <path
+                d={`M 42 ${cy + 15} L 204 ${cy + 15} L 204 133 L 82 145 L 82 152 L 42 152 Z`}
+                fill={`url(#isoHatchA-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <rect x="42" y={cy - 15} width="162" height="30" fill={p.boreFill} />
+              {/* Taper interference line */}
+              <line x1="82" y1="45" x2="204" y2="57" stroke={p.sealInk} strokeWidth="2.2" />
+              <line x1="82" y1="147" x2="204" y2="135" stroke={p.sealInk} strokeWidth="2.2" />
 
-              <path d="M 245 28 L 385 28 L 385 152 L 245 152 L 245 140 L 345 130 L 345 50 L 245 40 Z" fill={`url(#${hatchId})`} stroke="#78736A" strokeWidth="1.5" />
-              <rect x="345" y="72" width="40" height="36" fill="#0D0C0B" />
-              <line x1="245" y1="40" x2="345" y2="50" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 2" />
-              <line x1="245" y1="140" x2="345" y2="130" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 2" />
+              {/* Tapped female taper block (hatch B) */}
+              <path
+                d={`M 248 36 L 392 36 L 392 ${cy - 15} L 348 ${cy - 15} L 348 56 L 248 46 Z`}
+                fill={`url(#isoHatchB-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <path
+                d={`M 248 146 L 348 136 L 348 ${cy + 15} L 392 ${cy + 15} L 392 156 L 248 156 Z`}
+                fill={`url(#isoHatchB-${uid})`}
+                stroke={p.inkHeavy}
+                strokeWidth="1.45"
+              />
+              <rect x="348" y={cy - 15} width="44" height="30" fill={p.boreFill} />
+              <line x1="248" y1="46" x2="348" y2="56" stroke={p.sealInk} strokeWidth="1.8" strokeDasharray="4 2" />
+              <line x1="248" y1="146" x2="348" y2="136" stroke={p.sealInk} strokeWidth="1.8" strokeDasharray="4 2" />
 
-              <text x="68" y="18" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                1:16 Taper (1°47&apos;) · Thread Interference
+              <text x="64" y="25" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                1:16 TAPER (1°47&apos;) · INTERFERENCE
               </text>
-              <text x="26" y="169" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                {type === 'bspt' ? '55° Whitworth Taper (R)' : '60° Sellers Taper (NPTF)'}
+              <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {type === 'bspt' ? '55° BSPT (R)' : '60° NPTF Dryseal'}
               </text>
-              <text x="236" y="169" fill="#F59E0B" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                PTFE / Sealant / Dryseal
+              <text x="242" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Sealant / Thread Fit
               </text>
             </g>
           )}
 
-          {/* DIN 24° Light (L) & Heavy (S) */}
+          {/* 6. DIN 24° Light (L) & Heavy (S) + DKO O-Ring */}
           {(type === 'din_l' || type === 'din_s') && (() => {
             const isHeavy = type === 'din_s';
-            const boreHalf = isHeavy ? 14 : 18;
+            const boreHalf = isHeavy ? 12 : 16;
             return (
               <g>
                 <path
-                  d={`M 36 ${isHeavy ? 30 : 36} L 74 ${isHeavy ? 30 : 36} L 74 42 L 195 42 L 195 ${90 - boreHalf - 16} L 160 ${90 - boreHalf} L 160 ${90 + boreHalf} L 195 ${90 + boreHalf + 16} L 195 138 L 74 138 L 74 ${isHeavy ? 150 : 144} L 36 ${isHeavy ? 150 : 144} Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 40 ${isHeavy ? 34 : 40} L 76 ${isHeavy ? 34 : 40} L 76 48 L 198 48 L 198 ${cy - boreHalf - 16} L 164 ${cy - boreHalf} L 40 ${cy - boreHalf} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
                 />
-                <rect x="36" y={90 - boreHalf} width="124" height={boreHalf * 2} fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-                <path d="M 86 42 L 92 37 L 98 42 L 104 37 L 110 42 L 116 37 L 122 42 L 128 37 L 134 42 L 140 37 L 146 42 L 152 37 L 158 42 L 164 37 L 170 42 L 176 37 L 182 42" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-                <path d="M 86 138 L 92 143 L 98 138 L 104 143 L 110 138 L 116 143 L 122 138 L 128 143 L 134 138 L 140 143 L 146 138 L 152 143 L 158 138 L 164 143 L 170 138 L 176 143 L 182 138" fill="none" stroke="#A09B92" strokeWidth="1.4" />
-                <line x1="195" y1={90 - boreHalf - 16} x2="160" y2={90 - boreHalf} stroke="#4FC9B6" strokeWidth="3" />
-                <line x1="195" y1={90 + boreHalf + 16} x2="160" y2={90 + boreHalf} stroke="#4FC9B6" strokeWidth="3" />
-
-                <path d="M 224 30 L 312 30 L 312 48 L 282 48 L 282 132 L 312 132 L 312 150 L 224 150 L 224 130 L 260 130 L 260 50 L 224 50 Z" fill="#1A1917" stroke="#78736A" strokeWidth="1.5" />
                 <path
-                  d={`M 232 ${90 - boreHalf} L 268 ${90 - boreHalf - 16} L 385 ${90 - boreHalf - 16} L 385 ${90 + boreHalf + 16} L 268 ${90 + boreHalf + 16} L 232 ${90 + boreHalf} Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 40 ${cy + boreHalf} L 164 ${cy + boreHalf} L 198 ${cy + boreHalf + 16} L 198 144 L 76 144 L 76 ${isHeavy ? 158 : 152} L 40 ${isHeavy ? 158 : 152} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
                 />
-                <rect x="232" y={90 - boreHalf + 3} width="153" height={boreHalf * 2 - 6} fill="#0D0C0B" />
-                <circle cx="249" cy={90 - boreHalf - 8} r="4.8" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.4" />
-                <circle cx="249" cy={90 + boreHalf + 8} r="4.8" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.4" />
+                <rect x="40" y={cy - boreHalf} width="124" height={boreHalf * 2} fill={p.boreFill} />
+                <line x1="198" y1={cy - boreHalf - 16} x2="164" y2={cy - boreHalf} stroke={p.sealInk} strokeWidth="2.2" />
+                <line x1="198" y1={cy + boreHalf + 16} x2="164" y2={cy + boreHalf} stroke={p.sealInk} strokeWidth="2.2" />
 
-                <text x="108" y="18" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                  {isHeavy ? '24° Heavy (S) + DKOS O-Ring' : '24° Light (L) Cone + DKOL O-Ring'}
+                <path d="M 228 36 L 316 36 L 316 54 L 278 54 L 278 58 L 228 58 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+                <path d="M 228 134 L 278 134 L 278 138 L 316 138 L 316 156 L 228 156 Z" fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+                <path
+                  d={`M 234 ${cy - boreHalf} L 272 ${cy - boreHalf - 16} L 390 ${cy - boreHalf - 16} L 390 ${cy - boreHalf + 2} L 234 ${cy - boreHalf + 2} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.4"
+                />
+                <path
+                  d={`M 234 ${cy + boreHalf - 2} L 390 ${cy + boreHalf - 2} L 390 ${cy + boreHalf + 16} L 272 ${cy + boreHalf + 16} L 234 ${cy + boreHalf} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.4"
+                />
+                <rect x="234" y={cy - boreHalf + 2} width="156" height={boreHalf * 2 - 4} fill={p.boreFill} />
+                <circle cx="252" cy={cy - boreHalf - 8} r="4.5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+                <circle cx="252" cy={cy + boreHalf + 8} r="4.5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+
+                <text x="90" y="25" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                  {isHeavy ? '24° HEAVY (S) + DKOS RING' : '24° LIGHT (L) + DKOL RING'}
                 </text>
-                <text x="26" y="169" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                  Tube Seat ID + Metric Fine
+                <text x="36" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  Metric Fine Thread
                 </text>
-                <text x="232" y="169" fill="#9EEFE3" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+                <text x="236" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                   DKO O-Ring Nose
                 </text>
               </g>
             );
           })()}
 
-          {/* SAE J518 Code 61 / Code 62 */}
+          {/* 7. SAE J518 / ISO 6162 Code 61 / Code 62 Flange */}
           {isFlange(type) && (() => {
             const isHeavy = type === 'sae62';
-            const headW = isHeavy ? 34 : 24;
-            const headX = 185 - headW;
+            const headW = isHeavy ? 32 : 22;
+            const headX = 188 - headW;
+            const headTop = isHeavy ? 36 : 42;
+            const headBot = isHeavy ? 156 : 150;
             return (
               <g>
+                {/* Flanged head cutaway (hatch A) */}
                 <path
-                  d={`M 36 58 L ${headX} 58 L ${headX} ${isHeavy ? 28 : 34} L 185 ${isHeavy ? 28 : 34} L 185 ${isHeavy ? 152 : 146} L ${headX} ${isHeavy ? 152 : 146} L ${headX} 122 L 36 122 Z`}
-                  fill="#22211E"
-                  stroke="#78736A"
-                  strokeWidth="1.5"
+                  d={`M 42 62 L ${headX} 62 L ${headX} ${headTop} L 188 ${headTop} L 188 ${cy - 15} L 42 ${cy - 15} Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
                 />
+                <path
+                  d={`M 42 ${cy + 15} L 188 ${cy + 15} L 188 ${headBot} L ${headX} ${headBot} L ${headX} 130 L 42 130 Z`}
+                  fill={`url(#isoHatchA-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.45"
+                />
+                <rect x="42" y={cy - 15} width="146" height="30" fill={p.boreFill} />
+                {/* CAT 14.2 mm thicker head phantom outline */}
                 {isHeavy && (
                   <rect
-                    x={headX - 14}
-                    y="28"
-                    width="14"
-                    height="124"
+                    x={headX - 13}
+                    y={headTop}
+                    width="13"
+                    height={headBot - headTop}
                     fill="none"
-                    stroke="#F59E0B"
-                    strokeWidth="1.5"
-                    strokeDasharray="3 2"
+                    stroke={p.warn}
+                    strokeWidth="1.35"
+                    strokeDasharray="4 2"
                   />
                 )}
-                <rect x="36" y="72" width="149" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-                <rect x={headX - 4} y="18" width={headW + 2} height="16" fill="#2E2C28" fillOpacity="0.6" stroke="#A09B92" strokeWidth="1" />
-                <rect x={headX - 4} y="146" width={headW + 2} height="16" fill="#2E2C28" fillOpacity="0.6" stroke="#A09B92" strokeWidth="1" />
-                <circle cx="185" cy="50" r="5.5" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
-                <circle cx="185" cy="130" r="5.5" fill="#0F7D6F" stroke="#9EEFE3" strokeWidth="1.5" />
+                {/* Split clamp halves */}
+                <rect x={headX - 4} y={headTop - 10} width={headW + 2} height="10" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1" />
+                <rect x={headX - 4} y={headBot} width={headW + 2} height="10" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1" />
+                {/* Face O-ring */}
+                <circle cx="188" cy="54" r="5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
+                <circle cx="188" cy="138" r="5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.9" />
 
-                <rect x="242" y="24" width="136" height="132" fill={`url(#${hatchId})`} stroke="#78736A" strokeWidth="1.5" />
-                <rect x="242" y="72" width="136" height="36" fill="#0D0C0B" stroke="#2E2C28" strokeWidth="1" />
-                <rect x="242" y="30" width="44" height="12" fill="#0D0C0B" stroke="#46433D" strokeWidth="1" />
-                <rect x="242" y="138" width="44" height="12" fill="#0D0C0B" stroke="#46433D" strokeWidth="1" />
-                <line x1="242" y1="24" x2="242" y2="156" stroke="#4FC9B6" strokeWidth="2.5" />
+                {/* Mating flat port pad (hatch B) with bolt holes */}
+                <path d={`M 244 34 L 392 34 L 392 ${cy - 15} L 244 ${cy - 15} Z`} fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.45" />
+                <path d={`M 244 ${cy + 15} L 392 ${cy + 15} L 392 158 L 244 158 Z`} fill={`url(#isoHatchB-${uid})`} stroke={p.inkHeavy} strokeWidth="1.45" />
+                <rect x="244" y={cy - 15} width="148" height="30" fill={p.boreFill} />
+                <rect x="244" y="40" width="44" height="10" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="0.9" />
+                <rect x="244" y="142" width="44" height="10" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="0.9" />
+                <line x1="244" y1="34" x2="244" y2="158" stroke={p.sealInk} strokeWidth="2.2" />
 
-                <text x="86" y="15" fill="#4FC9B6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                  {isHeavy ? 'Code 62 (7.8–12.6) · CAT = 14.2 mm' : 'Code 61 Std (6.7–9.5) + O-Ring'}
+                <text x="68" y="25" fill={p.sealInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                  {isHeavy ? 'CODE 62 · CAT 14.2 mm DASHED' : 'CODE 61 STD (6.7–9.5) + O-RING'}
                 </text>
-                {isHeavy ? (
-                  <text x="28" y="172" fill="#F59E0B" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                    Dashed = CAT 14.2 mm Head
-                  </text>
-                ) : (
-                  <text x="28" y="172" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                    4-Bolt Clamp Shoulder
-                  </text>
-                )}
-                <text x="238" y="172" fill="#4FC9B6" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                  Flat Port Pad + 4 Bolts
+                <text x="36" y="177" fill={isHeavy ? p.warn : p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  {isHeavy ? 'Dashed = CAT 14.2 mm' : 'Split Clamp Shoulder'}
+                </text>
+                <text x="242" y="177" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                  4-Bolt Flat Port Pad
                 </text>
               </g>
             );
@@ -356,116 +484,163 @@ export const ThreadProfileSvg: React.FC<ThreadProfileSvgProps> = ({ standard }) 
         </svg>
       </div>
 
-      {/* Panel 2: Thread Form Flank Profile & Caliper Check */}
+      {/* Panel 2: Enlarged Thread Tooth Form & Vernier Caliper / ISO 6162 4-Bolt Pattern */}
       <div className="bg-surface-0 border border-line rounded-md p-3.5 flex flex-col">
         <div className="flex items-center justify-between gap-2 text-xs text-text-muted mb-2">
           <span className="font-medium text-text">{titles.right}</span>
-          <span className="font-mono text-amber-400 uppercase shrink-0">
+          <span className="font-mono text-text-muted uppercase shrink-0">
             {isFlange(type) ? 'ISO 6162' : isWhitworth(type) ? '55° WHITWORTH' : '60° ISO / UN'}
           </span>
         </div>
 
         <svg
-          viewBox="0 0 420 180"
-          className="w-full h-44 select-none"
+          viewBox="0 0 430 198"
+          className="w-full h-auto select-none"
           role="img"
-          aria-label={`Thread tooth geometry and measurement points for ${standard.standardName}`}
+          aria-label={`Thread tooth geometry and caliper check drawing for ${standard.standardName}`}
         >
-          <rect width="420" height="180" fill={`url(#${gridId})`} />
+          <DraftingDefs uid={`p2-${uid}`} p={p} />
+          <IsoSheetFrame width={430} height={198} p={p} uid={`p2-${uid}`} showGrid />
 
           {!isFlange(type) ? (
             <g>
+              {/* Enlarged Tooth Profile (cross-hatched solid material below thread line) */}
               {isWhitworth(type) ? (
                 <path
-                  d="M 42 76 Q 56 34 70 76 Q 84 118 98 76 Q 112 34 126 76 Q 140 118 154 76 Q 168 34 182 76 Q 196 118 210 76"
-                  fill="none"
-                  stroke="#4FC9B6"
-                  strokeWidth="2.5"
+                  d="M 38 118 L 38 96 Q 54 44 70 96 Q 86 106 102 96 Q 118 44 134 96 Q 150 106 166 96 Q 182 44 198 96 Q 214 106 226 96 L 226 118 Z"
+                  fill={`url(#isoHatchA-p2-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
                 />
               ) : (
                 <path
-                  d="M 42 78 L 54 46 L 62 46 L 74 78 L 82 78 L 94 46 L 102 46 L 114 78 L 122 78 L 134 46 L 142 46 L 154 78 L 162 78 L 174 46 L 182 46 L 194 78 L 202 78"
-                  fill="none"
-                  stroke="#4FC9B6"
-                  strokeWidth="2.5"
+                  d="M 38 118 L 38 96 L 54 58 L 66 58 L 82 96 L 94 96 L 110 58 L 122 58 L 138 96 L 150 96 L 166 58 L 178 58 L 194 96 L 206 96 L 222 58 L 226 68 L 226 118 Z"
+                  fill={`url(#isoHatchA-p2-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
                 />
               )}
-              <line x1="98" y1="40" x2="77" y2="88" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="3 2" />
-              <line x1="98" y1="40" x2="119" y2="88" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="3 2" />
-              <text x="58" y="25" fill="#F59E0B" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                {isWhitworth(type) ? '55° Flank · Rounded' : '60° Flank · Flat Crest'}
+              {/* Thin major-diameter & minor-diameter construction lines */}
+              <line x1="34" y1={isWhitworth(type) ? 70 : 58} x2="230" y2={isWhitworth(type) ? 70 : 58} stroke={p.inkThin} strokeWidth="0.6" strokeDasharray="4 2" />
+              <line x1="34" y1={isWhitworth(type) ? 101 : 96} x2="230" y2={isWhitworth(type) ? 101 : 96} stroke={p.inkThin} strokeWidth="0.6" strokeDasharray="4 2" />
+
+              {/* Included flank angle extension lines & arc */}
+              <line x1="116" y1="45" x2="94" y2="96" stroke={p.dimInk} strokeWidth="0.75" />
+              <line x1="116" y1="45" x2="138" y2="96" stroke={p.dimInk} strokeWidth="0.75" />
+              <path d="M 103 74 Q 116 80 129 74" fill="none" stroke={p.dimInk} strokeWidth="0.85" />
+              <text x="116" y="40" textAnchor="middle" fill={p.dimInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                {isWhitworth(type) ? '55° RND' : '60° FLAT'}
               </text>
 
-              <line x1="58" y1="102" x2="98" y2="102" stroke="#10B981" strokeWidth="2" />
-              <line x1="58" y1="95" x2="58" y2="109" stroke="#10B981" strokeWidth="1.5" />
-              <line x1="98" y1="95" x2="98" y2="109" stroke="#10B981" strokeWidth="1.5" />
-              <text x="38" y="126" fill="#10B981" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                {type === 'din_l' || type === 'din_s' || type === 'metric' || type === 'komatsu30'
-                  ? 'Metric Pitch (mm)'
-                  : 'Threads / Inch (TPI)'}
-              </text>
-
-              <rect
-                x="265"
-                y="58"
-                width="115"
-                height="62"
-                fill="#22211E"
-                stroke="#78736A"
-                strokeWidth="1.5"
+              {/* Pitch dimension line P */}
+              <IsoDimensionLine
+                x1={isWhitworth(type) ? 54 : 60}
+                x2={isWhitworth(type) ? 118 : 116}
+                yDim={136}
+                yRef1={118}
+                label="P"
+                labelWidth={22}
+                uid={`p2-${uid}`}
+                p={p}
               />
-              <path d="M 285 30 L 285 57 L 273 57 L 273 30 Z" fill="#2E2C28" stroke="#A09B92" strokeWidth="1.2" />
-              <path d="M 285 121 L 285 148 L 273 148 L 273 121 Z" fill="#2E2C28" stroke="#A09B92" strokeWidth="1.2" />
-              <line x1="279" y1="58" x2="279" y2="120" stroke="#F59E0B" strokeWidth="1.5" strokeDasharray="3 2" />
-              <text x="294" y="45" fill="#F59E0B" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                Male OD
-              </text>
-              <text x="262" y="142" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                {isTapered(type) ? 'At 4th Thread' : 'Across Crests'}
-              </text>
-              <text x="268" y="93" fill="#EEEBE6" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                {isTapered(type) ? '1:16 Taper' : 'Parallel OD'}
+              <text x="38" y="170" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {type === 'din_l' || type === 'din_s' || type === 'metric' || type === 'komatsu30'
+                  ? 'Pitch gauge: mm'
+                  : 'Pitch gauge: TPI'}
               </text>
 
-              <text x="26" y="168" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                Pitch Gauge + Caliper = Zero Mismatch
+              {/* Vertical divider */}
+              <line x1="244" y1="28" x2="244" y2="176" stroke={p.inkThin} strokeWidth="0.6" strokeDasharray="4 4" />
+
+              {/* Right Side: Male threaded stub + vernier caliper jaw check */}
+              <line x1="252" y1="100" x2="404" y2="100" stroke={p.centerline} strokeWidth="0.6" strokeDasharray="12 3 2 3" />
+              <SchematicThread
+                x={278}
+                cy={100}
+                majorHalfH={26}
+                length={112}
+                tapered={isTapered(type)}
+                taperDir={1}
+                p={p}
+                uid={`p2-${uid}`}
+                chamferRight
+              />
+              {/* Precision caliper measuring jaws across thread crests */}
+              <path d="M 304 42 L 304 73 L 296 73 L 296 42 Z" fill={`url(#isoHatchTight-p2-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+              <path d="M 304 127 L 304 158 L 296 158 L 296 127 Z" fill={`url(#isoHatchTight-p2-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+              <line x1="300" y1="74" x2="300" y2="126" stroke={p.dimInk} strokeWidth="0.9" strokeDasharray="3 2" />
+              <text x="312" y="54" fill={p.dimInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                Ø OD
+              </text>
+              <text x="256" y="175" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                {isTapered(type) ? 'At 4th thread (1:16)' : 'Across thread crests'}
               </text>
             </g>
           ) : (
             <g>
-              <rect x="34" y="32" width="166" height="114" rx="10" fill="#1A1917" stroke="#78736A" strokeWidth="1.5" />
-              <circle cx="58" cy="54" r="7" fill="#0D0C0B" stroke="#F59E0B" strokeWidth="1.6" />
-              <circle cx="176" cy="54" r="7" fill="#0D0C0B" stroke="#F59E0B" strokeWidth="1.6" />
-              <circle cx="58" cy="124" r="7" fill="#0D0C0B" stroke="#F59E0B" strokeWidth="1.6" />
-              <circle cx="176" cy="124" r="7" fill="#0D0C0B" stroke="#F59E0B" strokeWidth="1.6" />
-              <circle cx="117" cy="89" r="34" fill="#22211E" stroke="#A09B92" strokeWidth="1.4" />
-              <circle cx="117" cy="89" r="24" fill="none" stroke="#0F7D6F" strokeWidth="3" />
-              <circle cx="117" cy="89" r="15" fill="#0D0C0B" stroke="#46433D" strokeWidth="1.2" />
-              <line x1="58" y1="54" x2="176" y2="54" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="3 2" />
-              <line x1="58" y1="54" x2="58" y2="124" stroke="#10B981" strokeWidth="1.2" strokeDasharray="3 2" />
-              <text x="64" y="21" fill="#F59E0B" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
-                Bolt Centers (W × H)
-              </text>
-              <text x="26" y="168" fill="#9EEFE3" fontSize="12" fontFamily="IBM Plex Mono, monospace">
-                O-Ring + Head OD (Caliper)
+              {/* ISO 6162 4-Bolt Pattern Orthographic Face View */}
+              <line x1="32" y1="98" x2="210" y2="98" stroke={p.centerline} strokeWidth="0.6" strokeDasharray="12 3 2 3" />
+              <line x1="121" y1="30" x2="121" y2="164" stroke={p.centerline} strokeWidth="0.6" strokeDasharray="12 3 2 3" />
+
+              <rect x="44" y="42" width="154" height="112" rx="8" fill={p.partFill} stroke={p.inkHeavy} strokeWidth="1.5" />
+              {/* Bolt pattern dashed pitch rectangle */}
+              <rect x="66" y="62" width="110" height="72" fill="none" stroke={p.inkThin} strokeWidth="0.7" strokeDasharray="4 3" />
+              {/* 4 Bolt holes with crosshairs */}
+              {[
+                [66, 62],
+                [176, 62],
+                [66, 134],
+                [176, 134],
+              ].map(([bx, by], i) => (
+                <g key={i}>
+                  <circle cx={bx} cy={by} r="6.5" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1.35" />
+                  <line x1={bx - 10} y1={by} x2={bx + 10} y2={by} stroke={p.centerline} strokeWidth="0.55" />
+                  <line x1={bx} y1={by - 10} x2={bx} y2={by + 10} stroke={p.centerline} strokeWidth="0.55" />
+                </g>
+              ))}
+              {/* Flanged shoulder OD, O-ring face groove, unhatched bore */}
+              <circle cx="121" cy="98" r="34" fill={`url(#isoCyl-p2-${uid})`} stroke={p.inkHeavy} strokeWidth="1.3" />
+              <circle cx="121" cy="98" r="24" fill="none" stroke={p.sealInk} strokeWidth="2.4" />
+              <circle cx="121" cy="98" r="15" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1.3" />
+
+              <IsoDimensionLine
+                x1={66}
+                x2={176}
+                yDim={26}
+                yRef1={54}
+                label="A × B"
+                labelWidth={48}
+                uid={`p2-${uid}`}
+                p={p}
+              />
+              <text x="42" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                Bolt centers + face groove
               </text>
 
-              <text x="224" y="34" fill="#EEEBE6" fontSize="12" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
+              {/* Right Side: Head Thickness (C) Scale Comparison */}
+              <text x="234" y="42" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
                 Head Thickness (C)
               </text>
-              <rect x="224" y="50" width="60" height="16" fill="#2E2C28" stroke="#78736A" strokeWidth="1" />
-              <text x="292" y="62" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+              <line x1="234" y1="50" x2="234" y2="148" stroke={p.inkHeavy} strokeWidth="1.1" />
+
+              <rect x="234" y="60" width="58" height="17" fill={`url(#isoHatchA-p2-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+              <text x="300" y="73" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 61: 6.7–9.5
               </text>
-              <rect x="224" y="80" width="84" height="16" fill="#0F7D6F" fillOpacity="0.7" stroke="#4FC9B6" strokeWidth="1" />
-              <text x="316" y="92" fill="#9EEFE3" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+
+              <rect x="234" y="90" width="80" height="17" fill={`url(#isoHatchB-p2-${uid})`} stroke={p.inkHeavy} strokeWidth="1.3" />
+              <text x="322" y="103" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 62: 7.8–12.6
               </text>
-              <rect x="224" y="110" width="108" height="16" fill="#D97706" fillOpacity="0.7" stroke="#FBBF24" strokeWidth="1" />
-              <text x="340" y="122" fill="#FCD34D" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+
+              <rect x="234" y="120" width="100" height="17" fill={`url(#isoHatchTight-p2-${uid})`} stroke={p.warn} strokeWidth="1.4" />
+              <text x="342" y="133" fill={p.warn} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
                 CAT: 14.2
               </text>
-              <text x="224" y="154" fill="#A09B92" fontSize="12" fontFamily="IBM Plex Mono, monospace">
+
+              <text x="234" y="177" fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
                 Verify C before ordering
               </text>
             </g>

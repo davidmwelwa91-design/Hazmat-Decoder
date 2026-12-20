@@ -25,7 +25,11 @@ export interface FittingComponentItem {
     | 'SOCKET_REDUCER'
     | 'ADAPTER'
     | 'GENDER_CHANGER'
-    | 'FLANGE_KIT';
+    | 'FLANGE_KIT'
+    | 'ELBOW'
+    | 'UNION'
+    | 'BULKHEAD'
+    | 'CUSTOM';
   name: string;
   partNumber: string;
   hazmatCode?: string;
@@ -40,6 +44,26 @@ export interface FittingComponentItem {
   qtyOnHand: number | null;
   warehouseBin: string;
   sourceDoc?: string;
+  /** Optional typed end specifications for realistic CAD drawing & multi-fitting joint validation */
+  geometry?: ComponentGeometryAngle;
+  sideASpec?: FittingSideSpec;
+  sideBSpec?: FittingSideSpec;
+}
+
+export interface ChainJointValidation {
+  jointIndex: number; // 1-based J1, J2, ...
+  label: string; // e.g. "J1"
+  fromLabel: string;
+  toLabel: string;
+  status: 'GREEN' | 'AMBER' | 'RED';
+  message: string;
+  sealMethod: string;
+}
+
+export interface CustomFittingChainEvaluation {
+  solution: FittingCombinationSolution;
+  joints: ChainJointValidation[];
+  stepCount: number;
 }
 
 export interface FittingCombinationSolution {
@@ -907,6 +931,10 @@ export function solveFittingCombination(
   const redBushing = findSocketReducer(sideA, { ...sideB, standard: stdA, gender: oppositeGender(genderB) }, ctx);
   const convAdp = findConversionAdapter(stdA, genderB, stdB, genderB, normB, ctx);
   const rated = Math.min(redBushing.ratedPressureBar, convAdp.ratedPressureBar);
+  const midAltDash = pickIntermediateDash(normA, normB);
+  const multiStepAlt = midAltDash
+    ? buildThreePieceStagedAlternative(sideA, sideB, midAltDash, ctx)
+    : undefined;
 
   return applyPressureGate(
     {
@@ -925,7 +953,526 @@ export function solveFittingCombination(
         `2. Attach conversion adapter ${convAdp.partNumber} (${convAdp.sideAConnection} × ${convAdp.sideBConnection}).`,
         `3. Connect Side B and tighten every joint using a backup wrench to avoid over-torquing upstream threads.`,
       ],
+      alternatives: multiStepAlt ? [multiStepAlt] : undefined,
     },
     requiredPressureBar
   );
+}
+
+const STANDARD_DASH_LADDER = [4, 6, 8, 10, 12, 16, 20, 24, 32];
+
+function pickIntermediateDash(dashA: string, dashB: string): string | null {
+  const a = parseInt(cleanDash(dashA), 10);
+  const b = parseInt(cleanDash(dashB), 10);
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const candidates = STANDARD_DASH_LADDER.filter((d) => d > lo && d < hi);
+  if (candidates.length < 1) return null;
+  const target = (lo + hi) / 2;
+  candidates.sort((x, y) => Math.abs(x - target) - Math.abs(y - target));
+  return cleanDash(String(candidates[0]));
+}
+
+function buildThreePieceStagedAlternative(
+  sideA: FittingSideSpec,
+  sideB: FittingSideSpec,
+  midDash: string,
+  ctx: DesignerInventoryContext
+) {
+  const normA = cleanDash(sideA.dashSize);
+  const normB = cleanDash(sideB.dashSize);
+  const midA = createConnectingFitting(
+    { standard: sideA.standard, dashSize: normA, gender: oppositeGender(sideA.gender) },
+    { standard: sideA.standard, dashSize: midDash, gender: 'MALE' },
+    ctx,
+    { labelHint: 'Stage 1 Reducer' }
+  );
+  const midB = createConnectingFitting(
+    { standard: sideA.standard, dashSize: midDash, gender: 'FEMALE' },
+    { standard: sideA.standard, dashSize: normB, gender: 'MALE' },
+    ctx,
+    { labelHint: 'Stage 2 Reducer' }
+  );
+  const finalConv = createConnectingFitting(
+    { standard: sideA.standard, dashSize: normB, gender: 'FEMALE' },
+    { standard: sideB.standard, dashSize: normB, gender: oppositeGender(sideB.gender) },
+    ctx,
+    { labelHint: 'Conversion Adapter' }
+  );
+
+  return {
+    title: `3-Piece Staged Chain (-${normA} → -${midDash} → -${normB} ${sideB.standard.replace(/_/g, ' ')})`,
+    description: `When a single jump reducer isn't on the shelf, step down via -${midDash} first, then convert thread standard at -${normB}.`,
+    components: [midA, midB, finalConv],
+    leakPointsCount: 4,
+  };
+}
+
+let customFittingSeq = 1;
+
+/**
+ * Builds a stocked/rated connecting fitting item connecting endA to endB with optional angle/part override.
+ */
+export function createConnectingFitting(
+  endA: FittingSideSpec,
+  endB: FittingSideSpec,
+  ctx: DesignerInventoryContext,
+  options?: {
+    id?: string;
+    partNumber?: string;
+    geometry?: ComponentGeometryAngle;
+    role?: FittingComponentItem['role'];
+    labelHint?: string;
+  }
+): FittingComponentItem {
+  const normA = cleanDash(endA.dashSize);
+  const normB = cleanDash(endB.dashSize);
+  const stdA = endA.standard;
+  const stdB = endB.standard;
+  const genderA = stdA === 'SAE_FLANGE_61' || stdA === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : endA.gender;
+  const genderB = stdB === 'SAE_FLANGE_61' || stdB === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : endB.gender;
+  const geometry: ComponentGeometryAngle = options?.geometry || 'Straight';
+
+  const normalizedA: FittingSideSpec = { standard: stdA, dashSize: normA, gender: genderA, geometry };
+  const normalizedB: FittingSideSpec = { standard: stdB, dashSize: normB, gender: genderB, geometry };
+
+  // Infer role if not supplied
+  let role: FittingComponentItem['role'] = options?.role || 'ADAPTER';
+  if (!options?.role) {
+    if (stdA === 'SAE_FLANGE_61' && stdB === 'SAE_FLANGE_61' && normA === normB) {
+      role = 'FLANGE_KIT';
+    } else if (stdA === 'SAE_FLANGE_62' && stdB === 'SAE_FLANGE_62' && normA === normB) {
+      role = 'FLANGE_KIT';
+    } else if (geometry === '45°' || geometry === '90°') {
+      role = 'ELBOW';
+    } else if (geometry === 'Bulkhead') {
+      role = 'BULKHEAD';
+    } else if (stdA === stdB && normA !== normB) {
+      role = 'SOCKET_REDUCER';
+    } else if (stdA === stdB && normA === normB && genderA === genderB) {
+      role = 'GENDER_CHANGER';
+    } else if (stdA === stdB && normA === normB && genderA !== genderB) {
+      role = 'UNION';
+    } else {
+      role = 'ADAPTER';
+    }
+  }
+
+  // Try manufacturer database match for straight fittings
+  const dbMatch =
+    geometry === 'Straight'
+      ? MANUFACTURER_FITTING_DATABASE.find((f) => {
+          const secStd = f.secondaryThreadStandard || f.threadStandard;
+          const d1 = cleanDash(f.dashSize);
+          const d2 = cleanDash(f.secondaryDashSize || f.dashSize);
+          return (
+            (f.threadStandard === stdA && secStd === stdB && d1 === normA && d2 === normB) ||
+            (f.threadStandard === stdB && secStd === stdA && d1 === normB && d2 === normA)
+          );
+        })
+      : undefined;
+
+  const angleSuffix = geometry === '90°' ? '-90' : geometry === '45°' ? '-45' : geometry === 'Bulkhead' ? '-BH' : '';
+  const defaultCode =
+    role === 'FLANGE_KIT'
+      ? `FLK-${stdA === 'SAE_FLANGE_62' ? '62' : '61'}-${normA}${angleSuffix}`
+      : role === 'SOCKET_REDUCER'
+        ? `RED-${normA}${normB}-${stdA.substring(0, 3)}${angleSuffix}`
+        : role === 'GENDER_CHANGER'
+          ? `${genderA === 'MALE' ? 'NIP' : 'UNN'}-${normA}${stdA.substring(0, 3)}${angleSuffix}`
+          : role === 'ELBOW'
+            ? `ELB${geometry === '45°' ? '45' : '90'}-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
+            : role === 'BULKHEAD'
+              ? `BH-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
+              : `ADP-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}${angleSuffix}`;
+
+  const chosenPart = (options?.partNumber || '').trim() || dbMatch?.partNumber || defaultCode;
+  const stockCheck = lookupRealStockStatus([chosenPart, dbMatch?.partNumber || ''], ctx);
+
+  const profA = lookupThreadProfile(stdA, `-${normA}`);
+  const profB = lookupThreadProfile(stdB, `-${normB}`);
+  const ratedA = stdA === 'SAE_FLANGE_62' ? 420 : stdA === 'SAE_FLANGE_61' ? 210 : profA?.maxRecommendedBar || 310;
+  const ratedB = stdB === 'SAE_FLANGE_62' ? 420 : stdB === 'SAE_FLANGE_61' ? 210 : profB?.maxRecommendedBar || 310;
+  const ratedBar = dbMatch?.maxWorkingPressureBar || Math.min(ratedA, ratedB);
+
+  const geoLabel = geometry === 'Straight' ? '' : `${geometry} `;
+  const namePrefix = options?.labelHint ? `${options.labelHint}: ` : '';
+  const name =
+    dbMatch?.description && !options?.partNumber
+      ? `${namePrefix}${dbMatch.description}`
+      : `${namePrefix}${geoLabel}${formatStandardName(stdA)} -${normA} ${formatGenderLabel(genderA)} × ${formatStandardName(stdB)} -${normB} ${formatGenderLabel(genderB)}`;
+
+  const sealNote =
+    stdA === stdB
+      ? getSealGuidanceForStandard(stdA, genderA)
+      : `${getSealGuidanceForStandard(stdA, genderA)} | ${getSealGuidanceForStandard(stdB, genderB)}`;
+
+  return {
+    id: options?.id || `chain-part-${Date.now()}-${customFittingSeq++}`,
+    role,
+    name,
+    partNumber: stockCheck.inStock && stockCheck.hazmatCode && !options?.partNumber ? stockCheck.hazmatCode : chosenPart,
+    hazmatCode: stockCheck.hazmatCode,
+    description: `${profA?.threadDesignation || `-${normA}`} ${formatGenderLabel(genderA)} × ${profB?.threadDesignation || `-${normB}`} ${formatGenderLabel(genderB)}${geometry !== 'Straight' ? ` (${geometry})` : ''}`,
+    sideAConnection: `${formatStandardName(stdA)} -${normA} ${formatGenderLabel(genderA)}`,
+    sideBConnection: `${formatStandardName(stdB)} -${normB} ${formatGenderLabel(genderB)}`,
+    sealNote,
+    ratedPressureBar: ratedBar,
+    inStock: stockCheck.inStock,
+    stockStatusLabel: stockCheck.statusLabel,
+    qtyOnHand: stockCheck.qtyOnHand,
+    warehouseBin: stockCheck.bin,
+    sourceDoc: dbMatch?.sourceReference || 'Custom Multi-Fitting Chain Builder (Verify Stock/Catalogue)',
+    geometry,
+    sideASpec: normalizedA,
+    sideBSpec: normalizedB,
+  };
+}
+
+/**
+ * Infers structured FittingSideSpec ends for any FittingComponentItem so auto-solved chains can be loaded into the custom chain editor.
+ */
+export function inferFittingComponentSpecs(
+  comp: FittingComponentItem,
+  fallbackA: FittingSideSpec,
+  fallbackB: FittingSideSpec
+): { sideASpec: FittingSideSpec; sideBSpec: FittingSideSpec } {
+  if (comp.sideASpec && comp.sideBSpec) {
+    return { sideASpec: comp.sideASpec, sideBSpec: comp.sideBSpec };
+  }
+  const parseEnd = (txt: string, fb: FittingSideSpec): FittingSideSpec => {
+    const upper = (txt || '').toUpperCase();
+    let standard = fb.standard;
+    if (upper.includes('CODE 62') || upper.includes('FLANGE 62')) standard = 'SAE_FLANGE_62';
+    else if (upper.includes('CODE 61') || upper.includes('FLANGE 61')) standard = 'SAE_FLANGE_61';
+    else if (upper.includes('ORFS')) standard = 'SAE_ORFS';
+    else if (upper.includes('ORB')) standard = 'SAE_ORB';
+    else if (upper.includes('BSPP')) standard = 'BSPP';
+    else if (upper.includes('BSPT')) standard = 'BSPT';
+    else if (upper.includes('NPT')) standard = 'NPT';
+    else if (upper.includes('JIC')) standard = 'JIC_37';
+    else if (upper.includes('HEAVY') || upper.includes('DKOS')) standard = 'DIN_24_HEAVY';
+    else if (upper.includes('LIGHT') || upper.includes('DKOL')) standard = 'DIN_24_LIGHT';
+    else if (upper.includes('KOMATSU')) standard = 'KOMATSU_30';
+
+    const dashMatch = upper.match(/-(\d{2})/);
+    const dashSize = dashMatch ? dashMatch[1] : cleanDash(fb.dashSize);
+
+    let gender: FittingSideSpec['gender'] = fb.gender;
+    if (standard === 'SAE_FLANGE_61' || standard === 'SAE_FLANGE_62' || upper.includes('FLANGE')) {
+      gender = 'FLANGE_HEAD';
+    } else if (upper.includes('FEMALE')) {
+      gender = 'FEMALE';
+    } else if (upper.includes('MALE')) {
+      gender = 'MALE';
+    }
+    return { standard, dashSize, gender, geometry: comp.geometry || 'Straight' };
+  };
+
+  return {
+    sideASpec: parseEnd(comp.sideAConnection, {
+      ...fallbackA,
+      gender: fallbackA.gender === 'FLANGE_HEAD' ? 'FLANGE_HEAD' : oppositeGender(fallbackA.gender),
+    }),
+    sideBSpec: parseEnd(comp.sideBConnection, {
+      ...fallbackB,
+      gender: fallbackB.gender === 'FLANGE_HEAD' ? 'FLANGE_HEAD' : oppositeGender(fallbackB.gender),
+    }),
+  };
+}
+
+/**
+ * Converts an auto-solved solution's connecting fittings into editable custom chain items.
+ */
+export function seedCustomChainFromSolution(
+  solution: FittingCombinationSolution,
+  sideA: FittingSideSpec,
+  sideB: FittingSideSpec
+): FittingComponentItem[] {
+  const realParts = solution.components.filter((c) => c.role !== 'DIRECT_MATE');
+  return realParts.map((comp, idx) => {
+    const inferred = inferFittingComponentSpecs(comp, sideA, sideB);
+    return {
+      ...comp,
+      id: `${comp.id}-custom-${idx + 1}`,
+      geometry: comp.geometry || 'Straight',
+      sideASpec: inferred.sideASpec,
+      sideBSpec: inferred.sideBSpec,
+    };
+  });
+}
+
+function validateJointPair(
+  left: FittingSideSpec,
+  right: FittingSideSpec,
+  jointIndex: number,
+  fromLabel: string,
+  toLabel: string
+): ChainJointValidation {
+  const normL = cleanDash(left.dashSize);
+  const normR = cleanDash(right.dashSize);
+  const gL = left.standard === 'SAE_FLANGE_61' || left.standard === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : left.gender;
+  const gR = right.standard === 'SAE_FLANGE_61' || right.standard === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : right.gender;
+
+  const pairKey = `${left.standard}|${right.standard}`;
+  const lookalike = INCOMPATIBLE_LOOKALIKE_WARNINGS[pairKey];
+
+  if (left.standard !== right.standard) {
+    return {
+      jointIndex,
+      label: `J${jointIndex}`,
+      fromLabel,
+      toLabel,
+      status: 'RED',
+      message: lookalike
+        ? lookalike
+        : `Thread standard mismatch: ${formatStandardName(left.standard)} cannot thread directly onto ${formatStandardName(right.standard)}. Insert a conversion adapter.`,
+      sealMethod: 'Incompatible standards',
+    };
+  }
+
+  if (normL !== normR) {
+    return {
+      jointIndex,
+      label: `J${jointIndex}`,
+      fromLabel,
+      toLabel,
+      status: 'RED',
+      message: `Size mismatch: -${normL} cannot mate directly with -${normR}. Insert a reducer or jump-size fitting.`,
+      sealMethod: 'Incompatible dash sizes',
+    };
+  }
+
+  const isFlange = gL === 'FLANGE_HEAD' && gR === 'FLANGE_HEAD';
+  if (isFlange) {
+    return {
+      jointIndex,
+      label: `J${jointIndex}`,
+      fromLabel,
+      toLabel,
+      status: 'GREEN',
+      message: `Matched ${formatStandardName(left.standard)} -${normL} flange heads (requires split clamp + O-ring).`,
+      sealMethod: 'Split flange + O-ring',
+    };
+  }
+
+  if (gL === gR) {
+    return {
+      jointIndex,
+      label: `J${jointIndex}`,
+      fromLabel,
+      toLabel,
+      status: 'RED',
+      message: `Gender clash: both mating ends are ${formatGenderLabel(gL)} ${formatStandardName(left.standard)} -${normL}. Insert a ${gL === 'MALE' ? 'double-female swivel union' : 'double-male hex nipple'}.`,
+      sealMethod: 'Requires gender changer',
+    };
+  }
+
+  const sealMethod =
+    left.standard === 'BSPP'
+      ? 'Dowty bonded seal / 60° cone'
+      : left.standard === 'NPT' || left.standard === 'BSPT'
+        ? 'Taper sealant / paste'
+        : left.standard === 'SAE_ORFS'
+          ? 'Flat face O-ring'
+          : left.standard === 'SAE_ORB'
+            ? 'Boss O-ring'
+            : left.standard === 'DIN_24_LIGHT' || left.standard === 'DIN_24_HEAVY'
+              ? '24° cone + DKO O-ring'
+              : left.standard === 'JIC_37'
+                ? '37° flare cone (no tape)'
+                : '30° flare cone';
+
+  const isWarnStandard =
+    left.standard === 'JIC_37' && (normL === '04' || normL === '08');
+
+  return {
+    jointIndex,
+    label: `J${jointIndex}`,
+    fromLabel,
+    toLabel,
+    status: isWarnStandard ? 'AMBER' : 'GREEN',
+    message: isWarnStandard
+      ? `Valid mate — verify 37° JIC flare angle with gauge (shares thread with SAE 45°).`
+      : `Valid mate: ${formatStandardName(left.standard)} -${normL} (${formatGenderLabel(gL)} ↔ ${formatGenderLabel(gR)}).`,
+    sealMethod,
+  };
+}
+
+/**
+ * Evaluates a user-constructed chain of ANY length (0, 1, 2, 3, 4, 5+ fittings) between Side A and Side B.
+ * Checks every single joint, detects look-alike/size/gender mismatches, computes leak points, pressure bottleneck,
+ * and returns a full FittingCombinationSolution compatible with the entire workbench UI.
+ */
+export function evaluateCustomFittingChain(
+  sideA: FittingSideSpec,
+  sideB: FittingSideSpec,
+  rawChain: FittingComponentItem[],
+  ctx: DesignerInventoryContext,
+  requiredPressureBar: number = 250
+): CustomFittingChainEvaluation {
+  const normSideA: FittingSideSpec = {
+    ...sideA,
+    dashSize: cleanDash(sideA.dashSize),
+    gender: sideA.standard === 'SAE_FLANGE_61' || sideA.standard === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : sideA.gender,
+  };
+  const normSideB: FittingSideSpec = {
+    ...sideB,
+    dashSize: cleanDash(sideB.dashSize),
+    gender: sideB.standard === 'SAE_FLANGE_61' || sideB.standard === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : sideB.gender,
+  };
+
+  if (rawChain.length === 0) {
+    const directJoint = validateJointPair(normSideA, normSideB, 1, 'Side A', 'Side B');
+    const profA = lookupThreadProfile(normSideA.standard, `-${normSideA.dashSize}`);
+    const profB = lookupThreadProfile(normSideB.standard, `-${normSideB.dashSize}`);
+    const maxBar = Math.min(
+      normSideA.standard === 'SAE_FLANGE_62' ? 420 : normSideA.standard === 'SAE_FLANGE_61' ? 210 : profA?.maxRecommendedBar || 345,
+      normSideB.standard === 'SAE_FLANGE_62' ? 420 : normSideB.standard === 'SAE_FLANGE_61' ? 210 : profB?.maxRecommendedBar || 345
+    );
+    const directSol = applyPressureGate(
+      {
+        solutionType: directJoint.status === 'RED' ? 'INCOMPATIBLE' : 'DIRECT_MATE',
+        verdict: directJoint.status,
+        headline:
+          directJoint.status === 'RED'
+            ? 'Direct Connection Mismatch — Add Connecting Fittings'
+            : 'Direct Mate (0 Intermediate Fittings)',
+        summaryExplanation: directJoint.message,
+        leakPointsCount: 1,
+        maxPressureBar: maxBar,
+        pressureSufficient: maxBar >= requiredPressureBar,
+        lookalikeWarning: INCOMPATIBLE_LOOKALIKE_WARNINGS[`${normSideA.standard}|${normSideB.standard}`],
+        sealGuidance: getSealGuidanceForStandard(normSideA.standard, normSideA.gender),
+        components: [],
+        assemblySteps:
+          directJoint.status === 'RED'
+            ? ['1. Click "+ Add Fitting" or "Load Auto-Suggested Chain" to bridge Side A and Side B safely.']
+            : ['1. Inspect threads & seats.', `2. ${directJoint.sealMethod}.`, '3. Torque cleanly with backup wrench.'],
+      },
+      requiredPressureBar
+    );
+    return { solution: directSol, joints: [directJoint], stepCount: 0 };
+  }
+
+  // Normalize every component's typed end specs & refresh stock status honestly
+  const chain: FittingComponentItem[] = rawChain.map((comp) => {
+    const inferred = inferFittingComponentSpecs(comp, normSideA, normSideB);
+    const stockCheck = lookupRealStockStatus([comp.partNumber, comp.hazmatCode || ''], ctx);
+    const hasStock = stockCheck.inStock || comp.inStock;
+    return {
+      ...comp,
+      sideASpec: inferred.sideASpec,
+      sideBSpec: inferred.sideBSpec,
+      inStock: stockCheck.inStock ? true : hasStock && comp.sourceDoc === 'Hazmat Inventory Store',
+      stockStatusLabel: stockCheck.inStock ? stockCheck.statusLabel : comp.stockStatusLabel,
+      qtyOnHand: stockCheck.qtyOnHand ?? comp.qtyOnHand,
+      warehouseBin: stockCheck.inStock ? stockCheck.bin : comp.warehouseBin,
+    };
+  });
+
+  // Validate EVERY joint across the chain: SideA->F1, F1->F2, ..., Fn->SideB
+  const joints: ChainJointValidation[] = [];
+  joints.push(validateJointPair(normSideA, chain[0].sideASpec!, 1, 'Side A', `#1 ${chain[0].partNumber}`));
+  for (let i = 0; i < chain.length - 1; i++) {
+    joints.push(
+      validateJointPair(
+        chain[i].sideBSpec!,
+        chain[i + 1].sideASpec!,
+        i + 2,
+        `#${i + 1} ${chain[i].partNumber}`,
+        `#${i + 2} ${chain[i + 1].partNumber}`
+      )
+    );
+  }
+  joints.push(
+    validateJointPair(
+      chain[chain.length - 1].sideBSpec!,
+      normSideB,
+      chain.length + 1,
+      `#${chain.length} ${chain[chain.length - 1].partNumber}`,
+      'Side B'
+    )
+  );
+
+  const redJoints = joints.filter((j) => j.status === 'RED');
+  const amberJoints = joints.filter((j) => j.status === 'AMBER');
+
+  // Pressure bottleneck = min rated pressure across all fittings + Side A + Side B
+  const profA = lookupThreadProfile(normSideA.standard, `-${normSideA.dashSize}`);
+  const profB = lookupThreadProfile(normSideB.standard, `-${normSideB.dashSize}`);
+  const sideABar =
+    normSideA.standard === 'SAE_FLANGE_62' ? 420 : normSideA.standard === 'SAE_FLANGE_61' ? 210 : profA?.maxRecommendedBar || 345;
+  const sideBBar =
+    normSideB.standard === 'SAE_FLANGE_62' ? 420 : normSideB.standard === 'SAE_FLANGE_61' ? 210 : profB?.maxRecommendedBar || 345;
+  const maxPressureBar = Math.min(
+    sideABar,
+    sideBBar,
+    ...chain.map((c) => c.ratedPressureBar || 310)
+  );
+
+  const leakPointsCount = chain.length + 1;
+  const hasHighLeakCountWarning = chain.length >= 4;
+  const lookalikeWarning =
+    redJoints.find((j) => j.message.includes('SAFETY'))?.message ||
+    (normSideA.standard !== normSideB.standard && redJoints.length === 0
+      ? undefined
+      : INCOMPATIBLE_LOOKALIKE_WARNINGS[`${normSideA.standard}|${normSideB.standard}`]);
+
+  let verdict: 'GREEN' | 'AMBER' | 'RED' = 'GREEN';
+  if (redJoints.length > 0) {
+    verdict = 'RED';
+  } else if (amberJoints.length > 0 || hasHighLeakCountWarning) {
+    verdict = 'AMBER';
+  }
+
+  const headline =
+    redJoints.length > 0
+      ? `${redJoints.length} Joint Mismatch${redJoints.length === 1 ? '' : 'es'} in ${chain.length}-Fitting Chain`
+      : hasHighLeakCountWarning
+        ? `Valid ${chain.length}-Fitting Custom Chain (${leakPointsCount} Leak Points — Consider Reducing)`
+        : `Valid ${chain.length}-Fitting Custom Chain (${leakPointsCount} Joints)`;
+
+  const summaryExplanation =
+    redJoints.length > 0
+      ? `${redJoints.map((j) => `${j.label} (${j.fromLabel} → ${j.toLabel})`).join(', ')} incompatible. ${redJoints[0].message}`
+      : hasHighLeakCountWarning
+        ? `All ${leakPointsCount} joints mate correctly. Using ${chain.length} stacked fittings increases leak risk and torque leverage — support the assembly and use backup wrenches.`
+        : `All ${leakPointsCount} joints between Side A and Side B match in standard, dash size, and gender. Weakest component limit is ${maxPressureBar} bar.`;
+
+  const assemblySteps = [
+    `1. Lay out all ${chain.length} fitting(s) in order from Side A → Side B and inspect every thread, cone, and O-ring.`,
+    ...chain.map(
+      (c, i) =>
+        `${i + 2}. Connect #${i + 1} ${c.partNumber} (${c.sideAConnection} × ${c.sideBConnection}) — ${joints[i].sealMethod}.`
+    ),
+    `${chain.length + 2}. Mate final fitting (#${chain.length} ${chain[chain.length - 1].partNumber}) to Side B and tighten every joint using a backup wrench so upstream threads do not back out.`,
+    `${chain.length + 3}. Pressure-test slowly and check all ${leakPointsCount} joint(s) (${joints.map((j) => j.label).join(', ')}) for weeping before returning to service.`,
+  ];
+
+  const sealSummary = Array.from(new Set(joints.map((j) => j.sealMethod))).join(' · ');
+
+  const solution = applyPressureGate(
+    {
+      solutionType: redJoints.length > 0 ? 'INCOMPATIBLE' : 'ADAPTER_CHAIN',
+      verdict,
+      headline,
+      summaryExplanation,
+      leakPointsCount,
+      maxPressureBar,
+      pressureSufficient: maxPressureBar >= requiredPressureBar,
+      lookalikeWarning:
+        verdict === 'RED' && redJoints.length > 0 ? redJoints[0].message : lookalikeWarning,
+      sealGuidance: `Joint seals required: ${sealSummary}.`,
+      components: chain,
+      assemblySteps,
+    },
+    requiredPressureBar
+  );
+
+  return {
+    solution,
+    joints,
+    stepCount: chain.length,
+  };
 }
