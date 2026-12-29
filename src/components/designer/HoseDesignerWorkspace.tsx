@@ -1797,7 +1797,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     <button
                       type="button"
                       aria-pressed={endARotated180}
-                      aria-label="Rotate End A fitting 180 degrees"
+                      aria-label="Rotate entire End A side and fittings 180 degrees"
                       onClick={() => setEndARotated180((v) => !v)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                         endARotated180
@@ -1930,7 +1930,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     <button
                       type="button"
                       aria-pressed={endBRotated180}
-                      aria-label="Rotate End B fitting 180 degrees"
+                      aria-label="Rotate entire End B side and fittings 180 degrees"
                       onClick={() => setEndBRotated180((v) => !v)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                         endBRotated180
@@ -2545,7 +2545,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   <button
                     type="button"
                     aria-pressed={Boolean(sideA.rotated180)}
-                    aria-label="Rotate Side A fitting 180 degrees"
+                    aria-label="Rotate entire Side A and fittings 180 degrees"
                     onClick={() => setSideA({ ...sideA, rotated180: !sideA.rotated180 })}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                       sideA.rotated180
@@ -2647,7 +2647,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   <button
                     type="button"
                     aria-pressed={Boolean(sideB.rotated180)}
-                    aria-label="Rotate Side B fitting 180 degrees"
+                    aria-label="Rotate entire Side B and fittings 180 degrees"
                     onClick={() => setSideB({ ...sideB, rotated180: !sideB.rotated180 })}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                       sideB.rotated180

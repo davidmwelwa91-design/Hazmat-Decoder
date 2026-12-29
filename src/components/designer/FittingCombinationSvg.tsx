@@ -107,88 +107,91 @@ function ManifoldPortCutaway({
   // Left/right stepped bore coordinates inside the hatched block
   const boreStart = side === 'left' ? blockX : blockX + 18;
   const boreEnd = side === 'left' ? blockX + blockW - 18 : blockX + blockW;
+  const blockCx = blockX + blockW / 2;
 
   return (
     <g>
-      {/* Solid cut metal block (outer heavy line + thin 45° ISO hatch) */}
-      <rect
-        x={blockX}
-        y={top}
-        width={blockW}
-        height={blockH}
-        fill={`url(#isoHatchA-${uid})`}
-        stroke={p.inkHeavy}
-        strokeWidth="1.5"
-      />
-      {/* Internal unhatched hydraulic passage (knockout) */}
-      <rect
-        x={blockX + 1}
-        y={cy - boreH}
-        width={blockW - 2}
-        height={boreH * 2}
-        fill={p.boreFill}
-        stroke={p.inkHeavy}
-        strokeWidth="1.1"
-      />
-      {/* Counterbore / tapped female seat pocket if port is internal */}
-      {isInternalPort && (
+      <g transform={spec.rotated180 ? `rotate(180 ${blockCx} ${cy})` : undefined}>
+        {/* Solid cut metal block (outer heavy line + thin 45° ISO hatch) */}
         <rect
-          x={side === 'left' ? faceX - 24 : faceX}
-          y={cy - halfH}
-          width={24}
-          height={halfH * 2}
+          x={blockX}
+          y={top}
+          width={blockW}
+          height={blockH}
+          fill={`url(#isoHatchA-${uid})`}
+          stroke={p.inkHeavy}
+          strokeWidth="1.5"
+        />
+        {/* Internal unhatched hydraulic passage (knockout) */}
+        <rect
+          x={blockX + 1}
+          y={cy - boreH}
+          width={blockW - 2}
+          height={boreH * 2}
           fill={p.boreFill}
           stroke={p.inkHeavy}
-          strokeWidth="1.2"
+          strokeWidth="1.1"
         />
-      )}
-      {/* Machined face spot-face step */}
-      <line
-        x1={faceX}
-        y1={top + 4}
-        x2={faceX}
-        y2={bot - 4}
-        stroke={p.inkHeavy}
-        strokeWidth="1.8"
-      />
-      {/* Internal thread hidden line indication for female ports */}
-      {isInternalPort && (
-        <SchematicThread
-          x={side === 'left' ? faceX - 21 : faceX + 2}
+        {/* Counterbore / tapped female seat pocket if port is internal */}
+        {isInternalPort && (
+          <rect
+            x={side === 'left' ? faceX - 24 : faceX}
+            y={cy - halfH}
+            width={24}
+            height={halfH * 2}
+            fill={p.boreFill}
+            stroke={p.inkHeavy}
+            strokeWidth="1.2"
+          />
+        )}
+        {/* Machined face spot-face step */}
+        <line
+          x1={faceX}
+          y1={top + 4}
+          x2={faceX}
+          y2={bot - 4}
+          stroke={p.inkHeavy}
+          strokeWidth="1.8"
+        />
+        {/* Internal thread hidden line indication for female ports */}
+        {isInternalPort && (
+          <SchematicThread
+            x={side === 'left' ? faceX - 21 : faceX + 2}
+            cy={cy}
+            majorHalfH={halfH - 0.5}
+            length={19}
+            tapered={spec.standard === 'NPT' || spec.standard === 'BSPT'}
+            taperDir={side === 'left' ? -1 : 1}
+            internal
+            p={p}
+            uid={uid}
+          />
+        )}
+        {/* Datum centerline across port */}
+        <line
+          x1={Math.min(boreStart, boreEnd) - 24}
+          y1={cy}
+          x2={Math.max(boreStart, boreEnd) + 24}
+          y2={cy}
+          stroke={p.centerline}
+          strokeWidth="0.6"
+          strokeDasharray="12 3 2 3"
+        />
+        {/* Protruding actual end hardware (male stud, swivel hex, grease nipple, or flange shoulder) */}
+        <HydraulicEndFeature
+          x={faceX}
           cy={cy}
-          majorHalfH={halfH - 0.5}
-          length={19}
-          tapered={spec.standard === 'NPT' || spec.standard === 'BSPT'}
-          taperDir={side === 'left' ? -1 : 1}
-          internal
-          p={p}
+          dir={stubDir}
+          standard={spec.standard}
+          gender={spec.gender}
+          halfH={halfH}
+          len={stubLen}
           uid={uid}
+          p={p}
+          rotated180={false}
         />
-      )}
-      {/* Datum centerline across port */}
-      <line
-        x1={Math.min(boreStart, boreEnd) - 24}
-        y1={cy}
-        x2={Math.max(boreStart, boreEnd) + 24}
-        y2={cy}
-        stroke={p.centerline}
-        strokeWidth="0.6"
-        strokeDasharray="12 3 2 3"
-      />
-      {/* Protruding actual end hardware (male stud, swivel hex, grease nipple, or flange shoulder) */}
-      <HydraulicEndFeature
-        x={faceX}
-        cy={cy}
-        dir={stubDir}
-        standard={spec.standard}
-        gender={spec.gender}
-        halfH={halfH}
-        len={stubLen}
-        uid={uid}
-        p={p}
-        rotated180={spec.rotated180}
-      />
-      {/* Clean ISO label above block (no chunky floating box) */}
+      </g>
+      {/* Clean ISO label above block (kept upright outside rotation) */}
       <text
         x={blockX + blockW / 2}
         y={top - 10}
@@ -237,6 +240,7 @@ function EngineeringFittingSketch({
   slotW,
   uid,
   p,
+  rotated180 = false,
 }: {
   comp: FittingComponentItem;
   specA: FittingSideSpec;
@@ -246,6 +250,7 @@ function EngineeringFittingSketch({
   slotW: number;
   uid: string;
   p: DraftingPalette;
+  rotated180?: boolean;
 }) {
   const hA = Math.min(18, Math.max(11, dashHalfH(specA.dashSize) * 0.8));
   const hB = Math.min(18, Math.max(11, dashHalfH(specB.dashSize) * 0.8));
@@ -255,6 +260,7 @@ function EngineeringFittingSketch({
   const leftEndLen = Math.max(24, halfSlot - hexW / 2 - 4);
   const rightEndLen = Math.max(24, halfSlot - hexW / 2 - 4);
   const geo = comp.geometry || 'Straight';
+  const rotTransform = rotated180 ? `rotate(180 ${cx} ${cy})` : undefined;
 
   // Split Flange Half Kit (half-sectioned ISO 6162 clamp + cap screws)
   if (comp.role === 'FLANGE_KIT') {
@@ -262,7 +268,7 @@ function EngineeringFittingSketch({
     const clampW = 54;
     const clampH = is62 ? 15 : 12;
     return (
-      <g>
+      <g transform={rotTransform}>
         {/* Top & bottom hatched split flange clamp halves */}
         <rect
           x={cx - clampW / 2}
@@ -323,9 +329,92 @@ function EngineeringFittingSketch({
       const bodyTop = cy - tubeH;
       const dropX = cx + 10;
       const dropBot = cy + 40;
+      const rotDropX = 2 * cx - dropX;
       return (
         <g>
-          {/* Left end connection into elbow forging */}
+          <g transform={rotTransform}>
+            {/* Left end connection into elbow forging */}
+            <HydraulicEndFeature
+              x={cx - 18}
+              cy={cy}
+              dir={-1}
+              standard={specA.standard}
+              gender={specA.gender}
+              halfH={hA}
+              len={Math.max(22, halfSlot - 22)}
+              uid={uid}
+              p={p}
+              rotated180={false}
+            />
+            {/* Smooth forged/swept 90° elbow body */}
+            <path
+              d={`M ${cx - 18} ${bodyTop} L ${dropX - 4} ${bodyTop} A ${turnR + tubeH} ${turnR + tubeH} 0 0 1 ${dropX + tubeH} ${cy + 8} L ${dropX + tubeH} ${dropBot} L ${dropX - tubeH} ${dropBot} L ${dropX - tubeH} ${cy + tubeH} A ${turnR - tubeH + 6} ${turnR - tubeH + 6} 0 0 0 ${dropX - 8} ${cy + tubeH} L ${cx - 18} ${cy + tubeH} Z`}
+              fill={`url(#isoCyl-${uid})`}
+              stroke={p.inkHeavy}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            {/* Hidden internal bore lines */}
+            <path
+              d={`M ${cx - 18} ${cy - bore} L ${dropX - 6} ${cy - bore} A ${turnR} ${turnR} 0 0 1 ${dropX + bore} ${cy + 10} L ${dropX + bore} ${dropBot}`}
+              fill="none"
+              stroke={p.inkThin}
+              strokeWidth="0.65"
+              strokeDasharray="3.5 2"
+            />
+            {/* Bend centerline */}
+            <path
+              d={`M ${cx - 24} ${cy} L ${dropX - 6} ${cy} A 10 10 0 0 1 ${dropX} ${cy + 10} L ${dropX} ${dropBot + 16}`}
+              fill="none"
+              stroke={p.centerline}
+              strokeWidth="0.65"
+              strokeDasharray="10 2.5 2 2.5"
+            />
+            {/* Vertical elbow outlet hex nut */}
+            <OrthoHex x={dropX - tubeH - 4} cy={dropBot + 8} w={(tubeH + 4) * 2} h={16} uid={uid} p={p} vertical />
+            {/* Forged wrench pad hex on horizontal leg */}
+            <OrthoHex x={cx - 18} cy={cy} w={16} h={hexH - 4} uid={uid} p={p} />
+            {/* Dashed axis bridge to right-hand engagement marker */}
+            <line x1={dropX + tubeH + 2} y1={cy} x2={cx + halfSlot - 28} y2={cy} stroke={p.centerline} strokeWidth="0.7" strokeDasharray="3 3" />
+            <HydraulicEndFeature
+              x={cx + halfSlot - 28}
+              cy={cy}
+              dir={1}
+              standard={specB.standard}
+              gender={specB.gender}
+              halfH={hB}
+              len={24}
+              uid={uid}
+              p={p}
+              rotated180={false}
+            />
+          </g>
+          {/* Thin leader indicating angle (always upright outside rotation) */}
+          {!rotated180 ? (
+            <g>
+              <line x1={dropX + 6} y1={bodyTop + 2} x2={dropX + 20} y2={bodyTop - 10} stroke={p.inkMid} strokeWidth="0.7" />
+              <line x1={dropX + 20} y1={bodyTop - 10} x2={dropX + 44} y2={bodyTop - 10} stroke={p.inkMid} strokeWidth="0.7" />
+              <text x={dropX + 22} y={bodyTop - 14} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                90°
+              </text>
+            </g>
+          ) : (
+            <g>
+              <line x1={rotDropX - 6} y1={cy + tubeH - 2} x2={rotDropX - 20} y2={cy + tubeH + 12} stroke={p.inkMid} strokeWidth="0.7" />
+              <line x1={rotDropX - 20} y1={cy + tubeH + 12} x2={rotDropX - 46} y2={cy + tubeH + 12} stroke={p.inkMid} strokeWidth="0.7" />
+              <text x={rotDropX - 44} y={cy + tubeH + 8} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+                90°
+              </text>
+            </g>
+          )}
+        </g>
+      );
+    }
+
+    // 45° swept elbow
+    return (
+      <g>
+        <g transform={rotTransform}>
           <HydraulicEndFeature
             x={cx - 18}
             cy={cy}
@@ -336,44 +425,24 @@ function EngineeringFittingSketch({
             len={Math.max(22, halfSlot - 22)}
             uid={uid}
             p={p}
-            rotated180={specA.rotated180}
+            rotated180={false}
           />
-          {/* Smooth forged/swept 90° elbow body */}
           <path
-            d={`M ${cx - 18} ${bodyTop} L ${dropX - 4} ${bodyTop} A ${turnR + tubeH} ${turnR + tubeH} 0 0 1 ${dropX + tubeH} ${cy + 8} L ${dropX + tubeH} ${dropBot} L ${dropX - tubeH} ${dropBot} L ${dropX - tubeH} ${cy + tubeH} A ${turnR - tubeH + 6} ${turnR - tubeH + 6} 0 0 0 ${dropX - 8} ${cy + tubeH} L ${cx - 18} ${cy + tubeH} Z`}
+            d={`M ${cx - 18} ${cy - tubeH} L ${cx + 2} ${cy - tubeH} Q ${cx + 14} ${cy - tubeH} ${cx + 22} ${cy - 4} L ${cx + 38} ${cy + 14} L ${cx + 22} ${cy + 30} L ${cx + 6} ${cy + 12} Q ${cx + 2} ${cy + tubeH} ${cx - 2} ${cy + tubeH} L ${cx - 18} ${cy + tubeH} Z`}
             fill={`url(#isoCyl-${uid})`}
             stroke={p.inkHeavy}
             strokeWidth="1.5"
             strokeLinejoin="round"
           />
-          {/* Hidden internal bore lines */}
           <path
-            d={`M ${cx - 18} ${cy - bore} L ${dropX - 6} ${cy - bore} A ${turnR} ${turnR} 0 0 1 ${dropX + bore} ${cy + 10} L ${dropX + bore} ${dropBot}`}
-            fill="none"
-            stroke={p.inkThin}
-            strokeWidth="0.65"
-            strokeDasharray="3.5 2"
-          />
-          {/* Bend centerline */}
-          <path
-            d={`M ${cx - 24} ${cy} L ${dropX - 6} ${cy} A 10 10 0 0 1 ${dropX} ${cy + 10} L ${dropX} ${dropBot + 16}`}
+            d={`M ${cx - 22} ${cy} L ${cx + 4} ${cy} L ${cx + 31} ${cy + 24}`}
             fill="none"
             stroke={p.centerline}
             strokeWidth="0.65"
             strokeDasharray="10 2.5 2 2.5"
           />
-          {/* Vertical elbow outlet hex nut */}
-          <OrthoHex x={dropX - tubeH - 4} cy={dropBot + 8} w={(tubeH + 4) * 2} h={16} uid={uid} p={p} vertical />
-          {/* Forged wrench pad hex on horizontal leg */}
           <OrthoHex x={cx - 18} cy={cy} w={16} h={hexH - 4} uid={uid} p={p} />
-          {/* Thin leader indicating angle */}
-          <line x1={dropX + 6} y1={bodyTop + 2} x2={dropX + 20} y2={bodyTop - 10} stroke={p.inkMid} strokeWidth="0.7" />
-          <line x1={dropX + 20} y1={bodyTop - 10} x2={dropX + 44} y2={bodyTop - 10} stroke={p.inkMid} strokeWidth="0.7" />
-          <text x={dropX + 22} y={bodyTop - 14} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-            90°
-          </text>
-          {/* Dashed axis bridge to right-hand engagement marker */}
-          <line x1={dropX + tubeH + 2} y1={cy} x2={cx + halfSlot - 28} y2={cy} stroke={p.centerline} strokeWidth="0.7" strokeDasharray="3 3" />
+          <line x1={cx + 28} y1={cy} x2={cx + halfSlot - 28} y2={cy} stroke={p.centerline} strokeWidth="0.7" strokeDasharray="3 3" />
           <HydraulicEndFeature
             x={cx + halfSlot - 28}
             cy={cy}
@@ -384,67 +453,33 @@ function EngineeringFittingSketch({
             len={24}
             uid={uid}
             p={p}
-            rotated180={specB.rotated180}
+            rotated180={false}
           />
         </g>
-      );
-    }
-
-    // 45° swept elbow
-    return (
-      <g>
-        <HydraulicEndFeature
-          x={cx - 18}
-          cy={cy}
-          dir={-1}
-          standard={specA.standard}
-          gender={specA.gender}
-          halfH={hA}
-          len={Math.max(22, halfSlot - 22)}
-          uid={uid}
-          p={p}
-          rotated180={specA.rotated180}
-        />
-        <path
-          d={`M ${cx - 18} ${cy - tubeH} L ${cx + 2} ${cy - tubeH} Q ${cx + 14} ${cy - tubeH} ${cx + 22} ${cy - 4} L ${cx + 38} ${cy + 14} L ${cx + 22} ${cy + 30} L ${cx + 6} ${cy + 12} Q ${cx + 2} ${cy + tubeH} ${cx - 2} ${cy + tubeH} L ${cx - 18} ${cy + tubeH} Z`}
-          fill={`url(#isoCyl-${uid})`}
-          stroke={p.inkHeavy}
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-        <path
-          d={`M ${cx - 22} ${cy} L ${cx + 4} ${cy} L ${cx + 31} ${cy + 24}`}
-          fill="none"
-          stroke={p.centerline}
-          strokeWidth="0.65"
-          strokeDasharray="10 2.5 2 2.5"
-        />
-        <OrthoHex x={cx - 18} cy={cy} w={16} h={hexH - 4} uid={uid} p={p} />
-        <line x1={cx + 18} y1={cy - 8} x2={cx + 32} y2={cy - 20} stroke={p.inkMid} strokeWidth="0.7" />
-        <line x1={cx + 32} y1={cy - 20} x2={cx + 56} y2={cy - 20} stroke={p.inkMid} strokeWidth="0.7" />
-        <text x={cx + 34} y={cy - 24} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-          45°
-        </text>
-        <line x1={cx + 28} y1={cy} x2={cx + halfSlot - 28} y2={cy} stroke={p.centerline} strokeWidth="0.7" strokeDasharray="3 3" />
-        <HydraulicEndFeature
-          x={cx + halfSlot - 28}
-          cy={cy}
-          dir={1}
-          standard={specB.standard}
-          gender={specB.gender}
-          halfH={hB}
-          len={24}
-          uid={uid}
-          p={p}
-          rotated180={specB.rotated180}
-        />
+        {!rotated180 ? (
+          <g>
+            <line x1={cx + 18} y1={cy - 8} x2={cx + 32} y2={cy - 20} stroke={p.inkMid} strokeWidth="0.7" />
+            <line x1={cx + 32} y1={cy - 20} x2={cx + 56} y2={cy - 20} stroke={p.inkMid} strokeWidth="0.7" />
+            <text x={cx + 34} y={cy - 24} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              45°
+            </text>
+          </g>
+        ) : (
+          <g>
+            <line x1={cx - 18} y1={cy + 8} x2={cx - 32} y2={cy + 22} stroke={p.inkMid} strokeWidth="0.7" />
+            <line x1={cx - 32} y1={cy + 22} x2={cx - 56} y2={cy + 22} stroke={p.inkMid} strokeWidth="0.7" />
+            <text x={cx - 54} y={cy + 18} fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              45°
+            </text>
+          </g>
+        )}
       </g>
     );
   }
 
   // Standard inline fitting: Straight Adapter, Reducer, Jump-Size, Hex Nipple, Swivel Union, Bulkhead
   return (
-    <g>
+    <g transform={rotTransform}>
       {/* Left End Connection */}
       <HydraulicEndFeature
         x={cx - hexW / 2}
@@ -456,7 +491,7 @@ function EngineeringFittingSketch({
         len={leftEndLen}
         uid={uid}
         p={p}
-        rotated180={specA.rotated180}
+        rotated180={false}
       />
       {/* Right End Connection */}
       <HydraulicEndFeature
@@ -469,7 +504,7 @@ function EngineeringFittingSketch({
         len={rightEndLen}
         uid={uid}
         p={p}
-        rotated180={specB.rotated180}
+        rotated180={false}
       />
       {/* Tapered transition shoulder if reducer / jump size */}
       {Math.abs(hA - hB) >= 2 && (
@@ -542,7 +577,7 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
       ? portW * 2 + portStub * 2 + 120
       : portW * 2 + portStub * 2 + totalParts * fitSlotW + (totalParts + 1) * gapW;
 
-  const sheetW = Math.max(920, contentW + 96);
+  const sheetW = Math.max(920, contentW + 132);
   const sheetH = 384;
   const cy = 186;
 
@@ -700,6 +735,18 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
               // Staggered top leader line landing height for clean separation
               const shelfY = idx % 2 === 0 ? 84 : 106;
 
+              // Propagate Side A / Side B whole-side 180° rotation onto its linked fittings
+              const ownRotated = Boolean(comp.sideASpec?.rotated180 || comp.sideBSpec?.rotated180);
+              const sideLinkedRotated =
+                totalParts === 1
+                  ? Boolean(sideA.rotated180) || Boolean(sideB.rotated180)
+                  : idx < Math.floor(totalParts / 2)
+                    ? Boolean(sideA.rotated180)
+                    : idx >= Math.ceil(totalParts / 2)
+                      ? Boolean(sideB.rotated180)
+                      : Boolean(sideA.rotated180) && Boolean(sideB.rotated180);
+              const compRotated180 = ownRotated !== sideLinkedRotated;
+
               return (
                 <g key={comp.id}>
                   {/* Joint J(i+1) engagement datum tick below centerline */}
@@ -728,6 +775,7 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
                     slotW={fitSlotW - 4}
                     uid={uid}
                     p={p}
+                    rotated180={compRotated180}
                   />
 
                   {/* Crisp Angled ISO Leader Line + Item Callout Shelf */}

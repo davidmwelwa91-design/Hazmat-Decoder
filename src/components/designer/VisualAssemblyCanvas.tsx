@@ -886,18 +886,29 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   : ''}
               </text>
 
-              {/* END A ADAPTER(S) — Individual orthographic fittings */}
-              {endAAdapters.length > 0 && (() => {
-                const count = endAAdapters.length;
-                const availLeft = 36;
-                const availRight = oalLeftX - 10;
-                const slotW = Math.min(60, Math.max(36, (availRight - availLeft) / count));
-                return (
-                  <g>
+              {/* END A ENTIRE SIDE (Adapter(s) + Hose Fitting) */}
+              {(() => {
+                const countA = endAAdapters.length;
+                const availLeftA = 36;
+                const availRightA = oalLeftX - 10;
+                const slotWA = countA > 0 ? Math.min(60, Math.max(36, (availRightA - availLeftA) / countA)) : 0;
+                const adpStartA = countA > 0 ? availRightA - countA * slotWA : oalLeftX;
+                const adpMidA = (adpStartA + availRightA) / 2;
+                const straightMinX = countA > 0 ? adpStartA : 164;
+                const straightPivotAX = (straightMinX + ferruleALeft) / 2;
+
+                const renderEndAAdapters = countA > 0 && (
+                  <g
+                    transform={
+                      endARotated180 && design.endAHoseFitting.geometry !== 'Straight'
+                        ? `rotate(180 ${adpMidA} ${cy})`
+                        : undefined
+                    }
+                  >
                     {endAAdapters.map((adp, idx) => {
-                      const ax = availRight - (count - idx) * slotW;
-                      const hw = Math.min(18, slotW * 0.42);
-                      const endW = Math.max(8, (slotW - hw - 4) / 2);
+                      const ax = availRightA - (countA - idx) * slotWA;
+                      const hw = Math.min(18, slotWA * 0.42);
+                      const endW = Math.max(8, (slotWA - hw - 4) / 2);
                       return (
                         <g key={adp.id || idx}>
                           <SchematicThread x={ax + 2} cy={cy} majorHalfH={11} length={endW} p={p} uid={uid} chamferLeft />
@@ -906,84 +917,101 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                         </g>
                       );
                     })}
-                    <line x1={(availLeft + availRight) / 2} y1={cy + 20} x2="96" y2="302" stroke={p.inkMid} strokeWidth="0.7" markerStart={`url(#isoLeaderDot-${uid})`} />
-                    <text x="96" y="317" textAnchor="middle" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      {count === 1 ? `ADP A: ${endAAdapters[0].partNumber.slice(0, 10)}` : `${count}× ADP A`}
-                    </text>
+                  </g>
+                );
+
+                return (
+                  <g>
+                    {design.endAHoseFitting.geometry === '90°' ? (
+                      <>
+                        {renderEndAAdapters}
+                        <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
+                          <path
+                            d={`M ${ferruleALeft} ${cy - 12} L 216 ${cy - 12} A 26 26 0 0 0 190 ${cy + 14} L 190 ${cy + 46} L 214 ${cy + 46} L 214 ${cy + 14} A 2 2 0 0 1 216 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
+                            fill={`url(#isoCyl-${uid})`}
+                            stroke={p.inkHeavy}
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                          <path
+                            d={`M ${ferruleALeft} ${cy - 7} L 216 ${cy - 7} A 21 21 0 0 0 195 ${cy + 14} L 195 ${cy + 46}`}
+                            fill="none"
+                            stroke={p.inkThin}
+                            strokeWidth="0.65"
+                            strokeDasharray="3.5 2"
+                          />
+                          <path
+                            d={`M ${ferruleALeft} ${cy} L 216 ${cy} A 14 14 0 0 0 202 ${cy + 14} L 202 ${cy + 68}`}
+                            fill="none"
+                            stroke={p.centerline}
+                            strokeWidth="0.65"
+                            strokeDasharray="10 2.5 2 2.5"
+                          />
+                          <OrthoHex x={181} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
+                          <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
+                        </g>
+                        <text x="202" y={endARotated180 ? cy - 76 : cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          90°
+                        </text>
+                      </>
+                    ) : design.endAHoseFitting.geometry === '45°' ? (
+                      <>
+                        {renderEndAAdapters}
+                        <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
+                          <path
+                            d={`M ${ferruleALeft} ${cy - 12} L 222 ${cy - 12} Q 210 ${cy - 12} 201 ${cy - 3} L 178 ${cy + 20} L 195 ${cy + 37} L 218 ${cy + 14} Q 221 ${cy + 12} 224 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
+                            fill={`url(#isoCyl-${uid})`}
+                            stroke={p.inkHeavy}
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                          <g transform={`rotate(-45 180 ${cy + 34})`}>
+                            <OrthoHex x={162} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
+                          </g>
+                          <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
+                        </g>
+                        <text x="176" y={endARotated180 ? cy - 68 : cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          45°
+                        </text>
+                      </>
+                    ) : (
+                      <g transform={endARotated180 ? `rotate(180 ${straightPivotAX} ${cy})` : undefined}>
+                        {renderEndAAdapters}
+                        <rect x={222} y={cy - 13} width={34} height={26} fill={`url(#isoCyl-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+                        <OrthoHex x={198} cy={cy} w={24} h={38} uid={uid} p={p} />
+                        <HydraulicEndFeature
+                          x={198}
+                          cy={cy}
+                          dir={-1}
+                          standard={design.endAHoseFitting.threadStandard}
+                          gender={design.endAHoseFitting.gender}
+                          halfH={14}
+                          len={34}
+                          uid={uid}
+                          p={p}
+                          rotated180={false}
+                        />
+                      </g>
+                    )}
+                    {countA > 0 && (
+                      <>
+                        <line
+                          x1={design.endAHoseFitting.geometry === 'Straight' && endARotated180 ? 2 * straightPivotAX - adpMidA : adpMidA}
+                          y1={cy + 20}
+                          x2="96"
+                          y2="302"
+                          stroke={p.inkMid}
+                          strokeWidth="0.7"
+                          markerStart={`url(#isoLeaderDot-${uid})`}
+                        />
+                        <text x="96" y="317" textAnchor="middle" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          {countA === 1 ? `ADP A: ${endAAdapters[0].partNumber.slice(0, 10)}` : `${countA}× ADP A`}
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })()}
-
-              {/* END A HOSE FITTING (Straight / 45° / 90°) */}
-              {design.endAHoseFitting.geometry === '90°' ? (
-                <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
-                  <path
-                    d={`M ${ferruleALeft} ${cy - 12} L 216 ${cy - 12} A 26 26 0 0 0 190 ${cy + 14} L 190 ${cy + 46} L 214 ${cy + 46} L 214 ${cy + 14} A 2 2 0 0 1 216 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
-                    fill={`url(#isoCyl-${uid})`}
-                    stroke={p.inkHeavy}
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  {/* Hidden internal fluid bore */}
-                  <path
-                    d={`M ${ferruleALeft} ${cy - 7} L 216 ${cy - 7} A 21 21 0 0 0 195 ${cy + 14} L 195 ${cy + 46}`}
-                    fill="none"
-                    stroke={p.inkThin}
-                    strokeWidth="0.65"
-                    strokeDasharray="3.5 2"
-                  />
-                  <path
-                    d={`M ${ferruleALeft} ${cy} L 216 ${cy} A 14 14 0 0 0 202 ${cy + 14} L 202 ${cy + 68}`}
-                    fill="none"
-                    stroke={p.centerline}
-                    strokeWidth="0.65"
-                    strokeDasharray="10 2.5 2 2.5"
-                  />
-                  <OrthoHex x={181} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
-                  <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  {!endARotated180 && (
-                    <text x="202" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      90°
-                    </text>
-                  )}
-                </g>
-              ) : design.endAHoseFitting.geometry === '45°' ? (
-                <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
-                  <path
-                    d={`M ${ferruleALeft} ${cy - 12} L 222 ${cy - 12} Q 210 ${cy - 12} 201 ${cy - 3} L 178 ${cy + 20} L 195 ${cy + 37} L 218 ${cy + 14} Q 221 ${cy + 12} 224 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
-                    fill={`url(#isoCyl-${uid})`}
-                    stroke={p.inkHeavy}
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <g transform={`rotate(-45 180 ${cy + 34})`}>
-                    <OrthoHex x={162} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
-                  </g>
-                  <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  {!endARotated180 && (
-                    <text x="176" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      45°
-                    </text>
-                  )}
-                </g>
-              ) : (
-                <g>
-                  <rect x={222} y={cy - 13} width={34} height={26} fill={`url(#isoCyl-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
-                  <OrthoHex x={198} cy={cy} w={24} h={38} uid={uid} p={p} />
-                  <HydraulicEndFeature
-                    x={198}
-                    cy={cy}
-                    dir={-1}
-                    standard={design.endAHoseFitting.threadStandard}
-                    gender={design.endAHoseFitting.gender}
-                    halfH={14}
-                    len={34}
-                    uid={uid}
-                    p={p}
-                    rotated180={endARotated180}
-                  />
-                </g>
-              )}
 
               {/* End A Crimp Shell */}
               <IsoCrimpShell x={ferruleALeft} cy={cy} w={ferruleW} h={48} uid={uid} p={p} side="left" />
@@ -1022,88 +1050,29 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
               {/* End B Crimp Shell */}
               <IsoCrimpShell x={ferruleBLeft} cy={cy} w={ferruleW} h={48} uid={uid} p={p} side="right" />
 
-              {/* END B HOSE FITTING (Straight / 45° / 90°) */}
-              {design.endBHoseFitting.geometry === '90°' ? (
-                <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
-                  <path
-                    d={`M ${ferruleBRight} ${cy - 12} L 804 ${cy - 12} A 26 26 0 0 1 830 ${cy + 14} L 830 ${cy + 46} L 806 ${cy + 46} L 806 ${cy + 14} A 2 2 0 0 0 804 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
-                    fill={`url(#isoCyl-${uid})`}
-                    stroke={p.inkHeavy}
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d={`M ${ferruleBRight} ${cy - 7} L 804 ${cy - 7} A 21 21 0 0 1 825 ${cy + 14} L 825 ${cy + 46}`}
-                    fill="none"
-                    stroke={p.inkThin}
-                    strokeWidth="0.65"
-                    strokeDasharray="3.5 2"
-                  />
-                  <path
-                    d={`M ${ferruleBRight} ${cy} L 804 ${cy} A 14 14 0 0 1 818 ${cy + 14} L 818 ${cy + 68}`}
-                    fill="none"
-                    stroke={p.centerline}
-                    strokeWidth="0.65"
-                    strokeDasharray="10 2.5 2 2.5"
-                  />
-                  <OrthoHex x={797} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
-                  <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  {!endBRotated180 && (
-                    <text x="818" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      90°
-                    </text>
-                  )}
-                </g>
-              ) : design.endBHoseFitting.geometry === '45°' ? (
-                <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
-                  <path
-                    d={`M ${ferruleBRight} ${cy - 12} L 798 ${cy - 12} Q 810 ${cy - 12} 819 ${cy - 3} L 842 ${cy + 20} L 825 ${cy + 37} L 802 ${cy + 14} Q 799 ${cy + 12} 796 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
-                    fill={`url(#isoCyl-${uid})`}
-                    stroke={p.inkHeavy}
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <g transform={`rotate(45 840 ${cy + 34})`}>
-                    <OrthoHex x={822} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
-                  </g>
-                  <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  {!endBRotated180 && (
-                    <text x="844" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      45°
-                    </text>
-                  )}
-                </g>
-              ) : (
-                <g>
-                  <rect x={ferruleBRight} y={cy - 13} width={34} height={26} fill={`url(#isoCyl-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
-                  <OrthoHex x={798} cy={cy} w={24} h={38} uid={uid} p={p} />
-                  <HydraulicEndFeature
-                    x={822}
-                    cy={cy}
-                    dir={1}
-                    standard={design.endBHoseFitting.threadStandard}
-                    gender={design.endBHoseFitting.gender}
-                    halfH={14}
-                    len={34}
-                    uid={uid}
-                    p={p}
-                    rotated180={endBRotated180}
-                  />
-                </g>
-              )}
+              {/* END B ENTIRE SIDE (Hose Fitting + Adapter(s)) */}
+              {(() => {
+                const countB = endBAdapters.length;
+                const availLeftB = oalRightX + 10;
+                const availRightB = 984;
+                const slotWB = countB > 0 ? Math.min(60, Math.max(36, (availRightB - availLeftB) / countB)) : 0;
+                const adpEndB = countB > 0 ? availLeftB + countB * slotWB : oalRightX;
+                const adpMidB = (availLeftB + adpEndB) / 2;
+                const straightMaxX = countB > 0 ? adpEndB : 856;
+                const straightPivotBX = (ferruleBRight + straightMaxX) / 2;
 
-              {/* END B ADAPTER(S) — Individual orthographic fittings */}
-              {endBAdapters.length > 0 && (() => {
-                const count = endBAdapters.length;
-                const availLeft = oalRightX + 10;
-                const availRight = 984;
-                const slotW = Math.min(60, Math.max(36, (availRight - availLeft) / count));
-                return (
-                  <g>
+                const renderEndBAdapters = countB > 0 && (
+                  <g
+                    transform={
+                      endBRotated180 && design.endBHoseFitting.geometry !== 'Straight'
+                        ? `rotate(180 ${adpMidB} ${cy})`
+                        : undefined
+                    }
+                  >
                     {endBAdapters.map((adp, idx) => {
-                      const ax = availLeft + idx * slotW;
-                      const hw = Math.min(18, slotW * 0.42);
-                      const endW = Math.max(8, (slotW - hw - 4) / 2);
+                      const ax = availLeftB + idx * slotWB;
+                      const hw = Math.min(18, slotWB * 0.42);
+                      const endW = Math.max(8, (slotWB - hw - 4) / 2);
                       return (
                         <g key={adp.id || idx}>
                           <SchematicThread x={ax + 2} cy={cy} majorHalfH={11} length={endW} p={p} uid={uid} chamferLeft />
@@ -1112,10 +1081,98 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                         </g>
                       );
                     })}
-                    <line x1={(availLeft + availRight) / 2} y1={cy + 20} x2="924" y2="302" stroke={p.inkMid} strokeWidth="0.7" markerStart={`url(#isoLeaderDot-${uid})`} />
-                    <text x="924" y="317" textAnchor="middle" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                      {count === 1 ? `ADP B: ${endBAdapters[0].partNumber.slice(0, 10)}` : `${count}× ADP B`}
-                    </text>
+                  </g>
+                );
+
+                return (
+                  <g>
+                    {design.endBHoseFitting.geometry === '90°' ? (
+                      <>
+                        <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
+                          <path
+                            d={`M ${ferruleBRight} ${cy - 12} L 804 ${cy - 12} A 26 26 0 0 1 830 ${cy + 14} L 830 ${cy + 46} L 806 ${cy + 46} L 806 ${cy + 14} A 2 2 0 0 0 804 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
+                            fill={`url(#isoCyl-${uid})`}
+                            stroke={p.inkHeavy}
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                          <path
+                            d={`M ${ferruleBRight} ${cy - 7} L 804 ${cy - 7} A 21 21 0 0 1 825 ${cy + 14} L 825 ${cy + 46}`}
+                            fill="none"
+                            stroke={p.inkThin}
+                            strokeWidth="0.65"
+                            strokeDasharray="3.5 2"
+                          />
+                          <path
+                            d={`M ${ferruleBRight} ${cy} L 804 ${cy} A 14 14 0 0 1 818 ${cy + 14} L 818 ${cy + 68}`}
+                            fill="none"
+                            stroke={p.centerline}
+                            strokeWidth="0.65"
+                            strokeDasharray="10 2.5 2 2.5"
+                          />
+                          <OrthoHex x={797} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
+                          <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
+                        </g>
+                        <text x="818" y={endBRotated180 ? cy - 76 : cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          90°
+                        </text>
+                        {renderEndBAdapters}
+                      </>
+                    ) : design.endBHoseFitting.geometry === '45°' ? (
+                      <>
+                        <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
+                          <path
+                            d={`M ${ferruleBRight} ${cy - 12} L 798 ${cy - 12} Q 810 ${cy - 12} 819 ${cy - 3} L 842 ${cy + 20} L 825 ${cy + 37} L 802 ${cy + 14} Q 799 ${cy + 12} 796 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
+                            fill={`url(#isoCyl-${uid})`}
+                            stroke={p.inkHeavy}
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                          <g transform={`rotate(45 840 ${cy + 34})`}>
+                            <OrthoHex x={822} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
+                          </g>
+                          <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
+                        </g>
+                        <text x="844" y={endBRotated180 ? cy - 68 : cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          45°
+                        </text>
+                        {renderEndBAdapters}
+                      </>
+                    ) : (
+                      <g transform={endBRotated180 ? `rotate(180 ${straightPivotBX} ${cy})` : undefined}>
+                        <rect x={ferruleBRight} y={cy - 13} width={34} height={26} fill={`url(#isoCyl-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+                        <OrthoHex x={798} cy={cy} w={24} h={38} uid={uid} p={p} />
+                        <HydraulicEndFeature
+                          x={822}
+                          cy={cy}
+                          dir={1}
+                          standard={design.endBHoseFitting.threadStandard}
+                          gender={design.endBHoseFitting.gender}
+                          halfH={14}
+                          len={34}
+                          uid={uid}
+                          p={p}
+                          rotated180={false}
+                        />
+                        {renderEndBAdapters}
+                      </g>
+                    )}
+                    {countB > 0 && (
+                      <>
+                        <line
+                          x1={design.endBHoseFitting.geometry === 'Straight' && endBRotated180 ? 2 * straightPivotBX - adpMidB : adpMidB}
+                          y1={cy + 20}
+                          x2="924"
+                          y2="302"
+                          stroke={p.inkMid}
+                          strokeWidth="0.7"
+                          markerStart={`url(#isoLeaderDot-${uid})`}
+                        />
+                        <text x="924" y="317" textAnchor="middle" fill={p.inkHeavy} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                          {countB === 1 ? `ADP B: ${endBAdapters[0].partNumber.slice(0, 10)}` : `${countB}× ADP B`}
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })()}

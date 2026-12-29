@@ -344,4 +344,70 @@ describe('Fitting Combination & In-Between Connection Solver', () => {
     expect(bomB?.partNumber).toBe('H3-2-BP');
     expect(bomB?.description).toMatch(/90°|1\/8|BSP/i);
   });
+
+  it('solves reverse-direction socket reducer (small Side A to large Side B) with zero joint mismatches', () => {
+    const sideA = { standard: 'NPT' as const, dashSize: '08', gender: 'FEMALE' as const };
+    const sideB = { standard: 'NPT' as const, dashSize: '16', gender: 'MALE' as const };
+    const sol = solveFittingCombination(sideA, sideB, dummyCtx, 200);
+
+    const evalRes = evaluateCustomFittingChain(sideA, sideB, sol.components, dummyCtx, 200);
+    expect(evalRes.joints.every((j) => j.status === 'GREEN')).toBe(true);
+    expect(evalRes.solution.verdict).toBe('GREEN');
+  });
+
+  it('solves compound standard + size mismatches and 3-piece alternatives with zero RED joints', () => {
+    const cases = [
+      {
+        sideA: { standard: 'NPT' as const, dashSize: '16', gender: 'MALE' as const },
+        sideB: { standard: 'JIC_37' as const, dashSize: '12', gender: 'FEMALE' as const },
+      },
+      {
+        sideA: { standard: 'NPT' as const, dashSize: '24', gender: 'FEMALE' as const },
+        sideB: { standard: 'JIC_37' as const, dashSize: '08', gender: 'FEMALE' as const },
+      },
+      {
+        sideA: { standard: 'BSPP' as const, dashSize: '08', gender: 'FEMALE' as const },
+        sideB: { standard: 'NPT' as const, dashSize: '16', gender: 'MALE' as const },
+      },
+    ];
+
+    for (const { sideA, sideB } of cases) {
+      const sol = solveFittingCombination(sideA, sideB, dummyCtx, 200);
+      const evalRes = evaluateCustomFittingChain(sideA, sideB, sol.components, dummyCtx, 200);
+      expect(evalRes.joints.some((j) => j.status === 'RED')).toBe(false);
+
+      if (sol.alternatives) {
+        for (const alt of sol.alternatives) {
+          const altEval = evaluateCustomFittingChain(sideA, sideB, alt.components, dummyCtx, 200);
+          expect(altEval.joints.some((j) => j.status === 'RED')).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('resolves Nipple Shop female sockets (2103* / 2106*) for BSP male-to-male and grease nipple chains', () => {
+    const sameSizeSol = solveFittingCombination(
+      { standard: 'BSPP', dashSize: '04', gender: 'MALE' },
+      { standard: 'BSPP', dashSize: '04', gender: 'MALE' },
+      dummyCtx,
+      200
+    );
+    expect(sameSizeSol.components[0].partNumber).toBe('2103002');
+
+    const redSocketSol = solveFittingCombination(
+      { standard: 'BSPP', dashSize: '02', gender: 'MALE' },
+      { standard: 'BSPP', dashSize: '04', gender: 'MALE' },
+      dummyCtx,
+      200
+    );
+    expect(redSocketSol.components[0].partNumber).toBe('2106001');
+
+    const sideA = { standard: 'GREASE_NIPPLE' as const, dashSize: '02', gender: 'MALE' as const };
+    const sideB = { standard: 'JIC_37' as const, dashSize: '04', gender: 'FEMALE' as const };
+    const greaseToJic = solveFittingCombination(sideA, sideB, dummyCtx, 200);
+    expect(greaseToJic.components[0].partNumber).toBe('2106001');
+    const greaseEval = evaluateCustomFittingChain(sideA, sideB, greaseToJic.components, dummyCtx, 200);
+    expect(greaseEval.joints.some((j) => j.status === 'RED')).toBe(false);
+  });
 });
+

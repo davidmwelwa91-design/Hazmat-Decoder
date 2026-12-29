@@ -28,6 +28,7 @@ import {
   googleProvider,
   isFirestoreQuotaError,
 } from './lib/firebase';
+import { formatAuthError, formatReadableAppError } from './lib/authErrors';
 import {
   auditAndSyncHazmatWithAi,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -437,6 +438,7 @@ function AppShell() {
   const autoStockSeededRef = useRef(false);
   const autoStockToCatalogueSyncedRef = useRef(false);
   const workspaceSyncGenRef = useRef(0);
+  const authStateGenRef = useRef(0);
   const threadGuidesSyncedRef = useRef(false);
   const [reconcilingCloud, setReconcilingCloud] = useState(false);
   const [dataSourceMode, setDataSourceMode] = useState<'firestore' | 'cached' | 'local-fallback'>('firestore');
@@ -1367,8 +1369,75 @@ function AppShell() {
     [activateQuotaFallback, applyWorkspaceSnapshot]
   );
 
+  const initializeSignedInUser = useCallback(
+    async (user: User, gen: number) => {
+      setAuthError(null);
+      setSyncError(null);
+
+      let profile: UserProfile;
+      try {
+        profile = await ensureUserProfile({
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          photoURL: user.photoURL,
+        });
+      } catch (profileErr) {
+        if (authStateGenRef.current !== gen) return;
+        if (isFirestoreQuotaError(profileErr)) {
+          const isBootstrapAdmin =
+            (user.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+          profile = {
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || user.email || 'Workspace User',
+            photoURL: user.photoURL || undefined,
+            role: isBootstrapAdmin ? 'main_admin' : 'user',
+            status: 'active',
+          };
+          setQuotaBanner((prev) => ({
+            active: true,
+            dismissed: prev.active ? prev.dismissed : false,
+            detail:
+              profileErr instanceof Error
+                ? formatReadableAppError(profileErr)
+                : 'Firestore daily quota exceeded.',
+          }));
+        } else {
+          setUserProfile(null);
+          setAuthError(
+            formatReadableAppError(profileErr, 'Unable to initialize your workspace user profile.')
+          );
+          setAuthReady(true);
+          return;
+        }
+      }
+
+      if (authStateGenRef.current !== gen) return;
+      setUserProfile(profile);
+      setAuthReady(true);
+
+      if (profile.status === 'active') {
+        try {
+          await loadWorkspaceData(profile);
+        } catch (loadErr) {
+          if (authStateGenRef.current !== gen) return;
+          if (isFirestoreQuotaError(loadErr)) {
+            await activateQuotaFallback(loadErr);
+            return;
+          }
+          setSyncError(
+            formatReadableAppError(loadErr, 'Unable to load workspace data from cloud.')
+          );
+        }
+      }
+    },
+    [activateQuotaFallback, loadWorkspaceData]
+  );
+
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      const gen = ++authStateGenRef.current;
       setFirebaseUser(user);
       setAuthError(null);
       if (!user) {
@@ -1389,50 +1458,23 @@ function AppShell() {
         return;
       }
 
-      try {
-        let profile: UserProfile;
-        try {
-          profile = await ensureUserProfile({
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            photoURL: user.photoURL,
-          });
-        } catch (profileErr) {
-          if (isFirestoreQuotaError(profileErr)) {
-            const isBootstrapAdmin =
-              (user.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
-            profile = {
-              uid: user.uid,
-              email: user.email || '',
-              displayName: user.displayName || user.email || 'Workspace User',
-              photoURL: user.photoURL || undefined,
-              role: isBootstrapAdmin ? 'main_admin' : 'user',
-              status: 'active',
-            };
-          } else {
-            throw profileErr;
-          }
-        }
-
-        setUserProfile(profile);
-        setAuthReady(true);
-        if (profile.status === 'active') {
-          await loadWorkspaceData(profile);
-        }
-      } catch (err) {
-        if (isFirestoreQuotaError(err)) {
-          await activateQuotaFallback(err);
-          setAuthReady(true);
-          return;
-        }
-        setAuthError(err instanceof Error ? err.message : 'Unable to initialize user profile.');
-        setAuthReady(true);
-      }
+      void initializeSignedInUser(user, gen);
     });
 
     return () => unsub();
-  }, [activateQuotaFallback, loadWorkspaceData]);
+  }, [initializeSignedInUser]);
+
+  const handleRetryProfileSetup = useCallback(async () => {
+    const currentUser = auth.currentUser || firebaseUser;
+    if (!currentUser) return;
+    const gen = ++authStateGenRef.current;
+    setSigningIn(true);
+    try {
+      await initializeSignedInUser(currentUser, gen);
+    } finally {
+      setSigningIn(false);
+    }
+  }, [firebaseUser, initializeSignedInUser]);
 
   useEffect(() => {
     if (!firebaseUser || userProfile?.status !== 'active') return;
@@ -1455,7 +1497,7 @@ function AppShell() {
       await loadWorkspaceData(userProfile, forceCloud);
     } catch (err) {
       if (!isFirestoreQuotaError(err)) {
-        setSyncError(err instanceof Error ? err.message : 'Unable to refresh workspace from cloud.');
+        setSyncError(formatReadableAppError(err, 'Unable to refresh workspace from cloud.'));
       }
     }
   };
@@ -1472,27 +1514,11 @@ function AppShell() {
           typeof err === 'object' && err !== null && 'code' in err
             ? String((err as { code?: unknown }).code || '')
             : '';
-        const message = err instanceof Error ? err.message : 'Sign in failed.';
-        if (code === 'auth/cancelled-popup-request') {
-          return;
+        console.error('Google sign-in error:', code || 'unknown', err);
+        const formatted = formatAuthError(err);
+        if (formatted) {
+          setAuthError(formatted);
         }
-        if (code === 'auth/popup-closed-by-user') {
-          setAuthError('Google sign-in popup was closed before finishing. Please try again.');
-          return;
-        }
-        if (code === 'auth/popup-blocked') {
-          setAuthError(
-            'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.'
-          );
-          return;
-        }
-        if (message.includes('Pending promise was never set') || code === 'auth/internal-error') {
-          setAuthError(
-            'The sign-in popup was interrupted before finishing. Wait a moment and click "Sign in with Google" once to retry.'
-          );
-          return;
-        }
-        setAuthError(message);
       })
       .finally(() => {
         signInInFlightRef.current = false;
@@ -1508,7 +1534,7 @@ function AppShell() {
     try {
       await signOut(auth);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign out failed.');
+      setAuthError(formatReadableAppError(err, 'Sign out failed.'));
     } finally {
       signOutInFlightRef.current = false;
       setSigningOut(false);
@@ -1879,6 +1905,30 @@ function AppShell() {
               )}
             </button>
           </div>
+        ) : firebaseUser ? (
+          <div className="space-y-2">
+            <div className="text-xs text-text-muted truncate px-1">
+              {firebaseUser.email || 'Signed-in account'}
+            </div>
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={() => void handleRetryProfileSetup()}
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${signingIn ? 'animate-spin' : ''}`} />
+              Retry Profile Setup
+            </button>
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign out
+            </button>
+          </div>
         ) : (
           <div className="space-y-2">
             {authError && activeTab === 'thread-guide' && (
@@ -1891,7 +1941,7 @@ function AppShell() {
             )}
             <button
               type="button"
-              disabled={signingIn}
+              disabled={signingIn || !authReady}
               onClick={handleSignIn}
               className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
@@ -2111,6 +2161,43 @@ function AppShell() {
               <p className="text-base text-text-muted">
                 Your access has been disabled by an administrator. Contact your HydraForge system administrator to reactivate your account.
               </p>
+            </div>
+          ) : firebaseUser && !userProfile && activeTab !== 'thread-guide' ? (
+            <div className="max-w-xl mx-auto mt-14 bg-surface-1 border border-line rounded-lg p-6 space-y-4">
+              <h2 className="text-xl font-display font-semibold text-text">
+                Sign-In Setup Could Not Complete
+              </h2>
+              <p className="text-sm text-text-muted leading-relaxed">
+                Signed in as <span className="text-text font-medium">{firebaseUser.email || firebaseUser.uid}</span>, but loading your HydraForge workspace profile failed.
+              </p>
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200 break-words"
+                >
+                  {authError}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => void handleRetryProfileSetup()}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${signingIn ? 'animate-spin' : ''}`} />
+                  Retry Profile Setup
+                </button>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign out
+                </button>
+              </div>
             </div>
           ) : !firebaseUser && activeTab !== 'thread-guide' ? (
             <div className="max-w-3xl mx-auto mt-8 sm:mt-14 bg-surface-1 border border-line rounded-lg p-6 sm:p-8 space-y-6">

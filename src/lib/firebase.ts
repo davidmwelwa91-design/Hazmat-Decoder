@@ -34,6 +34,7 @@ export const db = dbInstance;
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const FIRESTORE_UPGRADE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`;
 export const FIRESTORE_PRICING_URL = 'https://firebase.google.com/pricing#cloud-firestore';
@@ -120,4 +121,8 @@ export async function testConnection(): Promise<boolean> {
     // Permission denied, quota exceeded, or missing doc still confirms network path
     return true;
   }
+}
+
+if (typeof window !== 'undefined') {
+  void testConnection();
 }

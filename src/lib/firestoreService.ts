@@ -104,16 +104,34 @@ export async function ensureUserProfile(firebaseUser: {
 }): Promise<UserProfile> {
   const path = `users/${firebaseUser.uid}`;
   const ref = doc(db, 'users', firebaseUser.uid);
+  const currentUser = auth.currentUser;
+  if (currentUser && currentUser.uid === firebaseUser.uid && currentUser.emailVerified === false) {
+    throw new Error('A verified Google account email is required to access this workspace.');
+  }
+
+  const email = cleanStr(firebaseUser.email || '', 256);
+  if (!email || email.length < 3) {
+    throw new Error('Your Google account did not return a verified email address.');
+  }
+
+  const isBootstrapAdmin = email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
   try {
-    const snap = await getDoc(ref);
-    const isBootstrapAdmin =
-      (firebaseUser.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+    let snap;
+    try {
+      snap = await getDocFromServer(ref);
+    } catch (serverReadErr) {
+      if (isPermissionDeniedError(serverReadErr) || isFirestoreQuotaError(serverReadErr)) {
+        throw serverReadErr;
+      }
+      snap = await getDoc(ref);
+    }
 
     if (!snap.exists()) {
       const profile: Record<string, unknown> = {
         uid: firebaseUser.uid,
-        email: cleanStr(firebaseUser.email || '', 256),
-        displayName: cleanStr(firebaseUser.displayName || firebaseUser.email || 'Hazmat User', 120),
+        email,
+        displayName: cleanStr(firebaseUser.displayName || email || 'Hazmat User', 120),
         role: isBootstrapAdmin ? 'main_admin' : 'user',
         status: 'active',
         createdAt: serverTimestamp(),
@@ -122,18 +140,52 @@ export async function ensureUserProfile(firebaseUser: {
       if (firebaseUser.photoURL) {
         profile.photoURL = cleanStr(firebaseUser.photoURL, 500);
       }
-      await setDoc(ref, profile);
-      const fresh = await getDoc(ref);
-      return fresh.data() as UserProfile;
+
+      try {
+        await setDoc(ref, profile);
+      } catch (writeErr) {
+        if (isPermissionDeniedError(writeErr) && currentUser && currentUser.uid === firebaseUser.uid) {
+          await currentUser.getIdToken(true);
+          await setDoc(ref, profile);
+        } else {
+          throw writeErr;
+        }
+      }
+
+      const fresh = await getDoc(ref).catch(() => null);
+      if (fresh?.exists()) {
+        return fresh.data() as UserProfile;
+      }
+      return {
+        uid: firebaseUser.uid,
+        email,
+        displayName: cleanStr(firebaseUser.displayName || email || 'Hazmat User', 120),
+        ...(firebaseUser.photoURL ? { photoURL: cleanStr(firebaseUser.photoURL, 500) } : {}),
+        role: isBootstrapAdmin ? 'main_admin' : 'user',
+        status: 'active',
+      };
     }
 
     const existing = snap.data() as UserProfile;
     if (isBootstrapAdmin && existing.role !== 'main_admin') {
-      await updateDoc(ref, { role: 'main_admin', updatedAt: serverTimestamp() });
+      try {
+        await updateDoc(ref, { role: 'main_admin', updatedAt: serverTimestamp() });
+      } catch {
+        // Legacy profile document may fail strict schema update; bootstrapped admin rules still authorize by verified email
+        if (existing.status !== 'disabled') {
+          return { ...existing, role: 'main_admin' };
+        }
+      }
       return { ...existing, role: 'main_admin' };
     }
     return existing;
   } catch (error) {
+    if (error instanceof Error && (
+      error.message.includes('verified Google account') ||
+      error.message.includes('verified email address')
+    )) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
