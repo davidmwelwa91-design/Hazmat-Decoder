@@ -28,6 +28,8 @@ interface VisualAssemblyCanvasProps {
   design: HoseAssemblyDesign;
   svgRef?: React.RefObject<SVGSVGElement | null>;
   dimensionsVerifiedFromDataLayer?: boolean;
+  endARotated180?: boolean;
+  endBRotated180?: boolean;
 }
 
 interface ExplodedPartItem {
@@ -135,7 +137,8 @@ function renderThreadDetailProfile(
   return (
     <svg
       viewBox={`0 0 ${sheetW} ${sheetH}`}
-      className="w-full h-auto rounded border"
+      preserveAspectRatio="xMidYMid meet"
+      className="w-full max-w-full h-auto block rounded border"
       style={{ backgroundColor: p.paper, borderColor: p.border }}
     >
       <DraftingDefs uid={uid} p={p} />
@@ -407,6 +410,53 @@ function renderThreadDetailProfile(
         );
       })()}
 
+      {/* DIN 71412 / BS 1486 Hydraulic Grease Nipple (Section A-A) */}
+      {standard === 'GREASE_NIPPLE' && (
+        <g>
+          {/* Tapered BSP thread body */}
+          <path
+            d="M 145 112 L 265 116 L 265 188 L 145 192 Z"
+            fill={`url(#isoHatchA-${uid})`}
+            stroke={p.inkHeavy}
+            strokeWidth="1.5"
+          />
+          {/* Hex collar */}
+          <OrthoHex x={265} cy={152} w={56} h={108} uid={uid} p={p} />
+          {/* Neck + bulged hydraulic coupler head */}
+          <path
+            d="M 321 128 L 368 134 Q 405 116 442 132 L 442 172 Q 405 188 368 170 L 321 176 Z"
+            fill={`url(#isoCyl-${uid})`}
+            stroke={p.inkHeavy}
+            strokeWidth="1.55"
+            strokeLinejoin="round"
+          />
+          {/* Internal bore & spring-loaded check ball */}
+          <rect x="145" y="142" width="235" height="20" fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="0.9" />
+          <circle cx="430" cy="152" r="10.5" fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="1" />
+          {/* Coil spring schematic lines */}
+          <polyline
+            points="342,145 352,159 362,145 372,159 382,145 392,159 402,145 412,159 419,152"
+            fill="none"
+            stroke={p.inkHeavy}
+            strokeWidth="1.1"
+          />
+          {/* Datum centerline */}
+          <line x1="120" y1="152" x2="472" y2="152" stroke={p.centerline} strokeWidth="0.75" strokeDasharray="10 2.5 2 2.5" />
+          <text x="142" y="76" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+            DIN 71412 / BS 1486 HYDRAULIC GREASE NIPPLE
+          </text>
+          <text x="142" y="95" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+            1:16 TAPER THREAD · CHECK BALL &amp; SPRING SEAT
+          </text>
+          <text x="488" y="146" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+            HYDRAULIC
+          </text>
+          <text x="488" y="164" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+            COUPLER HEAD
+          </text>
+        </g>
+      )}
+
       {/* Fallback / Unspecified / Banjo / Quick Coupling */}
       {(standard === 'UNSPECIFIED' ||
         standard === 'BANJO_BSP' ||
@@ -524,6 +574,8 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
   design,
   svgRef,
   dimensionsVerifiedFromDataLayer = false,
+  endARotated180 = false,
+  endBRotated180 = false,
 }) => {
   const uid = useId().replace(/:/g, '');
   const [viewMode, setViewMode] = useState<TechnicalViewMode>('ASSEMBLED');
@@ -718,12 +770,12 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
 
           <button
             type="button"
-            onClick={() => setZoomScale((z) => (z >= 1.4 ? 1 : Number((z + 0.2).toFixed(1))))}
-            aria-label={`Cycle schematic zoom, currently ${Math.round(zoomScale * 100)} percent`}
+            onClick={() => setZoomScale((z) => (z >= 2 ? 1 : Number((z + 0.5).toFixed(1))))}
+            aria-label={zoomScale === 1 ? 'Zoom schematic, currently fitted to device' : `Cycle schematic zoom, currently ${Math.round(zoomScale * 100)} percent`}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono tabular-nums bg-surface-2 text-text-muted hover:text-text border border-line rounded-md cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" />
-            {Math.round(zoomScale * 100)}%
+            {zoomScale === 1 ? 'Fit' : `${Math.round(zoomScale * 100)}%`}
           </button>
         </div>
       </div>
@@ -740,17 +792,21 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
         </span>
       </div>
 
-      {/* Interactive Canvas */}
-      <div className="p-4 overflow-x-auto bg-surface-0">
-        <div style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top left', transition: 'transform 150ms ease' }}>
+      {/* Interactive Responsive Canvas */}
+      <div className="p-2 sm:p-3 overflow-x-auto bg-surface-0">
+        <div
+          className="w-full transition-[width] duration-150 ease-out"
+          style={zoomScale > 1 ? { width: `${Math.round(zoomScale * 100)}%` } : undefined}
+        >
           {viewMode === 'ASSEMBLED' && (
             <svg
               ref={svgRef}
               viewBox="0 0 1020 500"
+              preserveAspectRatio="xMidYMid meet"
               xmlns="http://www.w3.org/2000/svg"
               data-cad-theme={drawingTheme}
               data-cad-bg={p.paper}
-              className="w-full min-w-[760px] h-auto rounded border"
+              className="w-full max-w-full h-auto block rounded border"
               style={{ backgroundColor: p.paper, borderColor: p.border }}
             >
               <DraftingDefs uid={uid} p={p} />
@@ -860,7 +916,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
 
               {/* END A HOSE FITTING (Straight / 45° / 90°) */}
               {design.endAHoseFitting.geometry === '90°' ? (
-                <g>
+                <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
                   <path
                     d={`M ${ferruleALeft} ${cy - 12} L 216 ${cy - 12} A 26 26 0 0 0 190 ${cy + 14} L 190 ${cy + 46} L 214 ${cy + 46} L 214 ${cy + 14} A 2 2 0 0 1 216 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
                     fill={`url(#isoCyl-${uid})`}
@@ -885,12 +941,14 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   />
                   <OrthoHex x={181} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
                   <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  <text x="202" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    90°
-                  </text>
+                  {!endARotated180 && (
+                    <text x="202" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                      90°
+                    </text>
+                  )}
                 </g>
               ) : design.endAHoseFitting.geometry === '45°' ? (
-                <g>
+                <g transform={endARotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
                   <path
                     d={`M ${ferruleALeft} ${cy - 12} L 222 ${cy - 12} Q 210 ${cy - 12} 201 ${cy - 3} L 178 ${cy + 20} L 195 ${cy + 37} L 218 ${cy + 14} Q 221 ${cy + 12} 224 ${cy + 12} L ${ferruleALeft} ${cy + 12} Z`}
                     fill={`url(#isoCyl-${uid})`}
@@ -902,9 +960,11 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     <OrthoHex x={162} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
                   </g>
                   <OrthoHex x={232} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  <text x="176" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    45°
-                  </text>
+                  {!endARotated180 && (
+                    <text x="176" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                      45°
+                    </text>
+                  )}
                 </g>
               ) : (
                 <g>
@@ -920,6 +980,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     len={34}
                     uid={uid}
                     p={p}
+                    rotated180={endARotated180}
                   />
                 </g>
               )}
@@ -963,7 +1024,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
 
               {/* END B HOSE FITTING (Straight / 45° / 90°) */}
               {design.endBHoseFitting.geometry === '90°' ? (
-                <g>
+                <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
                   <path
                     d={`M ${ferruleBRight} ${cy - 12} L 804 ${cy - 12} A 26 26 0 0 1 830 ${cy + 14} L 830 ${cy + 46} L 806 ${cy + 46} L 806 ${cy + 14} A 2 2 0 0 0 804 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
                     fill={`url(#isoCyl-${uid})`}
@@ -987,12 +1048,14 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                   />
                   <OrthoHex x={797} cy={cy + 56} w={42} h={20} uid={uid} p={p} vertical />
                   <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  <text x="818" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    90°
-                  </text>
+                  {!endBRotated180 && (
+                    <text x="818" y={cy + 84} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                      90°
+                    </text>
+                  )}
                 </g>
               ) : design.endBHoseFitting.geometry === '45°' ? (
-                <g>
+                <g transform={endBRotated180 ? `translate(0 ${cy * 2}) scale(1 -1)` : undefined}>
                   <path
                     d={`M ${ferruleBRight} ${cy - 12} L 798 ${cy - 12} Q 810 ${cy - 12} 819 ${cy - 3} L 842 ${cy + 20} L 825 ${cy + 37} L 802 ${cy + 14} Q 799 ${cy + 12} 796 ${cy + 12} L ${ferruleBRight} ${cy + 12} Z`}
                     fill={`url(#isoCyl-${uid})`}
@@ -1004,9 +1067,11 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     <OrthoHex x={822} cy={cy + 22} w={36} h={20} uid={uid} p={p} vertical />
                   </g>
                   <OrthoHex x={768} cy={cy} w={20} h={36} uid={uid} p={p} />
-                  <text x="844" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-                    45°
-                  </text>
+                  {!endBRotated180 && (
+                    <text x="844" y={cy + 78} textAnchor="middle" fill={p.inkMid} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
+                      45°
+                    </text>
+                  )}
                 </g>
               ) : (
                 <g>
@@ -1022,6 +1087,7 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                     len={34}
                     uid={uid}
                     p={p}
+                    rotated180={endBRotated180}
                   />
                 </g>
               )}
@@ -1179,10 +1245,11 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
             <svg
               ref={svgRef}
               viewBox={`0 0 ${Math.max(980, totalExplodedWidth)} 370`}
+              preserveAspectRatio="xMidYMid meet"
               xmlns="http://www.w3.org/2000/svg"
               data-cad-theme={drawingTheme}
               data-cad-bg={p.paper}
-              className="w-full min-w-[760px] h-auto rounded border"
+              className="w-full max-w-full h-auto block rounded border"
               style={{ backgroundColor: p.paper, borderColor: p.border }}
             >
               <DraftingDefs uid={uid} p={p} />

@@ -36,6 +36,7 @@ export const FITTING_STANDARDS_CATALOG: FittingStandardCatalogOption[] = [
   { id: 'KOMATSU_30', label: 'Komatsu 30° Metric Flare (Hazmat: KOMF · Gates: FKX · JIS B8363)', threadStandard: 'KOMATSU_30', defaultGeometry: 'Straight', shortDesc: 'Metric 1.5 mm pitch thread with 30° flare cone (distinct from BSPP JIS)' },
   { id: 'BANJO', label: 'Banjo Eye & Hollow Bolt (Hazmat: BSPBJ · Gates: BSPBJ · DIN 7643)', threadStandard: 'BANJO_BSP', defaultGeometry: 'Banjo', shortDesc: 'Low-profile radial ring eye sealed with copper or bonded washers' },
   { id: 'QUICK_COUPLING', label: 'Quick Coupling (Hazmat: CLAW/QDI · Gates: QPI · ISO 16028)', threadStandard: 'QUICK_COUPLING_FLAT_FACE', defaultGeometry: 'Straight', shortDesc: 'Flat-face non-spill or poppet quick-disconnect coupling' },
+  { id: 'GREASE_NIPPLE', label: 'Grease Nipple (DIN 71412 / BS 1486 · Hydraulic)', threadStandard: 'GREASE_NIPPLE', defaultGeometry: 'Straight', shortDesc: 'Tapered lubrication fitting (H1/H2/H3 hydraulic, button-head, flush)' },
 ];
 
 export const COMPONENT_GEOMETRIES_CATALOG: ComponentGeometryCatalogOption[] = [
@@ -363,6 +364,36 @@ export const THREAD_PROFILES: ThreadProfileSpec[] = [
     seatAngleDeg: null, sealingMethod: '1:16 Taper Flank Interference + PTFE/Sealant', taperRatio: '1:16',
     maxRecommendedPsi: 3000, maxRecommendedBar: 207,
     incompatibleLookalikes: [{ otherStandard: 'NPT', reason: '11 TPI BSPT != 11.5 TPI NPT.' }],
+  },
+
+  // Grease Nipples (DIN 71412 / BS 1486 — BSP Tapered lubrication threads)
+  {
+    standard: 'GREASE_NIPPLE', dashSize: '-02', nominalLabel: '1/8" BSP Grease Nipple', threadDesignation: 'R 1/8" (1/8"-28 BSP Taper)',
+    threadForm: '55° Whitworth Taper (DIN 71412)', pitchOrTpi: '28 TPI', maleOdMm: 9.73, femaleIdMm: 8.57,
+    seatAngleDeg: null, sealingMethod: 'Taper lubrication thread / hydraulic coupler head (BS 1486)', taperRatio: '1:16',
+    maxRecommendedPsi: 5000, maxRecommendedBar: 345,
+    incompatibleLookalikes: [{ otherStandard: 'NPT', reason: '1/8" BSP is 28 TPI 55° Whitworth vs 1/8" NPT 27 TPI 60° Sellers.' }],
+  },
+  {
+    standard: 'GREASE_NIPPLE', dashSize: '-04', nominalLabel: '1/4" BSP Grease Nipple', threadDesignation: 'R 1/4" (1/4"-19 BSP Taper)',
+    threadForm: '55° Whitworth Taper (DIN 71412)', pitchOrTpi: '19 TPI', maleOdMm: 13.16, femaleIdMm: 11.45,
+    seatAngleDeg: null, sealingMethod: 'Taper lubrication thread / hydraulic coupler head (BS 1486)', taperRatio: '1:16',
+    maxRecommendedPsi: 5000, maxRecommendedBar: 345,
+    incompatibleLookalikes: [{ otherStandard: 'NPT', reason: '1/4" BSP is 19 TPI 55° Whitworth vs 1/4" NPT 18 TPI 60° Sellers.' }],
+  },
+  {
+    standard: 'GREASE_NIPPLE', dashSize: '-06', nominalLabel: '3/8" BSP Grease Nipple', threadDesignation: 'R 3/8" (3/8"-19 BSP Taper)',
+    threadForm: '55° Whitworth Taper (DIN 71412)', pitchOrTpi: '19 TPI', maleOdMm: 16.66, femaleIdMm: 14.95,
+    seatAngleDeg: null, sealingMethod: 'Taper lubrication thread / hydraulic coupler head (BS 1486)', taperRatio: '1:16',
+    maxRecommendedPsi: 5000, maxRecommendedBar: 345,
+    incompatibleLookalikes: [{ otherStandard: 'NPT', reason: '3/8" BSP is 19 TPI 55° Whitworth vs 3/8" NPT 18 TPI 60° Sellers.' }],
+  },
+  {
+    standard: 'GREASE_NIPPLE', dashSize: '-08', nominalLabel: '1/2" BSP Grease Nipple', threadDesignation: 'G 1/2" (1/2"-14 BSP Button-Head)',
+    threadForm: '55° Whitworth (DIN 3404 / BS 1486)', pitchOrTpi: '14 TPI', maleOdMm: 20.96, femaleIdMm: 18.63,
+    seatAngleDeg: null, sealingMethod: 'Button-head lubrication thread (Giant M22-8-BP)', taperRatio: null,
+    maxRecommendedPsi: 5000, maxRecommendedBar: 345,
+    incompatibleLookalikes: [{ otherStandard: 'NPT', reason: '1/2" BSP is 55° Whitworth vs 1/2" NPT 60° Sellers.' }],
   },
 
   // DIN 24° Light (L) & Heavy (S) — ISO 8434-1

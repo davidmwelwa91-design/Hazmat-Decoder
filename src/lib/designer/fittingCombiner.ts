@@ -8,6 +8,7 @@ import {
 } from '../../data/designerTechnicalDb';
 import { DesignerInventoryContext } from './stockMatcher';
 import { analyzeJumpSize } from '../jumpSize';
+import { findGreaseNippleForSpec } from '../../data/greaseNipplesCatalogue';
 
 export interface FittingSideSpec {
   standard: ThreadStandardKey;
@@ -15,6 +16,8 @@ export interface FittingSideSpec {
   gender: 'MALE' | 'FEMALE' | 'FLANGE_HEAD';
   geometry?: ComponentGeometryAngle;
   label?: string;
+  /** Flip end fitting orientation 180° in engineering drawings (e.g. grease nipples) */
+  rotated180?: boolean;
 }
 
 export interface FittingComponentItem {
@@ -149,6 +152,8 @@ export function formatStandardName(std: ThreadStandardKey): string {
       return 'Komatsu 30° Metric Flare';
     case 'JIS_30_BSPP':
       return 'JIS 30° Flare (BSPP)';
+    case 'GREASE_NIPPLE':
+      return 'Grease Nipple (DIN 71412)';
     default:
       return std.replace(/_/g, ' ');
   }
@@ -177,6 +182,8 @@ function getSealGuidanceForStandard(std: ThreadStandardKey, gender: 'MALE' | 'FE
       return 'Install new flange O-ring, clamp evenly with Code-matched split flange halves, and cross-torque bolts.';
     case 'KOMATSU_30':
       return 'Komatsu 30° metric flare — visually confirm 30° cone and metric pitch (do not mix with DIN 24° cone).';
+    case 'GREASE_NIPPLE':
+      return 'Tapered lubrication fitting (DIN 71412 / BS 1486): thread cleanly into tapped port/bearing housing; verify coupler engagement angle.';
     default:
       return 'Inspect thread pitch, sealing surface, and seat angle with gauge before assembly.';
   }
@@ -237,6 +244,8 @@ function matchesStandardKeywords(rawUpper: string, std: ThreadStandardKey): bool
       return /\bFL62\b|\bC62\b|CODE\s*62|\bFLH\b/.test(rawUpper);
     case 'KOMATSU_30':
       return /\bKOM(?:ATSU)?\b/.test(rawUpper);
+    case 'GREASE_NIPPLE':
+      return /GREASE\s*NIPPLE|ZERK|71412|1486|\bH[123]-\d|\bUMETA\b/.test(rawUpper);
     default:
       return false;
   }
@@ -535,6 +544,38 @@ function findConversionAdapter(
       warehouseBin: stockCheck.bin,
       sourceDoc: dbMatch.sourceReference,
     };
+  }
+
+  if (stdA === 'GREASE_NIPPLE' || stdB === 'GREASE_NIPPLE') {
+    const spec = findGreaseNippleForSpec(normDash);
+    if (spec) {
+      const primaryCode = spec.nippleShopCode || spec.umetaSteel || `GREASE-${normDash}`;
+      const matchCode = spec.umetaSteel || spec.nippleShopCode;
+      const candidates = [spec.nippleShopCode, spec.umetaSteel, spec.nippleShopSsCode].filter(Boolean) as string[];
+      const stockCheck = lookupRealStockStatus(candidates, ctx);
+      const profA = lookupThreadProfile(stdA, `-${normDash}`);
+      const profB = lookupThreadProfile(stdB, `-${normDash}`);
+      const ratedBar = Math.min(profA?.maxRecommendedBar || 345, profB?.maxRecommendedBar || 345);
+      return {
+        id: `grease-${spec.id}-${normDash}`,
+        role: 'ADAPTER',
+        name: `${spec.series} Hydraulic Grease Nipple (${spec.threadOrShank}, ${spec.angle})`,
+        partNumber: stockCheck.inStock && stockCheck.hazmatCode ? stockCheck.hazmatCode : primaryCode,
+        hazmatCode: stockCheck.hazmatCode,
+        supplierCode: matchCode,
+        description: spec.description,
+        sideAConnection: `${formatStandardName(stdA)} -${normDash} ${formatGenderLabel(needA)}`,
+        sideBConnection: `${formatStandardName(stdB)} -${normDash} ${formatGenderLabel(needB)}`,
+        sealNote: getSealGuidanceForStandard('GREASE_NIPPLE', 'MALE'),
+        ratedPressureBar: ratedBar,
+        inStock: stockCheck.inStock,
+        stockStatusLabel: stockCheck.statusLabel,
+        qtyOnHand: stockCheck.qtyOnHand,
+        warehouseBin: stockCheck.bin,
+        sourceDoc: spec.source,
+        geometry: spec.angle === '90°' ? '90°' : spec.angle === '45°' ? '45°' : 'Straight',
+      };
+    }
   }
 
   const profA = lookupThreadProfile(stdA, `-${normDash}`);
@@ -1033,8 +1074,8 @@ export function createConnectingFitting(
   const genderB = stdB === 'SAE_FLANGE_61' || stdB === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : endB.gender;
   const geometry: ComponentGeometryAngle = options?.geometry || 'Straight';
 
-  const normalizedA: FittingSideSpec = { standard: stdA, dashSize: normA, gender: genderA, geometry };
-  const normalizedB: FittingSideSpec = { standard: stdB, dashSize: normB, gender: genderB, geometry };
+  const normalizedA: FittingSideSpec = { standard: stdA, dashSize: normA, gender: genderA, geometry, rotated180: endA.rotated180 };
+  const normalizedB: FittingSideSpec = { standard: stdB, dashSize: normB, gender: genderB, geometry, rotated180: endB.rotated180 };
 
   // Infer role if not supplied
   let role: FittingComponentItem['role'] = options?.role || 'ADAPTER';
@@ -1072,22 +1113,33 @@ export function createConnectingFitting(
         })
       : undefined;
 
+  const involvesGrease = stdA === 'GREASE_NIPPLE' || stdB === 'GREASE_NIPPLE';
+  const greaseSpec = involvesGrease
+    ? findGreaseNippleForSpec(stdA === 'GREASE_NIPPLE' ? normA : normB, geometry)
+    : undefined;
+  const greasePrimaryCode = greaseSpec?.nippleShopCode || greaseSpec?.umetaSteel;
+
   const angleSuffix = geometry === '90°' ? '-90' : geometry === '45°' ? '-45' : geometry === 'Bulkhead' ? '-BH' : '';
   const defaultCode =
-    role === 'FLANGE_KIT'
-      ? `FLK-${stdA === 'SAE_FLANGE_62' ? '62' : '61'}-${normA}${angleSuffix}`
-      : role === 'SOCKET_REDUCER'
-        ? `RED-${normA}${normB}-${stdA.substring(0, 3)}${angleSuffix}`
-        : role === 'GENDER_CHANGER'
-          ? `${genderA === 'MALE' ? 'NIP' : 'UNN'}-${normA}${stdA.substring(0, 3)}${angleSuffix}`
-          : role === 'ELBOW'
-            ? `ELB${geometry === '45°' ? '45' : '90'}-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
-            : role === 'BULKHEAD'
-              ? `BH-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
-              : `ADP-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}${angleSuffix}`;
+    greasePrimaryCode
+      ? greasePrimaryCode
+      : role === 'FLANGE_KIT'
+        ? `FLK-${stdA === 'SAE_FLANGE_62' ? '62' : '61'}-${normA}${angleSuffix}`
+        : role === 'SOCKET_REDUCER'
+          ? `RED-${normA}${normB}-${stdA.substring(0, 3)}${angleSuffix}`
+          : role === 'GENDER_CHANGER'
+            ? `${genderA === 'MALE' ? 'NIP' : 'UNN'}-${normA}${stdA.substring(0, 3)}${angleSuffix}`
+            : role === 'ELBOW'
+              ? `ELB${geometry === '45°' ? '45' : '90'}-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
+              : role === 'BULKHEAD'
+                ? `BH-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}`
+                : `ADP-${stdA.substring(0, 3)}${normA}-${stdB.substring(0, 3)}${normB}${angleSuffix}`;
 
   const chosenPart = (options?.partNumber || '').trim() || dbMatch?.partNumber || defaultCode;
-  const stockCheck = lookupRealStockStatus([chosenPart, dbMatch?.partNumber || ''], ctx);
+  const stockCandidates = greaseSpec
+    ? [chosenPart, greaseSpec.nippleShopCode || '', greaseSpec.umetaSteel || '', greaseSpec.nippleShopSsCode || '']
+    : [chosenPart, dbMatch?.partNumber || ''];
+  const stockCheck = lookupRealStockStatus(stockCandidates, ctx);
 
   const profA = lookupThreadProfile(stdA, `-${normA}`);
   const profB = lookupThreadProfile(stdB, `-${normB}`);
@@ -1098,9 +1150,11 @@ export function createConnectingFitting(
   const geoLabel = geometry === 'Straight' ? '' : `${geometry} `;
   const namePrefix = options?.labelHint ? `${options.labelHint}: ` : '';
   const name =
-    dbMatch?.description && !options?.partNumber
-      ? `${namePrefix}${dbMatch.description}`
-      : `${namePrefix}${geoLabel}${formatStandardName(stdA)} -${normA} ${formatGenderLabel(genderA)} × ${formatStandardName(stdB)} -${normB} ${formatGenderLabel(genderB)}`;
+    greaseSpec && !options?.partNumber
+      ? `${namePrefix}${greaseSpec.series} Grease Nipple (${greaseSpec.threadOrShank}, ${greaseSpec.angle})`
+      : dbMatch?.description && !options?.partNumber
+        ? `${namePrefix}${dbMatch.description}`
+        : `${namePrefix}${geoLabel}${formatStandardName(stdA)} -${normA} ${formatGenderLabel(genderA)} × ${formatStandardName(stdB)} -${normB} ${formatGenderLabel(genderB)}`;
 
   const sealNote =
     stdA === stdB
@@ -1113,7 +1167,11 @@ export function createConnectingFitting(
     name,
     partNumber: stockCheck.inStock && stockCheck.hazmatCode && !options?.partNumber ? stockCheck.hazmatCode : chosenPart,
     hazmatCode: stockCheck.hazmatCode,
-    description: `${profA?.threadDesignation || `-${normA}`} ${formatGenderLabel(genderA)} × ${profB?.threadDesignation || `-${normB}`} ${formatGenderLabel(genderB)}${geometry !== 'Straight' ? ` (${geometry})` : ''}`,
+    supplierCode: greaseSpec ? (greaseSpec.umetaSteel || greaseSpec.nippleShopCode) : undefined,
+    description:
+      greaseSpec && !options?.partNumber
+        ? greaseSpec.description
+        : `${profA?.threadDesignation || `-${normA}`} ${formatGenderLabel(genderA)} × ${profB?.threadDesignation || `-${normB}`} ${formatGenderLabel(genderB)}${geometry !== 'Straight' ? ` (${geometry})` : ''}`,
     sideAConnection: `${formatStandardName(stdA)} -${normA} ${formatGenderLabel(genderA)}`,
     sideBConnection: `${formatStandardName(stdB)} -${normB} ${formatGenderLabel(genderB)}`,
     sealNote,
@@ -1122,7 +1180,7 @@ export function createConnectingFitting(
     stockStatusLabel: stockCheck.statusLabel,
     qtyOnHand: stockCheck.qtyOnHand,
     warehouseBin: stockCheck.bin,
-    sourceDoc: dbMatch?.sourceReference || 'Custom Multi-Fitting Chain Builder (Verify Stock/Catalogue)',
+    sourceDoc: greaseSpec?.source || dbMatch?.sourceReference || 'Custom Multi-Fitting Chain Builder (Verify Stock/Catalogue)',
     geometry,
     sideASpec: normalizedA,
     sideBSpec: normalizedB,
@@ -1154,6 +1212,7 @@ export function inferFittingComponentSpecs(
     else if (upper.includes('HEAVY') || upper.includes('DKOS')) standard = 'DIN_24_HEAVY';
     else if (upper.includes('LIGHT') || upper.includes('DKOL')) standard = 'DIN_24_LIGHT';
     else if (upper.includes('KOMATSU')) standard = 'KOMATSU_30';
+    else if (upper.includes('GREASE') || upper.includes('NIPPLE') || upper.includes('71412')) standard = 'GREASE_NIPPLE';
 
     const dashMatch = upper.match(/-(\d{2})/);
     const dashSize = dashMatch ? dashMatch[1] : cleanDash(fb.dashSize);
@@ -1281,7 +1340,9 @@ function validateJointPair(
               ? '24° cone + DKO O-ring'
               : left.standard === 'JIC_37'
                 ? '37° flare cone (no tape)'
-                : '30° flare cone';
+                : left.standard === 'GREASE_NIPPLE'
+                  ? 'Taper lubrication thread / hydraulic coupler'
+                  : '30° flare cone';
 
   const isWarnStandard =
     left.standard === 'JIC_37' && (normL === '04' || normL === '08');

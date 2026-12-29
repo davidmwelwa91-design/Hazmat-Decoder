@@ -457,9 +457,11 @@ export const HydraulicEndFeature: React.FC<{
   len: number;
   uid: string;
   p: DraftingPalette;
-}> = ({ x, cy, dir, standard, gender, halfH, len, uid, p }) => {
+  rotated180?: boolean;
+}> = ({ x, cy, dir, standard, gender, halfH, len, uid, p, rotated180 = false }) => {
   const isFlange = standard === 'SAE_FLANGE_61' || standard === 'SAE_FLANGE_62';
   const isTaper = standard === 'NPT' || standard === 'BSPT';
+  const rotTransform = rotated180 ? `rotate(180 ${x + (dir * len) / 2} ${cy})` : undefined;
 
   if (isFlange) {
     const is62 = standard === 'SAE_FLANGE_62';
@@ -470,7 +472,7 @@ export const HydraulicEndFeature: React.FC<{
     const headX = dir === 1 ? x + neckLen : x - len;
     const faceX = dir === 1 ? headX + headThick : headX;
     return (
-      <g>
+      <g transform={rotTransform}>
         {/* Neck tube with fillet transition */}
         <rect
           x={neckX}
@@ -519,6 +521,68 @@ export const HydraulicEndFeature: React.FC<{
     );
   }
 
+  // Hydraulic Grease Nipple (DIN 71412 / BS 1486 — taper thread, relief, 3-flat hex collar, bulged coupler head, check ball)
+  if (standard === 'GREASE_NIPPLE' && gender !== 'FEMALE') {
+    const tLen = Math.max(8, Math.round(len * 0.34));
+    const hexW = Math.max(7, Math.round(len * 0.24));
+    const neckLen = Math.max(4, Math.round(len * 0.14));
+    const headLen = Math.max(8, len - tLen - hexW - neckLen);
+    const tHalfH = Math.max(5.5, halfH * 0.78);
+    const hexH = Math.max(tHalfH * 2 + 6, halfH * 1.9);
+    const neckH1 = tHalfH * 0.72;
+    const neckH2 = tHalfH * 0.56;
+    const headMaxH = tHalfH * 0.86;
+    const headTipH = tHalfH * 0.58;
+
+    const px = (offset: number) => (dir === 1 ? x + offset : x - offset);
+    const threadStartX = dir === 1 ? x : x - tLen;
+    const hexX = dir === 1 ? x + tLen : x - tLen - hexW;
+    const nStart = tLen + hexW;
+    const hStart = nStart + neckLen;
+    const hMid = hStart + headLen * 0.58;
+    const tip = hStart + headLen;
+
+    const headProfile = `
+      M ${px(nStart)} ${cy - neckH1}
+      L ${px(hStart)} ${cy - neckH2}
+      Q ${px(hMid)} ${cy - headMaxH} ${px(tip)} ${cy - headTipH}
+      L ${px(tip)} ${cy + headTipH}
+      Q ${px(hMid)} ${cy + headMaxH} ${px(hStart)} ${cy + neckH2}
+      L ${px(nStart)} ${cy + neckH1}
+      Z
+    `;
+    const ballCx = px(tip - Math.min(2.2, headLen * 0.2));
+
+    return (
+      <g transform={rotTransform}>
+        <SchematicThread
+          x={threadStartX}
+          cy={cy}
+          majorHalfH={tHalfH}
+          length={tLen}
+          tapered
+          taperDir={dir}
+          p={p}
+          uid={uid}
+          chamferLeft={dir === -1}
+          chamferRight={dir === 1}
+        />
+        <OrthoHex x={hexX} cy={cy} w={hexW} h={hexH} uid={uid} p={p} />
+        <path
+          d={headProfile}
+          fill={`url(#isoCyl-${uid})`}
+          stroke={p.inkHeavy}
+          strokeWidth="1.45"
+          strokeLinejoin="round"
+        />
+        {/* Check-ball orifice indicator */}
+        <circle cx={ballCx} cy={cy} r={Math.max(2, headTipH * 0.36)} fill={p.sealInk} stroke={p.inkHeavy} strokeWidth="0.8" />
+        {/* Axial centerline through head */}
+        <line x1={x} y1={cy} x2={px(tip + 2)} y2={cy} stroke={p.centerline} strokeWidth="0.65" strokeDasharray="8 2 1.5 2" />
+      </g>
+    );
+  }
+
   // Female Swivel Hex Nut with true 3-flat orthographic arcs + relief collar
   if (gender === 'FEMALE') {
     const nutW = Math.max(16, len - 5);
@@ -528,7 +592,7 @@ export const HydraulicEndFeature: React.FC<{
     const nutH = halfH * 2 + 12;
     const faceX = dir === 1 ? x + len : x - len;
     return (
-      <g>
+      <g transform={rotTransform}>
         {/* Neck / wire-retaining crimp collar */}
         <rect
           x={collarX}
@@ -580,7 +644,7 @@ export const HydraulicEndFeature: React.FC<{
   const boreH = halfH * 0.52;
 
   return (
-    <g>
+    <g transform={rotTransform}>
       {/* Undercut relief neck groove (machined clearance before hex face) */}
       <rect
         x={neckX}

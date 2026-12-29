@@ -92,7 +92,7 @@ export * from './services/workspaceReconcile';
 export * from './services/flaggedItemsService';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
-export const CURRENT_CATALOGUE_SEED_VERSION = 7;
+export const CURRENT_CATALOGUE_SEED_VERSION = 8;
 
 // --- User Profiles & RBAC ---
 
@@ -850,32 +850,47 @@ async function commitStockOpsChunkWithRecovery(
   chunk: Array<{ type: 'set' | 'update'; id: string; data: StockItemInput }>,
   uid: string
 ): Promise<void> {
-  const batch = writeBatch(db);
-  for (const op of chunk) {
-    const cleanData = sanitizeStockItemInput(op.data);
-    const ref = doc(db, 'stockItems', op.id);
-    if (op.type === 'set') {
-      batch.set(ref, {
-        id: op.id,
-        ...cleanData,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.update(ref, {
-        ...cleanData,
-        updatedAt: serverTimestamp(),
-      });
+  const createStockBatch = () => {
+    const b = writeBatch(db);
+    for (const op of chunk) {
+      const cleanData = sanitizeStockItemInput(op.data);
+      const ref = doc(db, 'stockItems', op.id);
+      if (op.type === 'set') {
+        b.set(ref, {
+          id: op.id,
+          ...cleanData,
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        b.update(ref, {
+          ...cleanData,
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
-  }
+    return b;
+  };
 
   try {
-    await batch.commit();
+    await createStockBatch().commit();
     return;
   } catch (batchErr) {
     if (!isPermissionDeniedError(batchErr)) {
       handleFirestoreError(batchErr, OperationType.WRITE, 'stockItems');
+    }
+    // Retry once with a refreshed ID token in case token claims or rules propagation lagged
+    if (auth.currentUser) {
+      try {
+        await auth.currentUser.getIdToken(true);
+        await createStockBatch().commit();
+        return;
+      } catch (retryErr) {
+        if (!isPermissionDeniedError(retryErr)) {
+          handleFirestoreError(retryErr, OperationType.WRITE, 'stockItems');
+        }
+      }
     }
   }
 
@@ -889,9 +904,11 @@ async function commitStockOpsChunkWithRecovery(
         const cleanData = sanitizeStockItemInput(op.data);
         const ref = doc(db, 'stockItems', op.id);
         const docPath = `stockItems/${op.id}`;
+        let currentOp: OperationType = OperationType.GET;
         try {
           const liveSnap = await getDocFromServer(ref);
           if (!liveSnap.exists()) {
+            currentOp = OperationType.CREATE;
             await setDoc(ref, {
               id: op.id,
               ...cleanData,
@@ -903,13 +920,16 @@ async function commitStockOpsChunkWithRecovery(
           }
           const liveRaw = liveSnap.data() as Record<string, unknown>;
           if (canSafelyUpdateExistingStockDoc(op.id, liveRaw)) {
+            currentOp = OperationType.UPDATE;
             await updateDoc(ref, {
               ...cleanData,
               updatedAt: serverTimestamp(),
             });
             return;
           }
+          currentOp = OperationType.DELETE;
           await deleteDoc(ref);
+          currentOp = OperationType.CREATE;
           await setDoc(ref, {
             id: op.id,
             ...cleanData,
@@ -918,7 +938,7 @@ async function commitStockOpsChunkWithRecovery(
             updatedAt: serverTimestamp(),
           });
         } catch (docErr) {
-          handleFirestoreError(docErr, OperationType.WRITE, docPath);
+          handleFirestoreError(docErr, currentOp, docPath);
         }
       })
     );

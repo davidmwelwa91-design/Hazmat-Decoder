@@ -52,6 +52,8 @@ function shortStd(std: ThreadStandardKey): string {
       return 'KOM 30°';
     case 'JIS_30_BSPP':
       return 'JIS 30°';
+    case 'GREASE_NIPPLE':
+      return 'GREASE';
     default:
       return std.replace(/_/g, ' ');
   }
@@ -173,7 +175,7 @@ function ManifoldPortCutaway({
         strokeWidth="0.6"
         strokeDasharray="12 3 2 3"
       />
-      {/* Protruding actual end hardware (male stud, swivel hex, or flange shoulder) */}
+      {/* Protruding actual end hardware (male stud, swivel hex, grease nipple, or flange shoulder) */}
       <HydraulicEndFeature
         x={faceX}
         cy={cy}
@@ -184,6 +186,7 @@ function ManifoldPortCutaway({
         len={stubLen}
         uid={uid}
         p={p}
+        rotated180={spec.rotated180}
       />
       {/* Clean ISO label above block (no chunky floating box) */}
       <text
@@ -215,7 +218,7 @@ function ManifoldPortCutaway({
         fontSize="12"
         fontFamily='"IBM Plex Mono", monospace'
       >
-        {spec.gender === 'FLANGE_HEAD' ? 'FLANGE' : spec.gender}
+        {(spec.gender === 'FLANGE_HEAD' ? 'FLANGE' : spec.gender) + (spec.rotated180 ? ' · 180°' : '')}
       </text>
     </g>
   );
@@ -333,6 +336,7 @@ function EngineeringFittingSketch({
             len={Math.max(22, halfSlot - 22)}
             uid={uid}
             p={p}
+            rotated180={specA.rotated180}
           />
           {/* Smooth forged/swept 90° elbow body */}
           <path
@@ -380,6 +384,7 @@ function EngineeringFittingSketch({
             len={24}
             uid={uid}
             p={p}
+            rotated180={specB.rotated180}
           />
         </g>
       );
@@ -398,6 +403,7 @@ function EngineeringFittingSketch({
           len={Math.max(22, halfSlot - 22)}
           uid={uid}
           p={p}
+          rotated180={specA.rotated180}
         />
         <path
           d={`M ${cx - 18} ${cy - tubeH} L ${cx + 2} ${cy - tubeH} Q ${cx + 14} ${cy - tubeH} ${cx + 22} ${cy - 4} L ${cx + 38} ${cy + 14} L ${cx + 22} ${cy + 30} L ${cx + 6} ${cy + 12} Q ${cx + 2} ${cy + tubeH} ${cx - 2} ${cy + tubeH} L ${cx - 18} ${cy + tubeH} Z`}
@@ -430,6 +436,7 @@ function EngineeringFittingSketch({
           len={24}
           uid={uid}
           p={p}
+          rotated180={specB.rotated180}
         />
       </g>
     );
@@ -449,6 +456,7 @@ function EngineeringFittingSketch({
         len={leftEndLen}
         uid={uid}
         p={p}
+        rotated180={specA.rotated180}
       />
       {/* Right End Connection */}
       <HydraulicEndFeature
@@ -461,6 +469,7 @@ function EngineeringFittingSketch({
         len={rightEndLen}
         uid={uid}
         p={p}
+        rotated180={specB.rotated180}
       />
       {/* Tapered transition shoulder if reducer / jump size */}
       {Math.abs(hA - hB) >= 2 && (
@@ -591,26 +600,30 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setZoom((z) => (z >= 1.4 ? 1 : Number((z + 0.2).toFixed(1))))}
-            aria-label={`Cycle drawing zoom, currently ${Math.round(zoom * 100)} percent`}
+            onClick={() => setZoom((z) => (z >= 2 ? 1 : Number((z + 0.5).toFixed(1))))}
+            aria-label={zoom === 1 ? 'Zoom drawing, currently fitted to device' : `Cycle drawing zoom, currently ${Math.round(zoom * 100)} percent`}
             className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded bg-surface-2 border border-line text-text-muted hover:text-text font-mono tabular-nums cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" />
-            {Math.round(zoom * 100)}%
+            {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
           </button>
         </div>
       </div>
 
-      {/* Scrollable Sheet */}
-      <div className="p-2.5 overflow-x-auto bg-surface-0">
-        <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', transition: 'transform 150ms ease' }}>
+      {/* Responsive Sheet */}
+      <div className="p-2 sm:p-3 overflow-x-auto bg-surface-0">
+        <div
+          className="w-full transition-[width] duration-150 ease-out"
+          style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%` } : undefined}
+        >
           <svg
             ref={svgRef}
             viewBox={`0 0 ${sheetW} ${sheetH}`}
+            preserveAspectRatio="xMidYMid meet"
             xmlns="http://www.w3.org/2000/svg"
             data-cad-theme={theme}
             data-cad-bg={p.paper}
-            className="w-full min-w-[700px] h-auto rounded border"
+            className="w-full max-w-full h-auto block rounded border"
             style={{ backgroundColor: p.paper, borderColor: p.border }}
             role="img"
             aria-label={`ISO engineering drawing of ${totalParts}-fitting chain from ${shortStd(sideA.standard)} -${sideA.dashSize} to ${shortStd(sideB.standard)} -${sideB.dashSize}`}

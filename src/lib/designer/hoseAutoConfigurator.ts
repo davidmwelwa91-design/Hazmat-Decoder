@@ -20,6 +20,7 @@ import {
   formatStandardName,
   solveFittingCombination,
 } from './fittingCombiner';
+import { findGreaseNippleForSpec } from '../../data/greaseNipplesCatalogue';
 
 export interface HoseEndDesiredSpec {
   standard: ThreadStandardKey;
@@ -82,6 +83,7 @@ function normalizeStdToken(std: string): ThreadStandardKey {
   if (u === 'SAEC61' || u === 'SAEFLANGE61') return 'SAE_FLANGE_61';
   if (u === 'SAEC62' || u === 'SAEFLANGE62') return 'SAE_FLANGE_62';
   if (u === 'KOMATSU30') return 'KOMATSU_30';
+  if (u.includes('GREASE') || u.includes('NIPPLE') || u.includes('71412')) return 'GREASE_NIPPLE';
   return 'JIC_37';
 }
 
@@ -223,7 +225,36 @@ function resolveBestEndConfiguration(
     };
   }
 
-  // Fallback when dataLayer has no hose-end fitting for this dash size (e.g., -04, -06, -20, -24, -32 in sample layer)
+  // Fallback when dataLayer has no hose-end fitting for this dash size (e.g., -02, -04, -06, -20, -24, -32 in sample layer)
+  if (desired.standard === 'GREASE_NIPPLE') {
+    const spec = findGreaseNippleForSpec(formatDash(desired.dashSize), desired.angle);
+    if (spec) {
+      const displayCode = spec.nippleShopCode || spec.umetaSteel || `GREASE-${formatDash(desired.dashSize)}`;
+      const isJumpHoseEnd = desired.dashSize !== targetHoseDash;
+      return {
+        end,
+        hoseEndFitting: null,
+        hoseEndDisplayCode: displayCode,
+        hoseEndDescription: `${spec.description}${spec.umetaSteel && spec.nippleShopCode ? ` (UMETA: ${spec.umetaSteel})` : ''}`,
+        hoseEndStock: null,
+        adapterLayerFittings: [],
+        inBetweenSolution: isJumpHoseEnd
+          ? solveFittingCombination(
+              { standard: 'GREASE_NIPPLE', dashSize: formatDash(desired.dashSize), gender: desired.gender },
+              { standard: 'BSPP', dashSize: formatDash(targetHoseDash), gender: desired.gender === 'MALE' ? 'FEMALE' : 'MALE' },
+              inventoryContext,
+              requiredPressureBar
+            )
+          : null,
+        inBetweenSummary: isJumpHoseEnd
+          ? `Connect -${formatDash(targetHoseDash)} hose end via adapter to ${displayCode} (${spec.threadOrShank}).`
+          : `Verified ${spec.series} grease nipple (${displayCode}, ${spec.threadOrShank}, ${spec.angle}) — ${spec.source}.`,
+        crimpSpec: null,
+        isDirectConnection: !isJumpHoseEnd,
+      };
+    }
+  }
+
   const fallbackCode = `${desired.standard.split('_')[0]}${desired.gender === 'MALE' ? 'M' : 'F'}${desired.angle === '90°' ? '90' : desired.angle === '45°' ? '45' : ''}-${formatDash(desired.dashSize)}-${formatDash(targetHoseDash)}`;
   const isJumpHoseEnd = desired.dashSize !== targetHoseDash;
 

@@ -97,7 +97,7 @@ interface HoseDesignerWorkspaceProps {
 }
 
 const POLICY_STORAGE_KEY = 'hydraforge_designer_policy_v1';
-const DASH_SIZE_OPTIONS = ['04', '06', '08', '10', '12', '16', '20', '24', '32'] as const;
+const DASH_SIZE_OPTIONS = ['02', '04', '06', '08', '10', '12', '16', '20', '24', '32'] as const;
 
 const ROLE_IDENTITIES: Record<UserRole, DesignerUserIdentity> = {
   Builder: { id: 'tech-builder-1', name: 'Workshop Technician', role: 'Builder' },
@@ -117,6 +117,7 @@ const COMMON_STANDARDS: Array<{ key: ThreadStandardKey; label: string }> = [
   { key: 'SAE_FLANGE_61', label: 'SAE Code 61 Flange (3000 PSI)' },
   { key: 'SAE_FLANGE_62', label: 'SAE Code 62 Flange (6000 PSI / CAT)' },
   { key: 'KOMATSU_30', label: 'Komatsu 30° Metric Flare' },
+  { key: 'GREASE_NIPPLE', label: 'Grease Nipple (Hydraulic / DIN 71412)' },
 ];
 
 const QUICK_HOSE_PRESETS = [
@@ -208,6 +209,12 @@ const QUICK_FITTING_PRESETS = [
     pressureBar: 240,
     buildThreePiece: true as const,
   },
+  {
+    label: 'Grease Nipple: 1/8" BSP Port to H1-2-BP',
+    sideA: { standard: 'BSPP' as ThreadStandardKey, dashSize: '02', gender: 'FEMALE' as const, geometry: 'Straight' as const },
+    sideB: { standard: 'GREASE_NIPPLE' as ThreadStandardKey, dashSize: '02', gender: 'MALE' as const, geometry: 'Straight' as const },
+    pressureBar: 250,
+  },
 ];
 
 function cleanDashNum(d: string): number {
@@ -242,6 +249,7 @@ function toThreadStandardKey(std: string): ThreadStandardKey {
   if (upper.includes('C61') || upper.includes('FLANGE61') || upper.includes('CODE61')) return 'SAE_FLANGE_61';
   if (upper.includes('C62') || upper.includes('FLANGE62') || upper.includes('CODE62')) return 'SAE_FLANGE_62';
   if (upper.includes('KOMATSU')) return 'KOMATSU_30';
+  if (upper.includes('GREASE') || upper.includes('NIPPLE') || upper.includes('71412') || upper.includes('1486')) return 'GREASE_NIPPLE';
   return 'JIC_37';
 }
 
@@ -282,6 +290,7 @@ function buildConnectionSpecForEnd(
       break;
     case 'BSPT':
     case 'NPT':
+    case 'GREASE_NIPPLE':
       sealMethod = 'taper-thread';
       break;
     case 'SAE_ORFS':
@@ -843,6 +852,8 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
   const [endAAngle, setEndAAngle] = useState<ComponentGeometryAngle>('Straight');
   const [endBAngle, setEndBAngle] = useState<ComponentGeometryAngle>('Straight');
   const [clockingDeg, setClockingDeg] = useState<0 | 90 | 180 | 270>(0);
+  const [endARotated180, setEndARotated180] = useState<boolean>(false);
+  const [endBRotated180, setEndBRotated180] = useState<boolean>(false);
   const [highImpulseDuty, setHighImpulseDuty] = useState<boolean>(state.dutyCycle.value === 'impulse');
   const [abrasionEnvironment, setAbrasionEnvironment] = useState<'STANDARD' | 'HIGH_ABRASION' | 'HIGH_HEAT'>('STANDARD');
 
@@ -1072,7 +1083,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
     setUseCustomChain(true);
   };
 
-  const handleQuickAddBlock = (kind: 'REDUCER' | 'CONVERTER' | 'NIPPLE' | 'UNION' | 'ELBOW90' | 'ELBOW45' | 'BULKHEAD' | 'FLANGE') => {
+  const handleQuickAddBlock = (kind: 'REDUCER' | 'CONVERTER' | 'NIPPLE' | 'UNION' | 'ELBOW90' | 'ELBOW45' | 'BULKHEAD' | 'FLANGE' | 'GREASE_NIPPLE') => {
     const tailSpec: FittingSideSpec =
       customChain.length > 0 && customChain[customChain.length - 1].sideBSpec
         ? customChain[customChain.length - 1].sideBSpec!
@@ -1132,6 +1143,15 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
         undefined,
         'Bulkhead'
       );
+    } else if (kind === 'GREASE_NIPPLE') {
+      const gnDash = cleanDashNum(inDash) <= 8 ? inDash : '04';
+      handleAddCustomFitting(
+        { standard: 'GREASE_NIPPLE', dashSize: gnDash, gender: 'MALE' },
+        { standard: 'GREASE_NIPPLE', dashSize: gnDash, gender: 'MALE' },
+        'Straight',
+        undefined,
+        'Grease Nipple'
+      );
     } else {
       const flStd: ThreadStandardKey = inStd === 'SAE_FLANGE_61' ? 'SAE_FLANGE_61' : 'SAE_FLANGE_62';
       handleAddCustomFitting(
@@ -1167,6 +1187,24 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
           id: item.id,
           geometry,
         });
+      })
+    );
+  };
+
+  const handleToggleChainItemRotate180 = (index: number) => {
+    setCustomChain((prev) =>
+      prev.map((item, i) => {
+        if (i !== index || !item.sideASpec || !item.sideBSpec) return item;
+        const nextRotated = !(item.sideASpec.rotated180 || item.sideBSpec.rotated180);
+        return createConnectingFitting(
+          { ...item.sideASpec, rotated180: nextRotated },
+          { ...item.sideBSpec, rotated180: nextRotated },
+          inventoryContext,
+          {
+            id: item.id,
+            geometry: item.geometry || 'Straight',
+          }
+        );
       })
     );
   };
@@ -1754,7 +1792,23 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 </div>
 
                 <div className="col-span-2 space-y-1">
-                  <span className="block text-text-muted font-medium">Elbow Angle</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-text-muted font-medium">Elbow Angle</span>
+                    <button
+                      type="button"
+                      aria-pressed={endARotated180}
+                      aria-label="Rotate End A fitting 180 degrees"
+                      onClick={() => setEndARotated180((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                        endARotated180
+                          ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                          : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                      }`}
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      Rotate 180°
+                    </button>
+                  </div>
                   <div className="grid grid-cols-3 gap-2" role="group" aria-label="End A elbow angle">
                     {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
                       <button
@@ -1871,7 +1925,23 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 </div>
 
                 <div className="col-span-2 space-y-1">
-                  <span className="block text-text-muted font-medium">Elbow Angle</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-text-muted font-medium">Elbow Angle</span>
+                    <button
+                      type="button"
+                      aria-pressed={endBRotated180}
+                      aria-label="Rotate End B fitting 180 degrees"
+                      onClick={() => setEndBRotated180((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                        endBRotated180
+                          ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                          : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                      }`}
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      Rotate 180°
+                    </button>
+                  </div>
                   <div className="grid grid-cols-3 gap-2" role="group" aria-label="End B elbow angle">
                     {(['Straight', '45°', '90°'] as ComponentGeometryAngle[]).map((ang) => (
                       <button
@@ -2126,6 +2196,8 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
               design={canvasDesign}
               svgRef={schematicSvgRef}
               dimensionsVerifiedFromDataLayer={evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'}
+              endARotated180={endARotated180}
+              endBRotated180={endBRotated180}
             />
 
             {/* Step-by-Step Workshop Build Sheet */}
@@ -2468,6 +2540,23 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     </select>
                   )}
                 </div>
+
+                <div className="col-span-2 flex items-center justify-end">
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(sideA.rotated180)}
+                    aria-label="Rotate Side A fitting 180 degrees"
+                    onClick={() => setSideA({ ...sideA, rotated180: !sideA.rotated180 })}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                      sideA.rotated180
+                        ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                        : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                    }`}
+                  >
+                    <RotateCw className="w-3 h-3" />
+                    Rotate 180°
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between border-t border-b border-line py-2.5">
@@ -2552,6 +2641,23 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       <option value="FEMALE">Female (Swivel)</option>
                     </select>
                   )}
+                </div>
+
+                <div className="col-span-2 flex items-center justify-end">
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(sideB.rotated180)}
+                    aria-label="Rotate Side B fitting 180 degrees"
+                    onClick={() => setSideB({ ...sideB, rotated180: !sideB.rotated180 })}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                      sideB.rotated180
+                        ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                        : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                    }`}
+                  >
+                    <RotateCw className="w-3 h-3" />
+                    Rotate 180°
+                  </button>
                 </div>
               </div>
 
@@ -2721,6 +2827,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       { id: 'ELBOW45' as const, label: '+ 45° Elbow' },
                       { id: 'BULKHEAD' as const, label: '+ Bulkhead' },
                       { id: 'FLANGE' as const, label: '+ Flange Kit' },
+                      { id: 'GREASE_NIPPLE' as const, label: '+ Grease Nipple' },
                     ].map((blk) => (
                       <button
                         key={blk.id}
@@ -2921,6 +3028,21 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                                 <option value="90°">90°</option>
                                 <option value="Bulkhead">Bulkhead</option>
                               </select>
+                              <button
+                                type="button"
+                                aria-pressed={Boolean(item.sideASpec?.rotated180 || item.sideBSpec?.rotated180)}
+                                aria-label={`Rotate fitting ${idx + 1} 180 degrees`}
+                                title="Rotate 180°"
+                                onClick={() => handleToggleChainItemRotate180(idx)}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
+                                  item.sideASpec?.rotated180 || item.sideBSpec?.rotated180
+                                    ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                                    : 'bg-surface-2 border-line text-text-muted hover:text-text'
+                                }`}
+                              >
+                                <RotateCw className="w-3 h-3" />
+                                180°
+                              </button>
                               <button
                                 type="button"
                                 aria-label={`Move fitting ${idx + 1} earlier`}

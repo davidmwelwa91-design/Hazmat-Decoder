@@ -15,6 +15,8 @@ export const CANONICAL_BRANDS = [
   'Eaton / Weatherhead',
   'Intertraco',
   'HAW',
+  'UMETA',
+  'The Nipple Shop',
   'Hazmat',
 ] as const;
 
@@ -47,6 +49,10 @@ const CANONICAL_BRAND_MAP = new Map<string, string>([
   ['EATON/WEATHERHEAD', 'Eaton / Weatherhead'],
   ['INTERTRACO', 'Intertraco'],
   ['HAW', 'HAW'],
+  ['UMETA', 'UMETA'],
+  ['THE NIPPLE SHOP', 'The Nipple Shop'],
+  ['NIPPLE SHOP', 'The Nipple Shop'],
+  ['HARRISON LUBRICATION', 'The Nipple Shop'],
   ['HAZMAT', 'Hazmat'],
 ]);
 

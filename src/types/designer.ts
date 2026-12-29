@@ -21,6 +21,7 @@ export type FittingStandardId =
   | 'TEE_CROSS'
   | 'REDUCER_ENLARGER'
   | 'BULKHEAD'
+  | 'GREASE_NIPPLE'
   | 'UNSPECIFIED';
 
 export type ThreadStandardKey =
@@ -41,6 +42,7 @@ export type ThreadStandardKey =
   | 'BANJO_METRIC'
   | 'QUICK_COUPLING_ISO_A'
   | 'QUICK_COUPLING_FLAT_FACE'
+  | 'GREASE_NIPPLE'
   | 'UNSPECIFIED';
 
 export type ComponentGeometryAngle =

@@ -2397,5 +2397,109 @@ export async function syncGatesAndJachrisExpandedCatalog(
   };
 }
 
+export interface GreaseNipplesSyncResult {
+  inserted: number;
+  updatedExisting: number;
+  skippedDuplicates: number;
+  umetaCount: number;
+  nippleShopCount: number;
+  totalCatalogItems: number;
+}
 
+/**
+ * Idempotently merges verified UMETA (GK84 01/2016) and The Nipple Shop (Issue 7.1)
+ * grease nipples and lubrication accessories into `fittings`.
+ */
+export async function syncGreaseNipplesCatalog(
+  existingCatalogue: FittingRecord[],
+  onProgress?: (stage: string, processed: number, total: number) => void
+): Promise<GreaseNipplesSyncResult> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Admin authentication required.');
 
+  onProgress?.('Loading verified UMETA & The Nipple Shop grease nipple catalogues...', 0, 1);
+
+  const greaseMod = await import('../../data/greaseNipplesCatalogue');
+  const brandItems = greaseMod.buildGreaseNipplesCatalogueInputs();
+
+  const nonSample = existingCatalogue.filter((f) => !f.isSample);
+  const byBrandCompact = new Map<string, FittingRecord>();
+  for (const rec of nonSample) {
+    const brandUp = normalizeBrandName(rec.brand).toUpperCase();
+    const cmpReg = compactCode(rec.regularCode);
+    if (brandUp && cmpReg && !byBrandCompact.has(`${brandUp}|${cmpReg}`)) {
+      byBrandCompact.set(`${brandUp}|${cmpReg}`, rec);
+    }
+  }
+
+  const updatesById = new Map<string, FittingInput>();
+  const toInsert: FittingInput[] = [];
+  let skippedDuplicates = 0;
+
+  for (const item of brandItems) {
+    const brandUp = normalizeBrandName(item.brand).toUpperCase();
+    const cmpReg = compactCode(item.regularCode);
+    const existing = cmpReg ? byBrandCompact.get(`${brandUp}|${cmpReg}`) : undefined;
+
+    if (existing) {
+      const merged = mergeFittingFields(existing, item, { overwriteAuthoritativeSpecs: true });
+      if (fittingInputSignature(merged) !== fittingInputSignature(sanitizeFittingInput(existing))) {
+        updatesById.set(existing.id, merged);
+      } else {
+        skippedDuplicates++;
+      }
+      continue;
+    }
+
+    toInsert.push(item);
+  }
+
+  const updates = Array.from(updatesById.entries()).map(([id, data]) => ({ id, data }));
+  const CHUNK_SIZE = 380;
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.update(doc(db, 'fittings', op.id), {
+        ...op.data,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      onProgress?.(
+        'Updating grease nipple cross-reference records',
+        Math.min(i + chunk.length, updates.length),
+        updates.length
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'fittings');
+    }
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const summary = await bulkImportFittings(
+      toInsert,
+      'skip-duplicates',
+      nonSample,
+      (processed, total) =>
+        onProgress?.('Adding verified UMETA & The Nipple Shop grease nipples', processed, total)
+    );
+    inserted = summary.inserted;
+    skippedDuplicates += summary.skipped;
+  }
+
+  if (updates.length > 0 || inserted > 0) {
+    void clearCachedWorkspaceSnapshot();
+  }
+
+  return {
+    inserted,
+    updatedExisting: updates.length,
+    skippedDuplicates,
+    umetaCount: brandItems.filter((i) => i.brand === 'UMETA').length,
+    nippleShopCount: brandItems.filter((i) => i.brand === 'The Nipple Shop').length,
+    totalCatalogItems: brandItems.length,
+  };
+}

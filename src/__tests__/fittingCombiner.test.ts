@@ -283,4 +283,65 @@ describe('Fitting Combination & In-Between Connection Solver', () => {
     expect(sol.alternatives && sol.alternatives.length > 0).toBe(true);
     expect(sol.alternatives?.[0].components.length).toBe(3);
   });
+
+  it('resolves verified UMETA / The Nipple Shop part numbers for GREASE_NIPPLE in solveFittingCombination', () => {
+    const sol = solveFittingCombination(
+      { standard: 'BSPP', dashSize: '02', gender: 'FEMALE' },
+      { standard: 'GREASE_NIPPLE', dashSize: '02', gender: 'MALE' },
+      dummyCtx,
+      250
+    );
+
+    expect(sol.components.length).toBeGreaterThanOrEqual(1);
+    const greaseComp = sol.components[0];
+    expect(greaseComp.partNumber).toBe('H1-2-BP');
+    expect(greaseComp.supplierCode).toBe('1101156');
+    expect(greaseComp.sourceDoc).toMatch(/Nipple Shop|UMETA/i);
+  });
+
+  it('validates a custom fitting chain ending in a GREASE_NIPPLE', () => {
+    const f1 = createConnectingFitting(
+      { standard: 'BSPP', dashSize: '04', gender: 'MALE' },
+      { standard: 'GREASE_NIPPLE', dashSize: '04', gender: 'MALE' },
+      dummyCtx,
+      { geometry: '45°', labelHint: 'Grease Nipple' }
+    );
+    expect(f1.partNumber).toBe('H2-4-BP');
+    expect(f1.sourceDoc).toMatch(/Nipple Shop|UMETA/i);
+
+    const evalRes = evaluateCustomFittingChain(
+      { standard: 'BSPP', dashSize: '04', gender: 'FEMALE' },
+      { standard: 'GREASE_NIPPLE', dashSize: '04', gender: 'FEMALE' },
+      [f1],
+      dummyCtx,
+      200
+    );
+
+    expect(evalRes.stepCount).toBe(1);
+    expect(evalRes.joints).toHaveLength(2);
+    expect(evalRes.joints.every((j) => j.status === 'GREEN')).toBe(true);
+    expect(evalRes.solution.verdict).toBe('GREEN');
+  });
+
+  it('configures GREASE_NIPPLE on a hose assembly end with verified BOM details', () => {
+    const layer = createSampleDataLayer();
+    const res = autoConfigureHoseAssembly({
+      hoseDash: 4,
+      requiredPressureBar: 200,
+      overallLengthMm: 600,
+      highImpulseDuty: false,
+      abrasionEnvironment: 'STANDARD',
+      endA: { standard: 'BSPP', dashSize: 4, gender: 'FEMALE', angle: 'Straight' },
+      endB: { standard: 'GREASE_NIPPLE', dashSize: 2, gender: 'MALE', angle: '90°' },
+      dataLayer: layer,
+      stockPool: [],
+      erpRecords: [],
+      inventoryContext: dummyCtx,
+    });
+
+    expect(res.endB.hoseEndDisplayCode).toBe('H3-2-BP');
+    const bomB = res.bomRows.find((r) => r.role.startsWith('End B Fitting'));
+    expect(bomB?.partNumber).toBe('H3-2-BP');
+    expect(bomB?.description).toMatch(/90°|1\/8|BSP/i);
+  });
 });

@@ -55,6 +55,7 @@ import {
   syncGates24G1CatalogEntry,
   syncGatesAdaptersCatalog,
   syncGatesAndJachrisExpandedCatalog,
+  syncGreaseNipplesCatalog,
   syncHawIntertracoWeatherheadCatalog,
   syncHazmatPdfCatalog,
   syncJicCategoryCatalogue,
@@ -189,6 +190,7 @@ function computeStartupSyncNeeds(
       needsOemAndPeerBrandsSync: false,
       needsGatesJachrisExpandedSync: false,
       needsGates24G1Sync: false,
+      needsGreaseNipplesSync: false,
       needsDefaultStockSeed: false,
       needsStockToCatalogueSync: false,
       anyNeeded: false,
@@ -335,6 +337,14 @@ function computeStartupSyncNeeds(
       !records.some((f) => f.regularCode === '16GS-16FLH' && f.brand === 'Gates') ||
       !records.some((f) => compactCode(f.regularCode) === 'RED10FJS06J'));
 
+  const needsGreaseNipplesSync =
+    hasRecords &&
+    (localStorage.getItem('grease_nipples_synced_v2') !== '1' ||
+      !records.some((f) => f.regularCode === '1101156' && f.brand === 'UMETA') ||
+      !records.some((f) => f.regularCode === 'H1-2-BP' && f.brand === 'The Nipple Shop') ||
+      !records.some((f) => f.regularCode === '2103001' && f.brand === 'The Nipple Shop') ||
+      !records.some((f) => f.regularCode === 'NSGNB-5' && f.brand === 'The Nipple Shop'));
+
   const needsDefaultStockSeed = stockList.length === 0;
   const needsStockToCatalogueSync =
     stockList.some((s) => isStockEligibleForFittingsCatalogue(s) && !s.fittingId) ||
@@ -354,6 +364,7 @@ function computeStartupSyncNeeds(
     needsOemAndPeerBrandsSync ||
     needsGatesJachrisExpandedSync ||
     needsGates24G1Sync ||
+    needsGreaseNipplesSync ||
     needsDefaultStockSeed ||
     needsStockToCatalogueSync;
 
@@ -369,6 +380,7 @@ function computeStartupSyncNeeds(
     needsOemAndPeerBrandsSync,
     needsGatesJachrisExpandedSync,
     needsGates24G1Sync,
+    needsGreaseNipplesSync,
     needsDefaultStockSeed,
     needsStockToCatalogueSync,
     anyNeeded,
@@ -779,6 +791,7 @@ function AppShell() {
           needsOemAndPeerBrandsSync,
           needsGatesJachrisExpandedSync,
           needsGates24G1Sync,
+          needsGreaseNipplesSync,
         } = computeStartupSyncNeeds(
           indexRecords,
           loadedStockItems,
@@ -890,7 +903,8 @@ function AppShell() {
           needsHawIntertracoWeatherheadSync ||
           needsOemAndPeerBrandsSync ||
           needsGatesJachrisExpandedSync ||
-          needsGates24G1Sync
+          needsGates24G1Sync ||
+          needsGreaseNipplesSync
         ) {
           autoImportedRef.current = true;
           try {
@@ -1126,6 +1140,27 @@ function AppShell() {
               }
             }
 
+            if (needsGreaseNipplesSync) {
+              setSyncStatus({
+                active: true,
+                stage: 'Syncing UMETA & The Nipple Shop grease nipples catalogue...',
+                processed: 0,
+                total: 1,
+              });
+              const r = await syncGreaseNipplesCatalog(workingIndex, (stage, processed, total) => {
+                setSyncStatus({ active: true, stage, processed, total });
+              });
+              if (r.inserted > 0 || r.updatedExisting > 0) {
+                changedCatalogue = true;
+                workingIndex = await fetchCatalogueSearchIndex();
+              }
+              try {
+                localStorage.setItem('grease_nipples_synced_v2', '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+
             if (changedCatalogue || needsHazmatPdfSync) {
               const [freshIndex, freshStock] = await Promise.all([
                 Promise.resolve(workingIndex),
@@ -1201,6 +1236,7 @@ function AppShell() {
           activeStockItems.length > 0 &&
           ((loadedCatalogueSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION ||
             localStorage.getItem('hazmat_stock_file_v6') !== '1');
+        let stockSyncFailed = false;
         if (
           workspaceSyncGenRef.current === syncGen &&
           isMainAdminUser &&
@@ -1236,6 +1272,7 @@ function AppShell() {
               activeStockItems = freshStockItems;
             }
           } catch (syncErr) {
+            stockSyncFailed = true;
             setSyncError(
               syncErr instanceof Error
                 ? `Stock catalogue sync could not complete: ${syncErr.message}`
@@ -1251,6 +1288,7 @@ function AppShell() {
         let effectiveSeedVersion = loadedCatalogueSeedVersion;
         if (
           isMainAdminUser &&
+          !stockSyncFailed &&
           finalCatalogue.length > 20 &&
           (effectiveSeedVersion ?? 0) < CURRENT_CATALOGUE_SEED_VERSION
         ) {
