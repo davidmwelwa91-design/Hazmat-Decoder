@@ -409,5 +409,81 @@ describe('Fitting Combination & In-Between Connection Solver', () => {
     const greaseEval = evaluateCustomFittingChain(sideA, sideB, greaseToJic.components, dummyCtx, 200);
     expect(greaseEval.joints.some((j) => j.status === 'RED')).toBe(false);
   });
+
+  it('never crashes when GREASE_NIPPLE is paired with -12 (or -10/-16) in hose assembly or fitting combination', () => {
+    const layer = createSampleDataLayer();
+    for (const dash of [8, 10, 12, 16]) {
+      const res = autoConfigureHoseAssembly({
+        hoseDash: 12,
+        requiredPressureBar: 250,
+        overallLengthMm: 1200,
+        highImpulseDuty: false,
+        abrasionEnvironment: 'STANDARD',
+        endA: { standard: 'GREASE_NIPPLE', dashSize: dash, gender: 'MALE', angle: 'Straight' },
+        endB: { standard: 'JIC_37', dashSize: 12, gender: 'FEMALE', angle: 'Straight' },
+        dataLayer: layer,
+        stockPool: [],
+        erpRecords: [],
+        inventoryContext: dummyCtx,
+      });
+      expect(res.endA.inBetweenSolution).not.toBeNull();
+      expect(res.endA.inBetweenSolution!.components.length).toBeGreaterThanOrEqual(1);
+    }
+
+    for (const dashStr of ['02', '04', '06', '08', '10', '12', '16', '20', '24', '32']) {
+      const sol = solveFittingCombination(
+        { standard: 'GREASE_NIPPLE', dashSize: dashStr, gender: 'MALE' },
+        { standard: 'JIC_37', dashSize: dashStr, gender: 'FEMALE' },
+        dummyCtx,
+        250
+      );
+      expect(sol.components.length).toBeGreaterThanOrEqual(1);
+      const evalRes = evaluateCustomFittingChain(
+        { standard: 'GREASE_NIPPLE', dashSize: dashStr, gender: 'MALE' },
+        { standard: 'JIC_37', dashSize: dashStr, gender: 'FEMALE' },
+        sol.components,
+        dummyCtx,
+        250
+      );
+      expect(evalRes.joints.some((j) => j.status === 'RED')).toBe(false);
+    }
+  });
+
+  it('solves every standard, gender, and dash size pair without throwing', () => {
+    const emptyCtx: DesignerInventoryContext = { stockItems: [], catalogue: [], hazmatStock: [] };
+    const standards = [
+      'JIC_37',
+      'BSPP',
+      'BSPT',
+      'NPT',
+      'SAE_ORFS',
+      'SAE_ORB',
+      'DIN_24_LIGHT',
+      'DIN_24_HEAVY',
+      'SAE_FLANGE_61',
+      'SAE_FLANGE_62',
+      'KOMATSU_30',
+      'JIS_30_BSPP',
+      'GREASE_NIPPLE',
+    ] as const;
+
+    for (const stdA of standards) {
+      const gA = stdA === 'SAE_FLANGE_61' || stdA === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : 'MALE';
+      for (const stdB of standards) {
+        const gB = stdB === 'SAE_FLANGE_61' || stdB === 'SAE_FLANGE_62' ? 'FLANGE_HEAD' : 'FEMALE';
+        for (const dashPair of [['02', '02'], ['12', '12'], ['04', '12']] as const) {
+          const sol = solveFittingCombination(
+            { standard: stdA, dashSize: dashPair[0], gender: gA },
+            { standard: stdB, dashSize: dashPair[1], gender: gB },
+            emptyCtx,
+            250
+          );
+          expect(sol.components.length).toBeGreaterThanOrEqual(1);
+          expect(sol.headline.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
 });
+
 

@@ -1351,6 +1351,28 @@ export function solveFittingCombination(
       .map((c) => evaluateCandidateChain(normSideA, normSideB, c, ctx, requiredPressureBar))
       .sort(compareEvaluatedCandidates);
     const best = evaluated[0];
+    if (!best) {
+      const convFallback = findConversionAdapter(stdA, genderA, stdB, genderB, normA, ctx);
+      return applyPressureGate(
+        {
+          solutionType: 'ADAPTER_CHAIN',
+          verdict: 'AMBER',
+          headline: 'Conversion Adapter Required (Never Direct Thread)',
+          summaryExplanation: lookalikeWarning,
+          leakPointsCount: 2,
+          maxPressureBar: convFallback.ratedPressureBar || 310,
+          pressureSufficient: (convFallback.ratedPressureBar || 310) >= requiredPressureBar,
+          lookalikeWarning,
+          sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+          components: [convFallback],
+          assemblySteps: [
+            `1. DO NOT thread ${formatStandardName(stdA)} directly onto ${formatStandardName(stdB)}.`,
+            `2. Install conversion adapter ${convFallback.partNumber} (${convFallback.sideAConnection} × ${convFallback.sideBConnection}).`,
+          ],
+        },
+        requiredPressureBar
+      );
+    }
     const maxBar = Math.min(...best.candidate.components.map((c) => c.ratedPressureBar || 310));
     const midAltDash = pickIntermediateDash(normA, normB);
     const multiStepAlt = midAltDash ? buildThreePieceStagedAlternative(normSideA, normSideB, midAltDash, ctx) : undefined;
@@ -1576,13 +1598,16 @@ export function solveFittingCombination(
     ];
 
     // If connecting an existing male GREASE_NIPPLE to another hydraulic standard (e.g. JIC_37, SAE_ORFS),
-    // add real Nipple Shop female socket + BSP-to-target adapter candidates!
+    // prefer real Nipple Shop female socket + BSP-to-target adapter candidates when available for that dash size.
     if (
       (stdA === 'GREASE_NIPPLE' && genderA === 'MALE' && stdB !== 'BSPP' && stdB !== 'BSPT' && stdB !== 'NPT') ||
       (stdB === 'GREASE_NIPPLE' && genderB === 'MALE' && stdA !== 'BSPP' && stdA !== 'BSPT' && stdA !== 'NPT')
     ) {
-      candidates.length = 0;
-      candidates.push(...buildGreaseNippleCandidates(normSideA, normSideB, ctx));
+      const greaseCandidates = buildGreaseNippleCandidates(normSideA, normSideB, ctx);
+      if (greaseCandidates.length > 0) {
+        candidates.length = 0;
+        candidates.push(...greaseCandidates);
+      }
     }
 
     // If single adapter is synthetic, see if a verified DB adapter + gender changer 2-piece option exists as an alternative
@@ -1611,6 +1636,30 @@ export function solveFittingCombination(
       .map((c) => evaluateCandidateChain(normSideA, normSideB, c, ctx, requiredPressureBar))
       .sort(compareEvaluatedCandidates);
     const best = evaluated[0];
+    if (!best) {
+      const rated = conv.ratedPressureBar || 310;
+      return applyPressureGate(
+        {
+          solutionType: 'ADAPTER_CHAIN',
+          verdict: 'GREEN',
+          headline: `Use ${formatStandardName(stdA)} to ${formatStandardName(stdB)} Adapter (-${normA})`,
+          summaryExplanation: `Single conversion adapter bridges ${formatStandardName(stdA)} ${formatGenderLabel(genderA)} to ${formatStandardName(stdB)} ${formatGenderLabel(genderB)} at -${normA}.`,
+          leakPointsCount: 2,
+          maxPressureBar: rated,
+          pressureSufficient: rated >= requiredPressureBar,
+          lookalikeWarning: angleWarning,
+          sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+          components: [conv],
+          assemblySteps: [
+            `1. Pull ${conv.partNumber} (${conv.stockStatusLabel}) — verify ${conv.sideAConnection} × ${conv.sideBConnection}.`,
+            `2. ${conv.sealNote}`,
+            `3. Tighten cleanly with a backup wrench.`,
+          ],
+          alternatives: alternatives.length > 0 ? alternatives : undefined,
+        },
+        requiredPressureBar
+      );
+    }
     const maxBar = Math.min(...best.candidate.components.map((c) => c.ratedPressureBar || 310));
 
     for (const ev of evaluated.slice(1, 3)) {
@@ -1706,6 +1755,30 @@ export function solveFittingCombination(
     .sort(compareEvaluatedCandidates);
 
   const best = evaluated[0];
+  if (!best) {
+    const fallbackChain = buildTwoPieceOrderAChain(normSideA, normSideB, 'FEMALE', ctx);
+    const fallbackMaxBar = Math.min(...fallbackChain.map((c) => c.ratedPressureBar || 310));
+    return applyPressureGate(
+      {
+        solutionType: 'ADAPTER_CHAIN',
+        verdict: 'GREEN',
+        headline: `Use Reducer (-${normA} to -${normB}) + Conversion Adapter`,
+        summaryExplanation: `Bridges ${formatStandardName(stdA)} -${normA} to ${formatStandardName(stdB)} -${normB} in 2 verified steps.`,
+        leakPointsCount: fallbackChain.length + 1,
+        maxPressureBar: fallbackMaxBar,
+        pressureSufficient: fallbackMaxBar >= requiredPressureBar,
+        lookalikeWarning: angleWarning,
+        sealGuidance: `${baseSealGuidance} ${getSealGuidanceForStandard(stdB, genderB)}`,
+        components: fallbackChain,
+        assemblySteps: [
+          `1. Connect ${fallbackChain[0].partNumber} (${fallbackChain[0].sideAConnection} × ${fallbackChain[0].sideBConnection}) onto Side A.`,
+          `2. Attach ${fallbackChain[1].partNumber} (${fallbackChain[1].sideAConnection} × ${fallbackChain[1].sideBConnection}) to Side B.`,
+          `3. Tighten both joints with a backup wrench.`,
+        ],
+      },
+      requiredPressureBar
+    );
+  }
   const bestComps = best.candidate.components;
   const rated = Math.min(...bestComps.map((c) => c.ratedPressureBar || 310));
   const midAltDash = pickIntermediateDash(normA, normB);
