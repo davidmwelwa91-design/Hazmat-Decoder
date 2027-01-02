@@ -43,6 +43,7 @@ export type EquipmentLookupMatchKind =
   | 'EXACT_PART_NUMBER'
   | 'EXACT_ALTERNATE_PN'
   | 'EXACT_ITEM_CODE'
+  | 'AFTERMARKET_CROSS_REF'
   | 'NORMALIZED_CODE'
   | 'PARTIAL';
 

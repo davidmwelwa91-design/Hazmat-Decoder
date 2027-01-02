@@ -26,6 +26,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { FittingRecord, HazmatStockRecord, StockItemRecord } from '../../types/fitting';
+import { QuoteLineItem } from '../../types/quote';
 import {
   ChainNode,
   ComponentGeometryAngle,
@@ -94,6 +95,8 @@ interface HoseDesignerWorkspaceProps {
   catalogue: FittingRecord[];
   stockItems: StockItemRecord[];
   hazmatStock: HazmatStockRecord[];
+  isMainAdmin?: boolean;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
 }
 
 const POLICY_STORAGE_KEY = 'hydraforge_designer_policy_v1';
@@ -438,7 +441,7 @@ function toStockMatchResult(item: DataLayerStockItem | null, defaultDesc: string
     jachrisCode: '',
     gatesCode: '',
     regularCode: '',
-    manufacturer: 'Hazmat Inventory',
+    manufacturer: 'Warehouse Inventory',
     manufacturerPartNumber: item.sku,
     description: item.description || defaultDesc,
     qtyOnHand: item.qtyOnHand ?? null,
@@ -447,7 +450,7 @@ function toStockMatchResult(item: DataLayerStockItem | null, defaultDesc: string
     binLocation: item.binLocation || 'Check Bin',
     uom: 'EA',
     pressureRatingPsi: null,
-    sourceLabel: 'Hazmat Inventory',
+    sourceLabel: 'Warehouse Inventory',
   };
 }
 
@@ -640,7 +643,7 @@ function buildCanvasDesignAdapter(params: {
           kind: comp.role === 'JUMP_FITTING' || comp.role === 'SOCKET_REDUCER' ? 'REDUCER' : 'ADAPTER',
           label: comp.name,
           partNumber: comp.partNumber,
-          manufacturer: 'Hazmat / Catalogue',
+          manufacturer: 'Inventory / Catalogue',
           geometry: spec.angle,
           inputPort: {
             threadStandard: spec.standard,
@@ -766,6 +769,8 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
   catalogue = [],
   stockItems = [],
   hazmatStock = [],
+  isMainAdmin = false,
+  onAddToQuote,
 }) => {
   const [activeMode, setActiveMode] = useState<'hose' | 'fitting'>('hose');
 
@@ -1456,7 +1461,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <span className="text-xs text-text-muted sm:border-l sm:border-line sm:pl-3">
               Hydraulic Hose &amp; Fitting Pathfinder
             </span>
-            {sampleModeActive && (
+            {sampleModeActive && stockItems.length === 0 && (
               <span className="inline-flex items-center gap-1 text-xs font-mono text-amber-700 dark:text-amber-300 sm:border-l sm:border-line sm:pl-3">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 Sample Data Active (Verify Manufacturer Charts)
@@ -1515,14 +1520,16 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <Ruler className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             Thread Gauge
           </button>
-          <button
-            type="button"
-            onClick={() => setAdminModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
-          >
-            <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Stock &amp; Data
-          </button>
+          {(stockItems.length === 0 || isMainAdmin) && (
+            <button
+              type="button"
+              onClick={() => setAdminModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
+            >
+              <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              Stock &amp; Data
+            </button>
+          )}
           <button
             type="button"
             disabled={exporting}
@@ -1532,6 +1539,55 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             BOM Excel
           </button>
+          {onAddToQuote && (
+            <button
+              type="button"
+              onClick={() => {
+                if (activeMode === 'hose') {
+                  onAddToQuote(
+                    autoConfig.bomRows.map((row) => {
+                      const numMatch = row.qtyDisplay.match(/[\d.]+/);
+                      const parsedQty = numMatch ? Number(numMatch[0]) : 1;
+                      const unit = row.qtyDisplay.toLowerCase().includes('m') ? 'M' : 'EA';
+                      return {
+                        source: 'workbench',
+                        itemCode: row.partNumber || row.role,
+                        partNumber: row.partNumber || '',
+                        supplierCode: '',
+                        brand: '',
+                        category: row.role,
+                        description: row.description,
+                        qty: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+                        unit,
+                        unitPrice: null,
+                        notes: row.stockLabel,
+                      };
+                    }),
+                  );
+                } else {
+                  onAddToQuote(
+                    fittingSolution.components.map((c) => ({
+                      source: 'workbench',
+                      itemCode: c.partNumber || c.id,
+                      partNumber: c.partNumber || '',
+                      supplierCode: c.hazmatCode || c.supplierCode || '',
+                      brand: '',
+                      category: 'Hydraulic Adapter',
+                      description: c.name || c.description,
+                      qty: 1,
+                      unit: 'EA',
+                      unitPrice: null,
+                      notes: c.sealNote || c.stockStatusLabel,
+                    })),
+                  );
+                }
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-brand-600/40 dark:border-brand-500/40 text-xs font-semibold text-brand-700 dark:text-brand-300 cursor-pointer transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              + Quote
+            </button>
+          )}
           <button
             type="button"
             disabled={exporting}
@@ -3215,7 +3271,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* Parts to Pull From Hazmat Inventory */}
+            {/* Parts to Pull From Inventory */}
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
@@ -3233,7 +3289,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     <tr>
                       <th className="p-2.5 font-medium whitespace-nowrap">Component</th>
                       <th className="p-2.5 font-medium whitespace-nowrap">Part #</th>
-                      <th className="p-2.5 font-medium whitespace-nowrap">Hazmat</th>
+                      <th className="p-2.5 font-medium whitespace-nowrap">Supplier Code</th>
                       <th className="p-2.5 font-medium whitespace-nowrap">Stock</th>
                       <th className="p-2.5 font-medium whitespace-nowrap">Bin</th>
                     </tr>
@@ -3404,6 +3460,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
           onClose={() => setAdminModalOpen(false)}
           onUpdateDataLayer={(updated: VersionedDataLayer) => setDataLayer(updated)}
           onUpdatePolicy={(p: DesignerPolicy) => setPolicy(p)}
+          hasLiveStock={stockItems.length > 0}
         />
       )}
 

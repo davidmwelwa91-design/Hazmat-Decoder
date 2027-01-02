@@ -7,6 +7,7 @@ import {
   Flag,
   History,
   Plus,
+  ScanLine,
   Search,
   X,
   XCircle,
@@ -23,7 +24,7 @@ import { ScrollableContainer } from '../ScrollableContainer';
 const MATCH_TYPE_LABELS: Record<SingleDecodeResult['matchType'], string> = {
   EXACT_JACHRIS: 'Exact Item Code Match',
   EXACT_REGULAR: 'Exact Regular Code Match',
-  EXACT_SUPPLIER: 'Exact Hazmat / Supplier Code Match',
+  EXACT_SUPPLIER: 'Exact Supplier / Cross-Ref Code Match',
   EXACT_GATES: 'Exact Gates Code Match',
   PARTIAL: 'Partial Catalogue Match',
   PATTERN: 'Pattern-Based Interpretation',
@@ -53,6 +54,8 @@ interface SingleCodeDecoderPanelProps {
   searchHistory: SearchHistoryEntry[];
   onOpenFittingDetail: (record: FittingRecord) => void;
   onOpenAddFitting: (prefill?: Partial<FittingInput>) => void;
+  onOpenBarcodeScan?: () => void;
+  onAddToQuote?: (result: SingleDecodeResult) => void;
 }
 
 export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
@@ -69,6 +72,8 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
   searchHistory,
   onOpenFittingDetail,
   onOpenAddFitting,
+  onOpenBarcodeScan,
+  onAddToQuote,
 }) => {
   return (
     <section
@@ -80,7 +85,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           Decode a part or fitting code
         </label>
         <p className="text-sm text-text-muted mt-0.5">
-          Instant cross-reference across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, Hazmat, and Mining Stock.
+          Instant cross-reference across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, and Mining Stock.
         </p>
       </div>
 
@@ -99,7 +104,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
             autoFocus
             value={singleQuery}
             onChange={(e) => onSingleQueryChange(e.target.value)}
-            placeholder="Enter any brand or Hazmat code, e.g. CDGMSLH9S25025, 10643-8-8, 2TJ/16, T2SN-08..."
+            placeholder="Enter any brand or supplier code, e.g. CDGMSLH9S25025, 10643-8-8, 2TJ/16, T2SN-08..."
             className="w-full min-h-[48px] pl-11 pr-11 py-3 bg-surface-2 border border-line rounded-lg text-base font-mono text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
           />
           {singleQuery && (
@@ -113,6 +118,17 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
             </button>
           )}
         </div>
+        {onOpenBarcodeScan && (
+          <button
+            type="button"
+            onClick={onOpenBarcodeScan}
+            title="Scan barcode or QR label"
+            className="min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ScanLine className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            <span>Scan</span>
+          </button>
+        )}
         <button
           type="submit"
           className="min-h-[48px] px-6 py-3 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -224,6 +240,16 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                   )}
                 </button>
               )}
+              {singleResult.exactMatch && onAddToQuote && (
+                <button
+                  type="button"
+                  onClick={() => onAddToQuote(singleResult)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-600/10 hover:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 rounded-md transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Quote</span>
+                </button>
+              )}
               {singleResult.exactMatch && (
                 <button
                   type="button"
@@ -284,7 +310,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {[
                     {
-                      label: 'Hazmat / Supplier Code',
+                      label: 'Supplier / Cross-Ref Code',
                       val: singleResult.exactMatch.supplierItemCode,
                       highlight: true,
                     },
@@ -453,7 +479,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                   <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Supplier code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>
@@ -494,7 +520,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           {singleResult.hazmatStockMatches && singleResult.hazmatStockMatches.length > 0 && (
             <div className="space-y-2 min-w-0">
               <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                Hazmat Stock Cross-References ({singleResult.hazmatStockMatches.length})
+                Stock Cross-References ({singleResult.hazmatStockMatches.length})
               </div>
               <ScrollableContainer
                 direction="both"
@@ -505,7 +531,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                   <thead className="bg-surface-0 text-text-muted border-b border-line sticky top-0 z-10">
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item description</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Supplier code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Stock code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Customer stock code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Section</th>
@@ -549,7 +575,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
                     <tr>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Brand</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Description</th>
-                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Hazmat / Supplier code</th>
+                      <th className="px-4 py-2.5 font-medium whitespace-nowrap">Supplier / Cross-Ref code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Item code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Regular code</th>
                       <th className="px-4 py-2.5 font-medium whitespace-nowrap">Gates code</th>

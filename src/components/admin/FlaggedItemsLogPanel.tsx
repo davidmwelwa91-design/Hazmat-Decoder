@@ -664,7 +664,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                               investigationLookup.decoded.hazmatStockMatches.length > 0 && (
                                 <div className="space-y-1.5">
                                   <div className="text-xs font-medium text-brand-700 dark:text-brand-300">
-                                    Matching Hazmat Stock Candidates:
+                                    Matching Stock Candidates:
                                   </div>
                                   <div className="space-y-1">
                                     {investigationLookup.decoded.hazmatStockMatches
@@ -730,7 +730,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                     title={rec.description}
                                   >
                                     {rec.jachrisCode || rec.regularCode || rec.gatesCode}{' '}
-                                    {rec.supplierItemCode ? `→ ${rec.supplierItemCode}` : '(No Hazmat)'}
+                                    {rec.supplierItemCode ? `→ ${rec.supplierItemCode}` : '(No Supplier Code)'}
                                   </button>
                                 ))}
                               </div>
@@ -786,7 +786,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                               htmlFor={`inv-hazmat-${item.id}`}
                               className="block text-xs font-medium text-text-muted mb-1"
                             >
-                              Resolved Hazmat Code
+                              Resolved Supplier Code
                             </label>
                             <input
                               id={`inv-hazmat-${item.id}`}
@@ -953,11 +953,11 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
       ) : (
         <div className="space-y-2.5">
           <div className="text-xs text-text-muted">
-            Showing up to {filteredGaps.length} of {liveGaps.length} derived ERP stock items needing review and catalogue records missing Hazmat codes. Log any item into the investigation bank to track resolution.
+            Showing up to {filteredGaps.length} of {liveGaps.length} derived ERP stock items needing review and catalogue records missing Supplier codes. Log any item into the investigation bank to track resolution.
           </div>
           {filteredGaps.length === 0 ? (
             <div className="p-6 bg-surface-0 border border-line rounded-md text-center text-sm text-text-muted">
-              No stock review flags or missing Hazmat links found for this search.
+              No stock review flags or missing supplier links found for this search.
             </div>
           ) : (
             <div className="border border-line rounded-md overflow-hidden">
@@ -985,7 +985,7 @@ export const FlaggedItemsLogPanel: React.FC<FlaggedItemsLogPanelProps> = ({
                                 : 'bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800/50'
                             }`}
                           >
-                            {gap.kind === 'STOCK_REVIEW' ? 'ERP Stock Review' : 'No Hazmat Code'}
+                            {gap.kind === 'STOCK_REVIEW' ? 'ERP Stock Review' : 'No Supplier Code'}
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 font-mono text-text whitespace-nowrap">

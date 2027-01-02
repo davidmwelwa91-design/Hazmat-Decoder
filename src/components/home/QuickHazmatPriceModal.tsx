@@ -56,7 +56,7 @@ export const QuickHazmatPriceModal: React.FC<QuickHazmatPriceModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <h3 id="quick-hazmat-price-title" className="text-base font-display font-semibold text-text">
-            Set Hazmat Unit Price
+            Set Client Unit Price
           </h3>
           <button
             type="button"
@@ -77,7 +77,7 @@ export const QuickHazmatPriceModal: React.FC<QuickHazmatPriceModalProps> = ({
         <div className="space-y-3">
           <div>
             <label htmlFor="qhp-code" className="block text-xs font-medium text-text-muted mb-1">
-              Hazmat / Supplier Code
+              Supplier / Client Code
             </label>
             <input
               id="qhp-code"
@@ -168,7 +168,7 @@ export const QuickHazmatPriceModal: React.FC<QuickHazmatPriceModalProps> = ({
             disabled={saving}
             className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
           >
-            {saving ? 'Saving...' : 'Save Hazmat Price'}
+            {saving ? 'Saving...' : 'Save Client Price'}
           </button>
         </div>
       </form>

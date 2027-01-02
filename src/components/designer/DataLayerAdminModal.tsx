@@ -38,6 +38,7 @@ interface DataLayerAdminModalProps {
   policy: DesignerPolicy;
   onUpdatePolicy: (next: DesignerPolicy) => void;
   userRole: UserRole;
+  hasLiveStock?: boolean;
 }
 
 export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
@@ -48,6 +49,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
   policy,
   onUpdatePolicy,
   userRole,
+  hasLiveStock = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'hoses' | 'fittings' | 'combos' | 'crimp' | 'policy'>('hoses');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -319,17 +321,19 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               Export JSON
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onUpdateDataLayer(createSampleDataLayer());
-                setInfoMsg('Reset data layer to SAMPLE_DATA (PLACEHOLDER).');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              Reset Sample
-            </button>
+            {!hasLiveStock && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateDataLayer(createSampleDataLayer());
+                  setInfoMsg('Reset data layer to SAMPLE_DATA (PLACEHOLDER).');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                Reset Sample
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -342,7 +346,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
         </div>
 
         {/* Sample Data Notice */}
-        {sampleActive && (
+        {sampleActive && !hasLiveStock && (
           <div className="px-5 py-2.5 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-700/50 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />

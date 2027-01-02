@@ -126,13 +126,13 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
       !form.gatesCode.trim() &&
       !form.supplierItemCode.trim()
     ) {
-      setError('Enter at least one code (Item, Regular, Gates, or Hazmat / Supplier code).');
+      setError('Enter at least one code (Item, Regular, Gates, or Supplier code).');
       return;
     }
     if (canViewPrices && hazmatUnitPrice.trim() !== '') {
       const parsed = Number(hazmatUnitPrice);
       if (!Number.isFinite(parsed) || parsed < 0) {
-        setError('Hazmat unit price must be a valid non-negative number.');
+        setError('Client unit price must be a valid non-negative number.');
         return;
       }
     }
@@ -258,7 +258,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
 
               <div>
                 <label htmlFor="ff-supplier-code" className="block text-sm font-medium text-text mb-1.5">
-                  Hazmat / Supplier code
+                  Supplier code
                 </label>
                 <input
                   id="ff-supplier-code"
@@ -419,7 +419,7 @@ export const FittingFormModal: React.FC<FittingFormModalProps> = ({
             {canViewPrices && onSaveHazmatPrice && (
               <div className="p-3.5 bg-surface-0 border border-line rounded-md space-y-2.5">
                 <div className="text-xs font-medium text-text">
-                  Hazmat Unit Price (Optional · Admin Only)
+                  Client Unit Price (Optional · Admin Only)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>

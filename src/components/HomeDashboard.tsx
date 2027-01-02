@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { QuoteLineItem } from '../types/quote';
 import {
   AiOrderLineResult,
   ExportPricingSource,
@@ -69,6 +70,10 @@ interface HomeDashboardProps {
   onOpenImportModal: (initialTab?: 'stock' | 'fittings' | 'hazmat-prices' | 'history') => void;
   onCatalogueUpdated: () => Promise<void>;
   onSaveSingleHazmatPrice?: (input: HazmatPriceInput) => Promise<void>;
+  onOpenBarcodeScan?: () => void;
+  externalSearchQuery?: string | null;
+  onClearExternalSearch?: () => void;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
 }
 
 function synthesizeFittingDescription(
@@ -178,6 +183,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenImportModal,
   onCatalogueUpdated,
   onSaveSingleHazmatPrice,
+  onOpenBarcodeScan,
+  externalSearchQuery,
+  onClearExternalSearch,
+  onAddToQuote,
 }) => {
   const decoderIndex = useMemo(
     () => createCatalogueDecoderIndex(catalogue, hazmatStock, gatesReferences, stockItems),
@@ -255,6 +264,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     day: 'numeric',
   }).format(new Date());
 
+  useEffect(() => {
+    if (externalSearchQuery && externalSearchQuery.trim()) {
+      void executeSingleDecode(externalSearchQuery.trim());
+      onClearExternalSearch?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalSearchQuery]);
+
   const handleCopy = (key: string, val: string) => {
     if (!val) return;
     navigator.clipboard.writeText(val);
@@ -300,15 +317,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             });
             const created = await createFitting({
               ...candidateCodes,
-              brand: res.patternInterpretation?.detectedBrand || 'Hazmat',
+              brand: res.patternInterpretation?.detectedBrand || 'Unspecified',
               category,
-              description: exactStock.itemDescription || `${q} (Hazmat Stock cross-reference)`,
+              description: exactStock.itemDescription || `${q} (Stock cross-reference)`,
               size: res.patternInterpretation?.detectedSize || '',
               angle: res.patternInterpretation?.detectedAngle || '',
               hoseType: res.patternInterpretation?.detectedHoseType || '',
               threadType: res.patternInterpretation?.detectedStandard || '',
               connectionType: res.patternInterpretation?.detectedConnectionType || '',
-              technicalNotes: `Auto-added from high-confidence Hazmat Stock match (${exactStock.section || 'Stock'}).`,
+              technicalNotes: `Auto-added from high-confidence stock cross-reference (${exactStock.section || 'Stock'}).`,
               isSample: false,
             });
             res = {
@@ -337,7 +354,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         source: 'SINGLE_DECODE',
         flagType: 'NOT_FOUND',
         severity: 'HIGH',
-        reason: 'Code not found in fittings catalogue, Hazmat Stock, or multi-brand pattern rules.',
+        reason: 'Code not found in fittings catalogue, stock cross-references, or multi-brand pattern rules.',
         detectedSummary: res.patternInterpretation?.classificationSummary || '',
         suggestedHazmatCode: res.hazmatStockMatches?.[0]?.hazmatCode || '',
       };
@@ -350,8 +367,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         flagType: 'UNCONFIRMED_PATTERN',
         severity: hasHazmatMatch ? 'MEDIUM' : 'HIGH',
         reason: hasHazmatMatch
-          ? 'Decoded via pattern & Hazmat Stock cross-reference, not yet saved in fittings catalogue.'
-          : 'Pattern-based interpretation only — no exact catalogue or Hazmat Stock match.',
+          ? 'Decoded via pattern & stock cross-reference, not yet saved in fittings catalogue.'
+          : 'Pattern-based interpretation only — no exact catalogue or stock cross-reference match.',
         detectedSummary:
           res.patternInterpretation?.classificationSummary ||
           res.patternInterpretation?.reasoning ||
@@ -372,7 +389,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           source: 'SINGLE_DECODE',
           flagType: 'MISSING_HAZMAT_CODE',
           severity: 'MEDIUM',
-          reason: 'Matched catalogue record is missing a Hazmat supplier cross-reference code.',
+          reason: 'Matched catalogue record is missing a supplier cross-reference code.',
           detectedSummary: res.exactMatch.description || '',
           matchedFittingId: res.exactMatch.id,
         };
@@ -648,11 +665,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               /\bJIC\s*\/\s*JIC\b/.test(lineUpper);
             const uncertaintyReasons: string[] = [];
             if (missingSupplier) {
-              uncertaintyReasons.push('Confirmed in catalogue, but Hazmat / supplier code is not yet populated.');
+              uncertaintyReasons.push('Confirmed in catalogue, but supplier cross-reference code is not yet populated.');
             }
             if (isWc5305JicJicMismatch) {
               uncertaintyReasons.push(
-                'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+                'Thread verification needed: WC5305 is Male JIC × Female NPT in stock cross-reference (JIC/JIC Male Union is WC5015 series).'
               );
             }
 
@@ -692,7 +709,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               clientQty: parsedQty,
               notes:
                 rec.technicalNotes ||
-                `Confirmed from ${rec.brand || 'Hazmat'} catalogue record.`,
+                `Confirmed from ${rec.brand || 'catalogue'} record.`,
             };
           }
 
@@ -715,12 +732,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               lineNumber: entry.lineNumber,
               originalLine: entry.line,
               extractedCode: code,
-              brand: pat?.detectedBrand || 'Hazmat',
+              brand: pat?.detectedBrand || 'Unspecified',
               matchSource: 'PATTERN_BASED',
               confidence: 'HIGH',
               uncertain: isWc5305JicJicMismatch,
               uncertaintyReason: isWc5305JicJicMismatch
-                ? 'Thread verification needed: WC5305 is Male JIC × Female NPT in Hazmat Stock (JIC/JIC Male Union is WC5015 series).'
+                ? 'Thread verification needed: WC5305 is Male JIC × Female NPT in stock cross-reference (JIC/JIC Male Union is WC5015 series).'
                 : '',
               fittingDescription: st.itemDescription || entry.line,
               category: inferFittingCategory({
@@ -740,7 +757,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               threadType: attrs.threadType || pat?.detectedStandard || '',
               connectionType: attrs.connectionType || pat?.detectedConnectionType || '',
               clientQty: parsedQty,
-              notes: `Matched Hazmat Stock sheet (${st.section || 'Stock'}).`,
+              notes: `Matched stock cross-reference sheet (${st.section || 'Stock'}).`,
             };
           }
 
@@ -1054,7 +1071,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             source: 'ORDER_DECODE',
             flagType: 'NOT_FOUND',
             severity: 'HIGH',
-            reason: row.uncertaintyReason || 'Order line could not be matched to catalogue or Hazmat Stock.',
+            reason: row.uncertaintyReason || 'Order line could not be matched to catalogue or stock cross-references.',
             detectedSummary: row.fittingDescription || row.notes || '',
             suggestedHazmatCode: row.supplierItemCode || '',
           });
@@ -1100,7 +1117,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             source: 'ORDER_DECODE',
             flagType: 'MISSING_HAZMAT_CODE',
             severity: 'LOW',
-            reason: row.uncertaintyReason || 'Confirmed catalogue item is missing a Hazmat supplier code.',
+            reason: row.uncertaintyReason || 'Confirmed catalogue item is missing a supplier cross-reference code.',
             detectedSummary: row.fittingDescription || '',
             matchedFittingId: row.matchedFittingId || '',
           });
@@ -1302,7 +1319,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     if (!quickPriceTarget || !onSaveSingleHazmatPrice) return;
     const parsed = Number(quickPriceTarget.unitPrice);
     if (!quickPriceTarget.hazmatCode.trim()) {
-      setQuickPriceError('Hazmat / Supplier code is required.');
+      setQuickPriceError('Supplier / Client code is required.');
       return;
     }
     if (!Number.isFinite(parsed) || parsed < 0) {
@@ -1322,7 +1339,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       });
       setQuickPriceTarget(null);
     } catch (err) {
-      setQuickPriceError(err instanceof Error ? err.message : 'Unable to save Hazmat price.');
+      setQuickPriceError(err instanceof Error ? err.message : 'Unable to save client price.');
     } finally {
       setQuickPriceSaving(false);
     }
@@ -1334,7 +1351,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       value: stats.totalCodes,
       sub:
         stats.sampleCount > 0
-          ? `${stats.sampleCount} starter sample · Ready for Softr import`
+          ? `${stats.sampleCount} starter sample · Ready for import`
           : 'Live Firestore catalogue records',
     },
     {
@@ -1343,9 +1360,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       sub: 'Records awaiting standard code mapping',
     },
     {
-      label: 'Missing Hazmat / supplier code',
+      label: 'Missing supplier code',
       value: stats.missingSupplierCode,
-      sub: 'Records awaiting Hazmat code cross-reference',
+      sub: 'Records awaiting supplier cross-reference',
     },
     {
       label: 'Added this week',
@@ -1377,7 +1394,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               onClick={() => onOpenImportModal()}
               className="min-h-[44px] px-3.5 py-2 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Import Softr Catalogue
+              Import Catalogue
             </button>
           )}
           <button
@@ -1410,6 +1427,71 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         searchHistory={searchHistory}
         onOpenFittingDetail={onOpenFittingDetail}
         onOpenAddFitting={onOpenAddFitting}
+        onOpenBarcodeScan={onOpenBarcodeScan}
+        onAddToQuote={
+          onAddToQuote
+            ? (result: SingleDecodeResult) => {
+                const exact = result.exactMatch;
+                if (exact) {
+                  let unitPrice: number | null = null;
+                  let uom = exact.uom || (exact.category === 'Hose' ? 'M' : 'EA');
+                  if (canViewPrices) {
+                    const aliases = [
+                      exact.supplierItemCode,
+                      exact.jachrisCode,
+                      exact.gatesCode,
+                      exact.regularCode,
+                    ]
+                      .filter(Boolean)
+                      .flatMap((c) => expandCodeAliases(c));
+                    const hp = aliases
+                      .map((a) => hazmatPriceByCompact.get(a))
+                      .find(Boolean);
+                    const ms =
+                      miningStockById.get(exact.id) ||
+                      aliases.map((a) => miningStockByCode.get(a)).find(Boolean);
+                    unitPrice = hp?.unitPrice ?? ms?.averageCost ?? exact.averageCost ?? null;
+                    uom = hp?.uom || ms?.uomCode || uom;
+                  }
+                  onAddToQuote([
+                    {
+                      source: 'decoder',
+                      itemCode: exact.jachrisCode || exact.stockItemCode || result.query,
+                      partNumber: exact.gatesCode || exact.regularCode || '',
+                      supplierCode: exact.supplierItemCode || '',
+                      brand: exact.brand || '',
+                      category: exact.category || '',
+                      description: exact.description || exact.category || result.query,
+                      qty: 1,
+                      unit: uom,
+                      unitPrice,
+                      notes: [exact.threadType, exact.size].filter(Boolean).join(' · '),
+                    },
+                  ]);
+                } else {
+                  const hs = result.hazmatStockMatches?.[0];
+                  onAddToQuote([
+                    {
+                      source: 'decoder',
+                      itemCode: hs?.customerStockCode || result.query,
+                      partNumber: hs?.stockCode || result.query,
+                      supplierCode: hs?.hazmatCode || '',
+                      brand: result.patternInterpretation?.detectedBrand || '',
+                      category: result.patternInterpretation?.recommendedCategory || '',
+                      description:
+                        hs?.itemDescription ||
+                        result.patternInterpretation?.classificationSummary ||
+                        result.query,
+                      qty: 1,
+                      unit: 'EA',
+                      unitPrice: null,
+                      notes: 'From Single Code Decoder',
+                    },
+                  ]);
+                }
+              }
+            : undefined
+        }
       />
 
       {/* Quiet Catalogue Statistics Strip */}
@@ -1482,6 +1564,58 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         onCopy={handleCopy}
         onOpenAddFitting={onOpenAddFitting}
         canSaveSingleHazmatPrice={Boolean(onSaveSingleHazmatPrice)}
+        onAddRowToQuote={
+          onAddToQuote
+            ? (row: AiOrderLineResult) => {
+                const priceInfo = canViewPrices
+                  ? resolveRowUnitPrice(row, hazmatPrices.length > 0 ? 'HAZMAT' : 'MINING')
+                  : { unitPrice: null };
+                onAddToQuote([
+                  {
+                    source: 'decoder',
+                    itemCode: row.jachrisCode || row.regularCode || row.extractedCode || `L${row.lineNumber}`,
+                    partNumber: row.gatesCode || row.regularCode || row.extractedCode || '',
+                    supplierCode: row.supplierItemCode || '',
+                    brand: row.brand || '',
+                    category: row.category || '',
+                    description: row.fittingDescription || row.originalLine,
+                    qty: row.clientQty && row.clientQty > 0 ? row.clientQty : 1,
+                    unit: priceInfo.uom || (row.category === 'Hose' ? 'M' : 'EA'),
+                    unitPrice: canViewPrices ? priceInfo.unitPrice : null,
+                    notes: [row.threadType, row.size].filter(Boolean).join(' · '),
+                  },
+                ]);
+              }
+            : undefined
+        }
+        onAddBatchToQuote={
+          onAddToQuote
+            ? () => {
+                if (aiResults.length === 0) return;
+                const priceSrc: ExportPricingSource = hazmatPrices.length > 0 ? 'HAZMAT' : 'MINING';
+                onAddToQuote(
+                  aiResults.map((row) => {
+                    const priceInfo = canViewPrices
+                      ? resolveRowUnitPrice(row, priceSrc)
+                      : { unitPrice: null };
+                    return {
+                      source: 'decoder',
+                      itemCode: row.jachrisCode || row.regularCode || row.extractedCode || `L${row.lineNumber}`,
+                      partNumber: row.gatesCode || row.regularCode || row.extractedCode || '',
+                      supplierCode: row.supplierItemCode || '',
+                      brand: row.brand || '',
+                      category: row.category || '',
+                      description: row.fittingDescription || row.originalLine,
+                      qty: row.clientQty && row.clientQty > 0 ? row.clientQty : 1,
+                      unit: priceInfo.uom || (row.category === 'Hose' ? 'M' : 'EA'),
+                      unitPrice: canViewPrices ? priceInfo.unitPrice : null,
+                      notes: [row.threadType, row.size].filter(Boolean).join(' · '),
+                    };
+                  }),
+                );
+              }
+            : undefined
+        }
       />
 
       <ExportPricingModal

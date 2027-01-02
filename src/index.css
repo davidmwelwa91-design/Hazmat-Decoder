@@ -162,3 +162,21 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #hydraforge-print-labels,
+  #hydraforge-print-labels * {
+    visibility: visible !important;
+  }
+  #hydraforge-print-labels {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    padding: 8mm !important;
+    background: #ffffff !important;
+    z-index: 9999 !important;
+  }
+}

@@ -2,11 +2,11 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   BarChart3,
   BookOpen,
+  ClipboardList,
   Cloud,
   Database,
   ExternalLink,
   Flag,
-  Flame,
   Home,
   Layers,
   Loader2,
@@ -112,10 +112,20 @@ import {
   UserProfile,
 } from './types/fitting';
 import { EquipmentPartInput, EquipmentPartRecord } from './types/equipmentPart';
+import {
+  createInitialQuoteDraft,
+  mergeQuoteLineItems,
+  QuoteDocumentDraft,
+  QuoteLineItem,
+} from './types/quote';
+import type { BinLabelItem } from './lib/barcode';
+import { mergeWithFleetEquipmentParts } from './data/fleetEquipmentParts';
 import { THREAD_GUIDES } from './data/threadGuides';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
 import type { AdminPanelTab } from './components/AdminPanelModal';
+import hydraforgeLogoUrl from './assets/images/hydraforge_logo_1797743639031.jpg';
+import hydraforgeIconUrl from './assets/images/hydraforge_icon_1797743641949.jpg';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -138,11 +148,19 @@ const FittingsCatalogue = lazyWithRetry(() =>
 const ThreadGuide = lazyWithRetry(() =>
   import('./components/ThreadGuide').then((m) => ({ default: m.ThreadGuide }))
 );
-const FastMoversDashboard = lazyWithRetry(() =>
-  import('./components/FastMoversDashboard').then((m) => ({ default: m.FastMoversDashboard }))
+const StockAndReorderWorkspace = lazyWithRetry(() =>
+  import('./components/StockAndReorderWorkspace').then((m) => ({
+    default: m.StockAndReorderWorkspace,
+  }))
 );
-const InventoryAnalytics = lazyWithRetry(() =>
-  import('./components/InventoryAnalytics').then((m) => ({ default: m.InventoryAnalytics }))
+const QuoteRfqBuilder = lazyWithRetry(() =>
+  import('./components/QuoteRfqBuilder').then((m) => ({ default: m.QuoteRfqBuilder }))
+);
+const BinLabelPrintModal = lazyWithRetry(() =>
+  import('./components/BinLabelPrintModal').then((m) => ({ default: m.BinLabelPrintModal }))
+);
+const BarcodeScannerModal = lazyWithRetry(() =>
+  import('./components/BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
 );
 const FittingFormModal = lazyWithRetry(() =>
   import('./components/FittingFormModal').then((m) => ({ default: m.FittingFormModal }))
@@ -186,17 +204,16 @@ const LazyPanelFallback = (
 
 type NavTab =
   | 'home'
-  | 'designer'
   | 'fittings'
   | 'equipment-parts'
-  | 'thread-guide'
-  | 'fast-movers'
-  | 'analytics';
+  | 'quotes'
+  | 'designer'
+  | 'stock-reorder'
+  | 'thread-guide';
 
-const APP_LOGO_PATH = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
-const APP_ICON_PATH = '/src/assets/images/hydraforge_icon_1797743641949.jpg';
+const APP_LOGO_PATH = hydraforgeLogoUrl;
+const APP_ICON_PATH = hydraforgeIconUrl;
 const APP_NAME = 'HydraForge';
-const APP_SUBTITLE = 'Parts & Assembly Desk';
 const APP_TAGLINE = 'Engineer. Configure. Connect';
 const APP_DESCRIPTION = 'Intelligent Hydraulic Hose & Fittings Designer';
 
@@ -535,6 +552,165 @@ function AppShell() {
     equipmentModel?: string;
   }>({});
   const [detailEqpPart, setDetailEqpPart] = useState<EquipmentPartRecord | null>(null);
+
+  // Combined Quote & RFQ builder state (persisted locally)
+  const QUOTE_STORAGE_KEY = 'hydraforge_quote_rfq_v1';
+  const [quoteDraft, setQuoteDraft] = useState<QuoteDocumentDraft>(() => {
+    try {
+      const saved = window.localStorage.getItem(QUOTE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<QuoteDocumentDraft>;
+        if (parsed && Array.isArray(parsed.items)) {
+          return {
+            ...createInitialQuoteDraft(parsed.mode === 'RFQ' ? 'RFQ' : 'QUOTE'),
+            ...parsed,
+            items: parsed.items,
+          };
+        }
+      }
+    } catch {
+      // Ignore invalid draft JSON
+    }
+    return createInitialQuoteDraft('QUOTE');
+  });
+  const [quoteToast, setQuoteToast] = useState<string | null>(null);
+  const quoteToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(QUOTE_STORAGE_KEY, JSON.stringify(quoteDraft));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [quoteDraft]);
+
+  const [binLabelItems, setBinLabelItems] = useState<BinLabelItem[]>([]);
+  const [scannerContext, setScannerContext] = useState<'home' | 'fittings' | 'equipment' | 'quote' | null>(null);
+  const [externalHomeQuery, setExternalHomeQuery] = useState<string | null>(null);
+  const [externalCatalogueQuery, setExternalCatalogueQuery] = useState<string | null>(null);
+  const [externalEquipmentQuery, setExternalEquipmentQuery] = useState<string | null>(null);
+
+  // Client-merged fleet parts (CAT, HITACHI, VOLVO) kept separate from Firestore writes
+  const displayedEquipmentParts = useMemo(
+    () => mergeWithFleetEquipmentParts(equipmentParts),
+    [equipmentParts]
+  );
+
+  const handleAddToQuote = useCallback((items: Array<Omit<QuoteLineItem, 'id'>>) => {
+    if (!items || items.length === 0) return;
+    setQuoteDraft((prev) => ({
+      ...prev,
+      items: mergeQuoteLineItems(prev.items, items),
+      updatedAt: Date.now(),
+    }));
+    const count = items.length;
+    setQuoteToast(`Added ${count} item${count === 1 ? '' : 's'} to Quote / RFQ`);
+    if (quoteToastTimerRef.current) {
+      window.clearTimeout(quoteToastTimerRef.current);
+    }
+    quoteToastTimerRef.current = window.setTimeout(() => {
+      setQuoteToast(null);
+      quoteToastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  const handleBarcodeDetected = useCallback(
+    (rawCode: string) => {
+      const code = rawCode.trim();
+      const ctx = scannerContext;
+      setScannerContext(null);
+      if (!code) return;
+
+      if (ctx === 'home') {
+        setExternalHomeQuery(code);
+        setActiveTab('home');
+        return;
+      }
+      if (ctx === 'fittings') {
+        setExternalCatalogueQuery(code);
+        setActiveTab('fittings');
+        return;
+      }
+      if (ctx === 'equipment') {
+        setExternalEquipmentQuery(code);
+        setActiveTab('equipment-parts');
+        return;
+      }
+      if (ctx === 'quote') {
+        const needle = code.toUpperCase();
+        const norm = compactCode(code);
+        const matchedEqp = displayedEquipmentParts.find(
+          (p) =>
+            p.itemCode.toUpperCase() === needle ||
+            p.partNumber.toUpperCase() === needle ||
+            (norm.length >= 4 &&
+              (compactCode(p.partNumber) === norm ||
+                (p.alternatePartNumbers || []).some((a) => compactCode(a) === norm)))
+        );
+        if (matchedEqp) {
+          handleAddToQuote([
+            {
+              source: 'equipment',
+              itemCode: matchedEqp.itemCode || '',
+              partNumber: matchedEqp.partNumber || '',
+              supplierCode: '',
+              brand: matchedEqp.brand || matchedEqp.equipmentMake,
+              category: matchedEqp.systemGroup,
+              machineRef: `${matchedEqp.equipmentMake} ${matchedEqp.machineSeries || matchedEqp.equipmentModel}`,
+              description: matchedEqp.fullDescription || matchedEqp.description,
+              qty: 1,
+              unit: 'EA',
+              unitPrice: null,
+              notes: 'Added via barcode scan',
+            },
+          ]);
+          setActiveTab('quotes');
+          return;
+        }
+        const matchedFit = catalogue.find((f) =>
+          [f.jachrisCode, f.regularCode, f.gatesCode, f.supplierItemCode, f.stockItemCode]
+            .filter(Boolean)
+            .some((c) => c!.toUpperCase() === needle || (norm.length >= 4 && compactCode(c!) === norm))
+        );
+        if (matchedFit) {
+          handleAddToQuote([
+            {
+              source: 'catalogue',
+              itemCode: matchedFit.jachrisCode || matchedFit.stockItemCode || code,
+              partNumber: matchedFit.gatesCode || matchedFit.regularCode || '',
+              supplierCode: matchedFit.supplierItemCode || '',
+              brand: matchedFit.brand || '',
+              category: matchedFit.category || '',
+              description: matchedFit.description || matchedFit.category,
+              qty: 1,
+              unit: matchedFit.uom || 'EA',
+              unitPrice: null,
+              notes: 'Added via barcode scan',
+            },
+          ]);
+          setActiveTab('quotes');
+          return;
+        }
+        handleAddToQuote([
+          {
+            source: 'manual',
+            itemCode: code,
+            partNumber: code,
+            supplierCode: '',
+            brand: '',
+            category: '',
+            description: `Scanned part (${code})`,
+            qty: 1,
+            unit: 'EA',
+            unitPrice: null,
+            notes: 'Added via barcode scan — verify description',
+          },
+        ]);
+        setActiveTab('quotes');
+      }
+    },
+    [scannerContext, displayedEquipmentParts, catalogue, handleAddToQuote]
+  );
 
   const capabilities = useMemo(() => getUserCapabilities(userProfile), [userProfile]);
   const isAdmin = capabilities.isCatalogueAdmin;
@@ -994,7 +1170,7 @@ function AppShell() {
           try {
             setSyncStatus({
               active: true,
-              stage: 'Importing attached Fittings, Hazmat Stock & Gates CSVs to Firestore...',
+              stage: 'Importing attached Fittings, Stock Cross-Ref & Gates CSVs to Firestore...',
               processed: 0,
               total: 1,
             });
@@ -1102,7 +1278,7 @@ function AppShell() {
             if (needsHazmatPdfSync) {
               setSyncStatus({
                 active: true,
-                stage: 'Matching & syncing Hazmat Fittings codes from STOCK file...',
+                stage: 'Matching & syncing fitting cross-reference codes from STOCK file...',
                 processed: 0,
                 total: 1,
               });
@@ -1170,7 +1346,7 @@ function AppShell() {
             if (needsHazmatAiAudit) {
               setSyncStatus({
                 active: true,
-                stage: 'Using AI to audit Hazmat stock descriptions & categories...',
+                stage: 'Using AI to audit stock descriptions & categories...',
                 processed: 0,
                 total: 1,
               });
@@ -1237,7 +1413,7 @@ function AppShell() {
             if (needsHawIntertracoWeatherheadSync) {
               setSyncStatus({
                 active: true,
-                stage: 'Merging HAW, Intertraco & Eaton/Weatherhead codes (matching Hazmat)...',
+                stage: 'Merging HAW, Intertraco & Eaton/Weatherhead codes...',
                 processed: 0,
                 total: 1,
               });
@@ -1951,10 +2127,11 @@ function AppShell() {
     if (!capabilities.canAccessWorkbench && activeTab === 'designer') {
       setActiveTab('home');
     }
-    if (!capabilities.canViewFastMovers && activeTab === 'fast-movers') {
-      setActiveTab('home');
-    }
-    if (!capabilities.canViewInventoryAnalytics && activeTab === 'analytics') {
+    if (
+      !capabilities.canViewFastMovers &&
+      !capabilities.canViewInventoryAnalytics &&
+      activeTab === 'stock-reorder'
+    ) {
       setActiveTab('home');
     }
   }, [
@@ -1975,7 +2152,13 @@ function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
-  const navItems: Array<{ id: NavTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+  const navItems: Array<{
+    id: NavTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
     { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="w-4 h-4 shrink-0" /> },
     { id: 'fittings', label: 'Catalogue', shortLabel: 'Catalogue', icon: <Layers className="w-4 h-4 shrink-0" /> },
     {
@@ -1984,14 +2167,18 @@ function AppShell() {
       shortLabel: 'Equip. Parts',
       icon: <Wrench className="w-4 h-4 shrink-0" />,
     },
+    {
+      id: 'quotes',
+      label: 'Quote & RFQ',
+      shortLabel: 'Quotes',
+      icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+      badge: quoteDraft.items.length > 0 ? quoteDraft.items.length : undefined,
+    },
     ...(capabilities.canAccessWorkbench
       ? [{ id: 'designer' as NavTab, label: 'Workbench', shortLabel: 'Workbench', icon: <Ruler className="w-4 h-4 shrink-0" /> }]
       : []),
-    ...(capabilities.canViewFastMovers
-      ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', shortLabel: 'Movers', icon: <Flame className="w-4 h-4 shrink-0" /> }]
-      : []),
-    ...(capabilities.canViewInventoryAnalytics
-      ? [{ id: 'analytics' as NavTab, label: 'Inventory Analytics', shortLabel: 'Analytics', icon: <BarChart3 className="w-4 h-4 shrink-0" /> }]
+    ...(capabilities.canViewFastMovers || capabilities.canViewInventoryAnalytics
+      ? [{ id: 'stock-reorder' as NavTab, label: 'Stock & Reorder', shortLabel: 'Stock', icon: <BarChart3 className="w-4 h-4 shrink-0" /> }]
       : []),
     { id: 'thread-guide', label: 'Reference Guide', shortLabel: 'Guide', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
   ];
@@ -2043,7 +2230,6 @@ function AppShell() {
         )}
         <div className="min-w-0">
           <div className="text-base font-display font-semibold text-text truncate">{APP_NAME}</div>
-          <div className="text-xs text-text-muted truncate">{APP_SUBTITLE}</div>
         </div>
       </div>
 
@@ -2080,7 +2266,12 @@ function AppShell() {
                   <span className={active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}>
                     {item.icon}
                   </span>
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate flex-1 text-left">{item.label}</span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="font-mono text-xs tabular-nums px-1.5 py-0.5 rounded bg-brand-600/15 dark:bg-brand-500/20 text-brand-700 dark:text-brand-300 shrink-0">
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -2339,9 +2530,6 @@ function AppShell() {
           <div className="min-w-0">
             <span className="text-base font-display font-semibold text-text truncate block leading-tight">
               {APP_NAME}
-            </span>
-            <span className="text-xs text-text-muted truncate block leading-tight">
-              {APP_SUBTITLE}
             </span>
           </div>
         </div>
@@ -2706,6 +2894,10 @@ function AppShell() {
                   }}
                   onCatalogueUpdated={refreshCatalogue}
                   onSaveSingleHazmatPrice={handleSaveSingleHazmatPrice}
+                  onOpenBarcodeScan={() => setScannerContext('home')}
+                  externalSearchQuery={externalHomeQuery}
+                  onClearExternalSearch={() => setExternalHomeQuery(null)}
+                  onAddToQuote={handleAddToQuote}
                 />
               )}
 
@@ -2742,12 +2934,17 @@ function AppShell() {
                     onStockUpdated={refreshCatalogue}
                     selectedStockItemExternally={selectedStockItem}
                     onClearExternalStockSelection={() => setSelectedStockItem(null)}
+                    externalSearchQuery={externalCatalogueQuery}
+                    onClearExternalSearch={() => setExternalCatalogueQuery(null)}
+                    onAddToQuote={handleAddToQuote}
+                    onPrintLabels={(items) => setBinLabelItems(items)}
+                    onOpenBarcodeScan={() => setScannerContext('fittings')}
                   />
                 )}
 
                 {activeTab === 'equipment-parts' && (
                   <EquipmentPartsCatalogue
-                    parts={equipmentParts}
+                    parts={displayedEquipmentParts}
                     defaultPageSize={defaultPageSize}
                     isAdmin={isAdmin}
                     isLocalReferenceMode={isEquipmentLocalMode}
@@ -2773,59 +2970,69 @@ function AppShell() {
                     onDeletePart={handleDeleteEquipmentPart}
                     onBulkImportParts={handleBulkImportEquipmentParts}
                     onSyncDefaultKomatsu={handleSyncDefaultKomatsuParts}
+                    externalSearchQuery={externalEquipmentQuery}
+                    onClearExternalSearch={() => setExternalEquipmentQuery(null)}
+                    onAddToQuote={handleAddToQuote}
+                    onPrintLabels={(items) => setBinLabelItems(items)}
+                    onOpenBarcodeScan={() => setScannerContext('equipment')}
                   />
                 )}
 
-                {activeTab === 'fast-movers' && capabilities.canViewFastMovers && (
-                  <FastMoversDashboard
-                    stockItems={stockItems}
-                    catalogue={catalogue}
-                    fastMoverSettings={fastMoverSettings}
-                    isAdmin={isAdmin}
-                    canViewFastMovers={capabilities.canViewFastMovers}
-                    canConfigureThresholds={capabilities.canManageSettingsAndRules}
-                    clientAnalysis={clientStockAnalysis}
-                    onClientAnalysisChange={setClientStockAnalysis}
-                    onOpenStockItem={(item) => {
-                      const matchedStock = stockItems.find((s) => s.id === item.id);
-                      if (matchedStock) {
-                        setSelectedStockItem(matchedStock);
-                        setActiveTab('fittings');
-                        return;
-                      }
-                      if (item.fittingId) {
-                        const matchedFitting = catalogue.find((f) => f.id === item.fittingId);
-                        if (matchedFitting) {
-                          setDetailRecord(matchedFitting);
-                        }
-                      }
-                    }}
-                    onOpenThresholdSettings={() => {
-                      setAdminModalInitialTab('fast-movers');
-                      setAdminModalOpen(true);
-                    }}
-                    onStockUpdated={refreshCatalogue}
-                  />
-                )}
-
-                {activeTab === 'analytics' && capabilities.canViewInventoryAnalytics && (
-                  <InventoryAnalytics
-                    stockItems={stockItems}
-                    canViewInventoryAnalytics={capabilities.canViewInventoryAnalytics}
-                    canViewFastMovers={capabilities.canViewFastMovers}
+                {activeTab === 'quotes' && (
+                  <QuoteRfqBuilder
+                    draft={quoteDraft}
                     canViewPrices={capabilities.canViewPrices}
-                    onOpenStockItem={(item) => {
-                      setSelectedStockItem(item);
-                      setActiveTab('fittings');
-                    }}
+                    onUpdateDraft={setQuoteDraft}
+                    onClearDraft={() => setQuoteDraft(createInitialQuoteDraft(quoteDraft.mode))}
+                    onOpenQuickAddScan={() => setScannerContext('quote')}
+                    onNavigateCatalogue={() => setActiveTab('fittings')}
+                    onNavigateEquipment={() => setActiveTab('equipment-parts')}
                   />
                 )}
+
+                {activeTab === 'stock-reorder' &&
+                  (capabilities.canViewFastMovers || capabilities.canViewInventoryAnalytics) && (
+                    <StockAndReorderWorkspace
+                      stockItems={stockItems}
+                      catalogue={catalogue}
+                      fastMoverSettings={fastMoverSettings}
+                      isAdmin={isAdmin}
+                      canViewFastMovers={capabilities.canViewFastMovers}
+                      canViewInventoryAnalytics={capabilities.canViewInventoryAnalytics}
+                      canViewPrices={capabilities.canViewPrices}
+                      canConfigureThresholds={capabilities.canManageSettingsAndRules}
+                      clientAnalysis={clientStockAnalysis}
+                      onClientAnalysisChange={setClientStockAnalysis}
+                      onOpenStockItem={(item) => {
+                        const matchedStock = stockItems.find((s) => s.id === item.id);
+                        if (matchedStock) {
+                          setSelectedStockItem(matchedStock);
+                          setActiveTab('fittings');
+                          return;
+                        }
+                        if (item.fittingId) {
+                          const matchedFitting = catalogue.find((f) => f.id === item.fittingId);
+                          if (matchedFitting) {
+                            setDetailRecord(matchedFitting);
+                          }
+                        }
+                      }}
+                      onOpenThresholdSettings={() => {
+                        setAdminModalInitialTab('fast-movers');
+                        setAdminModalOpen(true);
+                      }}
+                      onStockUpdated={refreshCatalogue}
+                      onAddToQuote={handleAddToQuote}
+                    />
+                  )}
 
                 {activeTab === 'designer' && capabilities.canAccessWorkbench && (
                   <HoseDesignerWorkspace
                     catalogue={catalogue}
                     stockItems={stockItems}
                     hazmatStock={hazmatStock}
+                    isMainAdmin={capabilities.isMainAdmin}
+                    onAddToQuote={handleAddToQuote}
                   />
                 )}
 
@@ -2871,8 +3078,13 @@ function AppShell() {
                     className="absolute top-0 inset-x-3 h-[2px] rounded-b bg-brand-600 dark:bg-brand-400"
                   />
                 )}
-                <span className={active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}>
+                <span className={`relative ${active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}`}>
                   {item.icon}
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-brand-600 text-white text-[10px] font-mono tabular-nums flex items-center justify-center">
+                      {item.badge}
+                    </span>
+                  )}
                 </span>
                 <span className="truncate max-w-full">{item.shortLabel}</span>
               </button>
@@ -2913,6 +3125,8 @@ function AppShell() {
               setFormModalOpen(true);
             }}
             onDelete={handleDeleteRecord}
+            onAddToQuote={handleAddToQuote}
+            onPrintLabel={(item) => setBinLabelItems([item])}
           />
         )}
 
@@ -2987,7 +3201,7 @@ function AppShell() {
         {detailEqpPart && (
           <EquipmentPartDetailModal
             record={detailEqpPart}
-            allParts={equipmentParts}
+            allParts={displayedEquipmentParts}
             isAdmin={isAdmin}
             onClose={() => setDetailEqpPart(null)}
             onSelectPart={(rec) => setDetailEqpPart(rec)}
@@ -3001,9 +3215,54 @@ function AppShell() {
               setEqpFormOpen(true);
             }}
             onDelete={handleDeleteEquipmentPart}
+            onAddToQuote={handleAddToQuote}
+            onPrintLabel={(item) => setBinLabelItems([item])}
+          />
+        )}
+
+        {binLabelItems.length > 0 && (
+          <BinLabelPrintModal
+            isOpen={binLabelItems.length > 0}
+            items={binLabelItems}
+            onClose={() => setBinLabelItems([])}
+          />
+        )}
+
+        {scannerContext !== null && (
+          <BarcodeScannerModal
+            isOpen={scannerContext !== null}
+            title={
+              scannerContext === 'quote'
+                ? 'Scan Part to Add to Quote / RFQ'
+                : scannerContext === 'equipment'
+                  ? 'Scan OEM or Aftermarket Part Code'
+                  : 'Scan Barcode or QR Bin Label'
+            }
+            onDetected={handleBarcodeDetected}
+            onClose={() => setScannerContext(null)}
           />
         )}
       </Suspense>
+
+      {quoteToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 px-4 py-2.5 bg-surface-1 border border-brand-600/50 dark:border-brand-400/50 rounded-md shadow-lg text-sm font-medium text-text flex items-center gap-3"
+        >
+          <span>{quoteToast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setQuoteToast(null);
+              setActiveTab('quotes');
+            }}
+            className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline cursor-pointer"
+          >
+            Open Quote
+          </button>
+        </div>
+      )}
     </div>
   );
 }

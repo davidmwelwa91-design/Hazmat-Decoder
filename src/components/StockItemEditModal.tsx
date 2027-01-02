@@ -262,7 +262,7 @@ export const StockItemEditModal: React.FC<StockItemEditModalProps> = ({
             </div>
             <div>
               <label htmlFor="stock-supplier-code" className="block text-xs font-medium text-text-muted mb-1">
-                Supplier / Hazmat Code
+                Supplier Code
               </label>
               <input
                 id="stock-supplier-code"

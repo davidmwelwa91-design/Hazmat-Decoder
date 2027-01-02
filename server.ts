@@ -97,7 +97,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Hazmat Fittings Decoder server listening on http://0.0.0.0:${PORT}`);
+    console.log(`HydraForge server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

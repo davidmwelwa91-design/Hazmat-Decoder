@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, Check, Copy, Edit2, Trash2, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Copy, Edit2, Plus, QrCode, Trash2, X } from 'lucide-react';
 import { FittingRecord, HazmatPriceRecord, StockItemRecord } from '../types/fitting';
+import { QuoteLineItem } from '../types/quote';
+import { BinLabelItem } from '../lib/barcode';
 import { analyzeJumpSize } from '../lib/jumpSize';
-import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from './FastMoversDashboard';
+import { getFastMoverBadgeClasses, getStockAlertBadgeClasses } from '../lib/stockAnalytics';
 import { useModalFocusTrap } from './useModalFocusTrap';
 
 interface FittingDetailModalProps {
@@ -15,6 +17,8 @@ interface FittingDetailModalProps {
   onClose: () => void;
   onEdit: (record: FittingRecord) => void;
   onDelete: (record: FittingRecord) => Promise<void>;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
+  onPrintLabel?: (item: BinLabelItem) => void;
 }
 
 export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
@@ -27,6 +31,8 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
   onClose,
   onEdit,
   onDelete,
+  onAddToQuote,
+  onPrintLabel,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -55,7 +61,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
     { label: 'Item code', value: record.jachrisCode, highlight: true },
     { label: 'Regular code', value: record.regularCode },
     { label: 'Gates code', value: record.gatesCode },
-    { label: 'Hazmat / Supplier code', value: record.supplierItemCode },
+    { label: 'Supplier code', value: record.supplierItemCode },
   ];
 
   const specFields: Array<{ label: string; value: string; mono?: boolean }> = [
@@ -279,7 +285,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               <div className="text-sm font-medium text-text-muted">Pricing Snapshot (Admin Only)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="px-3.5 py-2.5 bg-surface-0 border border-line rounded-md">
-                  <div className="text-xs text-text-muted">Hazmat List Price</div>
+                  <div className="text-xs text-text-muted">Client List Price</div>
                   <div className="text-sm font-mono tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
                     {hazmatPrice
                       ? `${hazmatPrice.currency} ${hazmatPrice.unitPrice.toFixed(2)} / ${hazmatPrice.uom || 'EA'}`
@@ -355,7 +361,65 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               ))}
           </div>
 
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {onPrintLabel && (
+              <button
+                type="button"
+                onClick={() =>
+                  onPrintLabel({
+                    id: record.id,
+                    itemCode:
+                      record.jachrisCode ||
+                      record.supplierItemCode ||
+                      record.gatesCode ||
+                      record.regularCode ||
+                      record.stockItemCode ||
+                      record.id,
+                    secondaryCode:
+                      record.supplierItemCode &&
+                      record.supplierItemCode !== record.jachrisCode
+                        ? record.supplierItemCode
+                        : record.gatesCode || record.regularCode || '',
+                    description: record.description || record.category,
+                    binLocation: linkedStock?.binLocation || '',
+                    brand: record.brand || '',
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
+                <span>Print Label</span>
+              </button>
+            )}
+            {onAddToQuote && (
+              <button
+                type="button"
+                onClick={() => {
+                  const unitPrice = canViewPrices
+                    ? hazmatPrice?.unitPrice ?? linkedStock?.averageCost ?? record.averageCost ?? null
+                    : null;
+                  onAddToQuote([
+                    {
+                      source: 'catalogue',
+                      itemCode: record.jachrisCode || record.stockItemCode || '',
+                      partNumber: record.gatesCode || record.regularCode || '',
+                      supplierCode: record.supplierItemCode || '',
+                      brand: record.brand || '',
+                      category: record.category || '',
+                      description: record.description || record.category,
+                      qty: 1,
+                      unit: hazmatPrice?.uom || linkedStock?.uomCode || record.uom || 'EA',
+                      unitPrice,
+                      notes: [record.threadType, record.size].filter(Boolean).join(' · '),
+                    },
+                  ]);
+                }}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-600/10 hover:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 rounded-md transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Quote</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

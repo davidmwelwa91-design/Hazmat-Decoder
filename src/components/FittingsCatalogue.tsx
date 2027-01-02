@@ -13,13 +13,17 @@ import {
   FileSpreadsheet,
   Flame,
   Plus,
+  QrCode,
   RefreshCw,
+  ScanLine,
   Search,
   SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
 import { FastMoverSettings, FittingRecord, StockItemRecord } from '../types/fitting';
+import { QuoteLineItem } from '../types/quote';
+import { BinLabelItem } from '../lib/barcode';
 import { CANONICAL_CATEGORIES, inferFittingCategory } from '../lib/fittingClassifier';
 import { normalizeBrandName } from '../lib/brandNormalization';
 import { analyzeJumpSize } from '../lib/jumpSize';
@@ -44,6 +48,11 @@ interface FittingsCatalogueProps {
   onStockUpdated: () => Promise<void>;
   selectedStockItemExternally?: StockItemRecord | null;
   onClearExternalStockSelection?: () => void;
+  externalSearchQuery?: string | null;
+  onClearExternalSearch?: () => void;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
+  onPrintLabels?: (items: BinLabelItem[]) => void;
+  onOpenBarcodeScan?: () => void;
 }
 
 type ScopeTab = 'ALL' | 'FITTINGS' | 'STOCK' | 'NEEDS_REVIEW';
@@ -172,6 +181,11 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   onStockUpdated,
   selectedStockItemExternally,
   onClearExternalStockSelection,
+  externalSearchQuery,
+  onClearExternalSearch,
+  onAddToQuote,
+  onPrintLabels,
+  onOpenBarcodeScan,
 }) => {
   const [scopeTab, setScopeTab] = useState<ScopeTab>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -192,6 +206,18 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       setEditingStockItem(selectedStockItemExternally);
     }
   }, [selectedStockItemExternally]);
+
+  useEffect(() => {
+    if (externalSearchQuery && externalSearchQuery.trim()) {
+      setScopeTab('ALL');
+      setCategoryFilter('ALL');
+      setBrandFilter('ALL');
+      setStatusFilter('ALL');
+      setSearchQuery(externalSearchQuery.trim());
+      setPage(0);
+      onClearExternalSearch?.();
+    }
+  }, [externalSearchQuery, onClearExternalSearch]);
 
   const closeStockEditor = () => {
     setEditingStockItem(null);
@@ -627,30 +653,43 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
             <label htmlFor="catalogue-search" className="block text-xs font-medium text-text-muted mb-1">
               Search codes or descriptions
             </label>
-            <div className="relative min-w-0">
-              <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                id="catalogue-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(0);
-                }}
-                placeholder="Jachris, Gates, Regular, brand, size..."
-                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-9 py-2 bg-surface-2 border border-line rounded-md text-sm text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="catalogue-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
                     setPage(0);
                   }}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-text-muted hover:text-text rounded cursor-pointer"
+                  placeholder="Jachris, Gates, Regular, brand, size..."
+                  className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-9 py-2 bg-surface-2 border border-line rounded-md text-sm text-text placeholder:text-text-muted focus:outline-none focus:border-brand-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setPage(0);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-text-muted hover:text-text rounded cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {onOpenBarcodeScan && (
+                <button
+                  type="button"
+                  onClick={onOpenBarcodeScan}
+                  title="Scan barcode or QR label"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 bg-surface-2 hover:bg-line border border-line rounded-md text-xs font-medium text-text cursor-pointer shrink-0"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <ScanLine className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                  <span className="hidden sm:inline">Scan</span>
                 </button>
               )}
             </div>
@@ -771,7 +810,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                   </button>
                 </th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Gates Code</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Supplier / Hazmat</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">Supplier Code</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">
                   <button
                     type="button"
@@ -1004,6 +1043,59 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                         onKeyDown={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
+                          {onAddToQuote && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAddToQuote([
+                                  {
+                                    source: 'catalogue',
+                                    itemCode: row.stockItemCode || row.jachrisCode || row.primaryCode,
+                                    partNumber:
+                                      row.gatesCode || row.regularCode || row.primaryCode,
+                                    supplierCode: row.supplierItemCode || '',
+                                    brand: row.brand || '',
+                                    category: row.category || '',
+                                    description: row.description || row.category,
+                                    qty: 1,
+                                    unit: row.stock?.uomCode || row.fitting?.uom || 'EA',
+                                    unitPrice: row.stock?.averageCost ?? row.fitting?.averageCost ?? null,
+                                    notes: [row.threadType, row.size].filter(Boolean).join(' · '),
+                                  },
+                                ])
+                              }
+                              aria-label={`Add ${row.primaryCode} to quote`}
+                              className="p-2 text-brand-700 dark:text-brand-300 hover:bg-surface-2 rounded-md cursor-pointer"
+                              title="Add to Quote / RFQ"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          )}
+                          {onPrintLabels && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPrintLabels([
+                                  {
+                                    id: row.rowKey,
+                                    itemCode: row.primaryCode,
+                                    secondaryCode:
+                                      row.supplierItemCode && row.supplierItemCode !== row.primaryCode
+                                        ? row.supplierItemCode
+                                        : row.gatesCode || row.regularCode || '',
+                                    description: row.description || row.category,
+                                    binLocation: row.stock?.binLocation || '',
+                                    brand: row.brand || '',
+                                  },
+                                ])
+                              }
+                              aria-label={`Print bin label for ${row.primaryCode}`}
+                              className="p-2 text-text-muted hover:text-text hover:bg-surface-2 rounded-md cursor-pointer"
+                              title="Print bin label"
+                            >
+                              <QrCode className="w-4 h-4" />
+                            </button>
+                          )}
                           {row.fitting && (
                             <button
                               type="button"

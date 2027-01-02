@@ -587,7 +587,7 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                 {/* Stock & Cross-Reference Matrix */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
                   <div className="p-3.5 bg-surface-0 border border-line rounded-md">
-                    <div className="text-xs text-text-muted mb-1">Hazmat Stock Codes</div>
+                    <div className="text-xs text-text-muted mb-1">Stock Cross-Ref Codes</div>
                     <div className="font-mono text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                       {activeHose.hazmatCodes}
                     </div>

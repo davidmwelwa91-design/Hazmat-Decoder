@@ -111,7 +111,9 @@ describe('Equipment Maintenance & Service Parts Catalogue (KOMATSU WA500)', () =
 
   it('provides categorized 250/500/1000/2000 HR service kits linked to ERP catalogue codes', () => {
     const records = buildLocalKomatsuWa500Records();
-    expect(EQUIPMENT_SERVICE_KITS).toHaveLength(8);
+    const wa500Kits = EQUIPMENT_SERVICE_KITS.filter((k) => k.series.startsWith('WA500'));
+    expect(wa500Kits).toHaveLength(8);
+    expect(EQUIPMENT_SERVICE_KITS.length).toBeGreaterThanOrEqual(16);
 
     const wa500_500hr = records.find((r) => r.itemCode === 'WA500500+');
     expect(wa500_500hr).toBeDefined();

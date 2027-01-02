@@ -5,11 +5,16 @@ import {
   Copy,
   Edit2,
   PackageCheck,
+  Plus,
+  QrCode,
   Trash2,
   Wrench,
   X,
 } from 'lucide-react';
 import { EquipmentPartRecord } from '../types/equipmentPart';
+import { QuoteLineItem } from '../types/quote';
+import { BinLabelItem } from '../lib/barcode';
+import { findAftermarketCrossRefs } from '../data/aftermarketFilterCrossRefs';
 import {
   findServiceKitSpecForPart,
   resolveServiceKitItems,
@@ -24,6 +29,8 @@ interface EquipmentPartDetailModalProps {
   onEdit: (record: EquipmentPartRecord) => void;
   onDelete: (record: EquipmentPartRecord) => Promise<void>;
   onSelectPart?: (record: EquipmentPartRecord) => void;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
+  onPrintLabel?: (item: BinLabelItem) => void;
 }
 
 export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> = ({
@@ -34,9 +41,16 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
   onEdit,
   onDelete,
   onSelectPart,
+  onAddToQuote,
+  onPrintLabel,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const aftermarketRefs = useMemo(
+    () => findAftermarketCrossRefs(record.partNumber, record.alternatePartNumbers),
+    [record.partNumber, record.alternatePartNumbers],
+  );
 
   const matchedKitSpec = useMemo(() => findServiceKitSpecForPart(record), [record]);
   const resolvedKitItems = useMemo(
@@ -248,6 +262,72 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
             </div>
           )}
 
+          {/* Aftermarket Filter Cross-References */}
+          {aftermarketRefs && (
+            <div className="p-3.5 bg-surface-0 border border-line rounded-md space-y-2.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                Verified Aftermarket Filter Cross-References
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[aftermarketRefs].map((ref) => (
+                  <React.Fragment key={ref.oemPartNumber}>
+                    {ref.donaldson && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(`af_don_${ref.donaldson}`, ref.donaldson!)}
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-1 hover:bg-surface-2 border border-line rounded text-left cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs text-text-muted">Donaldson</div>
+                          <div className="font-mono text-sm font-semibold text-text truncate">{ref.donaldson}</div>
+                        </div>
+                        {copiedKey === `af_don_${ref.donaldson}` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                        )}
+                      </button>
+                    )}
+                    {ref.fleetguard && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(`af_fg_${ref.fleetguard}`, ref.fleetguard!)}
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-1 hover:bg-surface-2 border border-line rounded text-left cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs text-text-muted">Fleetguard</div>
+                          <div className="font-mono text-sm font-semibold text-text truncate">{ref.fleetguard}</div>
+                        </div>
+                        {copiedKey === `af_fg_${ref.fleetguard}` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                        )}
+                      </button>
+                    )}
+                    {ref.baldwin && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(`af_bal_${ref.baldwin}`, ref.baldwin!)}
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-1 hover:bg-surface-2 border border-line rounded text-left cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs text-text-muted">Baldwin</div>
+                          <div className="font-mono text-sm font-semibold text-text truncate">{ref.baldwin}</div>
+                        </div>
+                        {copiedKey === `af_bal_${ref.baldwin}` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                        )}
+                      </button>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Full RFQ Specification */}
           <div className="p-3.5 bg-surface-0 border border-line rounded-md space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -316,7 +396,9 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                       </span>
                     </div>
                     <div className="divide-y divide-line">
-                      {group.items.map((item) => (
+                      {group.items.map((item) => {
+                        const af = findAftermarketCrossRefs(item.partNumber, item.alternatePartNumbers);
+                        return (
                         <div
                           key={item.id}
                           className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
@@ -328,6 +410,17 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                               </span>
                               {item.name}
                             </div>
+                            {af && (
+                              <div className="font-mono text-xs text-brand-700 dark:text-brand-300 mt-0.5">
+                                {[
+                                  af.donaldson ? `Donaldson: ${af.donaldson}` : '',
+                                  af.fleetguard ? `Fleetguard: ${af.fleetguard}` : '',
+                                  af.baldwin ? `Baldwin: ${af.baldwin}` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </div>
+                            )}
                             {item.notes && (
                               <div className="text-text-muted mt-0.5">{item.notes}</div>
                             )}
@@ -358,7 +451,8 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                             )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
@@ -393,13 +487,83 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-line bg-surface-1 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 text-sm font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer transition-colors"
-          >
-            Close
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 text-sm font-medium text-text-muted hover:text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer transition-colors"
+            >
+              Close
+            </button>
+            {onPrintLabel && (
+              <button
+                type="button"
+                onClick={() =>
+                  onPrintLabel({
+                    id: record.id,
+                    itemCode: record.partNumber || record.itemCode || record.id,
+                    secondaryCode:
+                      record.partNumber && record.itemCode && record.partNumber !== record.itemCode
+                        ? record.itemCode
+                        : '',
+                    description: record.description,
+                    binLocation: '',
+                    brand: record.brand || record.equipmentMake,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md cursor-pointer transition-colors"
+              >
+                <QrCode className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
+                <span>Print Label</span>
+              </button>
+            )}
+            {onAddToQuote && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (matchedKitSpec && resolvedKitItems.length > 0) {
+                    onAddToQuote(
+                      resolvedKitItems.map((ki) => ({
+                        source: 'equipment',
+                        itemCode: ki.matchedPart?.itemCode || matchedKitSpec.kitItemCode,
+                        partNumber: ki.partNumber,
+                        supplierCode: '',
+                        brand: matchedKitSpec.equipmentMake,
+                        category: ki.category,
+                        machineRef: `${matchedKitSpec.equipmentMake} ${matchedKitSpec.series}`,
+                        description: `${matchedKitSpec.equipmentMake} ${matchedKitSpec.series} (${matchedKitSpec.intervalHours}h Kit): ${ki.name}`,
+                        qty: ki.qty,
+                        unit: 'EA',
+                        unitPrice: null,
+                        notes: ki.category,
+                      })),
+                    );
+                  } else {
+                    onAddToQuote([
+                      {
+                        source: 'equipment',
+                        itemCode: record.itemCode || '',
+                        partNumber: record.partNumber || '',
+                        supplierCode: '',
+                        brand: record.brand || record.equipmentMake,
+                        category: record.systemGroup,
+                        machineRef: `${record.equipmentMake} ${record.machineSeries || record.equipmentModel}`,
+                        description: record.fullDescription || record.description,
+                        qty: 1,
+                        unit: 'EA',
+                        unitPrice: null,
+                        notes: `${record.equipmentMake} ${record.machineSeries || record.equipmentModel} · ${record.systemGroup}`,
+                      },
+                    ]);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-600/10 hover:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 rounded-md cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{matchedKitSpec ? 'Add Kit BOM to Quote' : '+ Quote'}</span>
+              </button>
+            )}
+          </div>
           {isAdmin && (
             <div className="flex items-center gap-2">
               <button

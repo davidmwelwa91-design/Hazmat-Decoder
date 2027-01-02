@@ -13,7 +13,9 @@ import {
   Loader2,
   PackageCheck,
   Plus,
+  QrCode,
   RefreshCw,
+  ScanLine,
   Search,
   Trash2,
   Upload,
@@ -24,6 +26,9 @@ import {
   EquipmentPartLookupMatch,
   EquipmentPartRecord,
 } from '../types/equipmentPart';
+import { QuoteLineItem } from '../types/quote';
+import { BinLabelItem } from '../lib/barcode';
+import { findAftermarketCrossRefs } from '../data/aftermarketFilterCrossRefs';
 import {
   EQUIPMENT_SYSTEM_GROUPS,
   lookupEquipmentParts,
@@ -57,6 +62,11 @@ interface EquipmentPartsCatalogueProps {
     skipped: number;
   }>;
   onSyncDefaultKomatsu?: () => Promise<void>;
+  externalSearchQuery?: string | null;
+  onClearExternalSearch?: () => void;
+  onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
+  onPrintLabels?: (items: BinLabelItem[]) => void;
+  onOpenBarcodeScan?: () => void;
 }
 
 type SortField = 'itemCode' | 'partNumber' | 'description' | 'systemGroup' | 'brand';
@@ -86,6 +96,11 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
   onDeletePart,
   onBulkImportParts,
   onSyncDefaultKomatsu,
+  externalSearchQuery,
+  onClearExternalSearch,
+  onAddToQuote,
+  onPrintLabels,
+  onOpenBarcodeScan,
 }) => {
   const [activeView, setActiveView] = useState<ViewTab>('lookup');
 
@@ -101,7 +116,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
   const [pageSize, setPageSize] = useState(defaultPageSize || 25);
 
   // Service Kits state
-  const [kitSeries, setKitSeries] = useState<'WA500-3' | 'WA500-6'>('WA500-6');
+  const [kitSeries, setKitSeries] = useState<string>('WA500-6');
   const [kitInterval, setKitInterval] = useState<ServiceIntervalHours>(500);
   const [kitCategoryFilter, setKitCategoryFilter] = useState<'ALL' | ServiceKitCategory>('ALL');
 
@@ -125,6 +140,18 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
   useEffect(() => {
     setPageSize(defaultPageSize || 25);
   }, [defaultPageSize]);
+
+  useEffect(() => {
+    if (externalSearchQuery && externalSearchQuery.trim()) {
+      setActiveView('lookup');
+      setSelectedMachineKey('ALL');
+      setSelectedSeries('ALL');
+      setSelectedSystemGroup('ALL');
+      setSelectedBrand('ALL');
+      setSearchQuery(externalSearchQuery.trim());
+      onClearExternalSearch?.();
+    }
+  }, [externalSearchQuery, onClearExternalSearch]);
 
   // Distinct machine models (e.g. "KOMATSU|WA500")
   const machineOptions = useMemo(() => {
@@ -189,6 +216,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
       top.matchKind === 'EXACT_PART_NUMBER' ||
       top.matchKind === 'EXACT_ALTERNATE_PN' ||
       top.matchKind === 'EXACT_ITEM_CODE' ||
+      top.matchKind === 'AFTERMARKET_CROSS_REF' ||
       top.matchKind === 'NORMALIZED_CODE'
     ) {
       return top;
@@ -245,12 +273,40 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
     return filteredParts.slice(start, start + pageSize);
   }, [filteredParts, safePage, pageSize]);
 
+  const kitMachineOptions = useMemo(() => {
+    const seen = new Map<string, { series: string; label: string; intervals: ServiceIntervalHours[] }>();
+    for (const k of EQUIPMENT_SERVICE_KITS) {
+      const existing = seen.get(k.series);
+      if (existing) {
+        if (!existing.intervals.includes(k.intervalHours)) {
+          existing.intervals.push(k.intervalHours);
+        }
+      } else {
+        const displayLabel =
+          k.series === 'WA500-6'
+            ? 'Komatsu WA500-6 / 6R'
+            : k.series === 'WA500-3'
+              ? 'Komatsu WA500-3'
+              : `${k.equipmentMake} ${k.series}`;
+        seen.set(k.series, { series: k.series, label: displayLabel, intervals: [k.intervalHours] });
+      }
+    }
+    return Array.from(seen.values());
+  }, []);
+
+  const availableKitIntervals = useMemo(() => {
+    const opt = kitMachineOptions.find((m) => m.series === kitSeries);
+    return opt ? opt.intervals : SERVICE_INTERVALS;
+  }, [kitMachineOptions, kitSeries]);
+
   // Active Service Kit & Categorized Items
   const activeKit = useMemo(
     () =>
       EQUIPMENT_SERVICE_KITS.find(
         (k) => k.series === kitSeries && k.intervalHours === kitInterval,
-      ) ?? EQUIPMENT_SERVICE_KITS[0],
+      ) ??
+      EQUIPMENT_SERVICE_KITS.find((k) => k.series === kitSeries) ??
+      EQUIPMENT_SERVICE_KITS[0],
     [kitSeries, kitInterval],
   );
 
@@ -458,7 +514,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
     setSelectedBrand('ALL');
   };
 
-  const openKitBreakdown = (series: 'WA500-3' | 'WA500-6', interval: ServiceIntervalHours) => {
+  const openKitBreakdown = (series: string, interval: ServiceIntervalHours) => {
     setKitSeries(series);
     setKitInterval(interval);
     setKitCategoryFilter('ALL');
@@ -723,24 +779,36 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
         <div className="space-y-4">
           {/* Search + Focused Filters */}
           <div className="space-y-2.5">
-            <div className="relative">
-              <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by exact OEM Part #, Item Code, or part name (e.g. 600-185-6120, F23391, WA500500+)..."
-                aria-label="Search equipment parts"
-                className="w-full pl-10 pr-10 py-2.5 bg-surface-1 border border-line rounded-md text-sm text-text placeholder:text-text-muted focus:outline-none focus:border-brand-500"
-              />
-              {searchQuery && (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search OEM P/N, Donaldson/Fleetguard/Baldwin code, Item Code, or part name..."
+                  aria-label="Search equipment parts"
+                  className="w-full pl-10 pr-10 py-2.5 bg-surface-1 border border-line rounded-md text-sm text-text placeholder:text-text-muted focus:outline-none focus:border-brand-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-text cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              {onOpenBarcodeScan && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-text cursor-pointer"
+                  onClick={onOpenBarcodeScan}
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-surface-1 hover:bg-surface-2 border border-line rounded-md text-xs sm:text-sm font-medium text-text cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <X className="w-4 h-4" />
+                  <ScanLine className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                  <span>Scan Barcode</span>
                 </button>
               )}
             </div>
@@ -810,7 +878,12 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
           </div>
 
           {/* Exact Match Highlight */}
-          {exactTopMatch && (
+          {exactTopMatch && (() => {
+            const topAfRefs = findAftermarketCrossRefs(
+              exactTopMatch.part.partNumber,
+              exactTopMatch.part.alternatePartNumbers,
+            );
+            return (
             <div className="p-4 bg-surface-1 border border-emerald-500/60 dark:border-emerald-700/60 rounded-lg flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
@@ -820,9 +893,11 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       ? 'Exact OEM Part Number Match'
                       : exactTopMatch.matchKind === 'EXACT_ALTERNATE_PN'
                         ? 'Alternate / Supersession P/N Match'
-                        : exactTopMatch.matchKind === 'EXACT_ITEM_CODE'
-                          ? 'Exact ERP Item Code Match'
-                          : 'Normalized Code Match'}
+                        : exactTopMatch.matchKind === 'AFTERMARKET_CROSS_REF'
+                          ? 'Aftermarket Filter Cross-Ref Match'
+                          : exactTopMatch.matchKind === 'EXACT_ITEM_CODE'
+                            ? 'Exact ERP Item Code Match'
+                            : 'Normalized Code Match'}
                   </span>
                   <span className="text-text-muted font-normal">
                     · {exactTopMatch.part.equipmentMake} {exactTopMatch.part.machineSeries} ·{' '}
@@ -832,6 +907,13 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 <div className="text-base font-medium text-text break-words">
                   {exactTopMatch.part.fullDescription}
                 </div>
+                {topAfRefs && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-brand-700 dark:text-brand-300 pt-0.5">
+                    {topAfRefs.donaldson && <span>Donaldson: {topAfRefs.donaldson}</span>}
+                    {topAfRefs.fleetguard && <span>· Fleetguard: {topAfRefs.fleetguard}</span>}
+                    {topAfRefs.baldwin && <span>· Baldwin: {topAfRefs.baldwin}</span>}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -871,6 +953,59 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                     <Copy className="w-3.5 h-3.5 text-text-muted" />
                   )}
                 </button>
+                {onAddToQuote && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAddToQuote([
+                        {
+                          source: 'equipment',
+                          itemCode: exactTopMatch.part.itemCode || '',
+                          partNumber: exactTopMatch.part.partNumber || '',
+                          supplierCode: '',
+                          brand: exactTopMatch.part.brand || exactTopMatch.part.equipmentMake,
+                          category: exactTopMatch.part.systemGroup,
+                          machineRef: `${exactTopMatch.part.equipmentMake} ${exactTopMatch.part.machineSeries || exactTopMatch.part.equipmentModel}`,
+                          description: exactTopMatch.part.fullDescription || exactTopMatch.part.description,
+                          qty: 1,
+                          unit: 'EA',
+                          unitPrice: null,
+                          notes: `${exactTopMatch.part.equipmentMake} ${exactTopMatch.part.machineSeries || exactTopMatch.part.equipmentModel}`,
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-0 hover:bg-surface-2 border border-line rounded-md text-xs sm:text-sm font-semibold text-brand-700 dark:text-brand-300 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>+ Quote</span>
+                  </button>
+                )}
+                {onPrintLabels && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPrintLabels([
+                        {
+                          id: exactTopMatch.part.id,
+                          itemCode: exactTopMatch.part.partNumber || exactTopMatch.part.itemCode,
+                          secondaryCode:
+                            exactTopMatch.part.partNumber &&
+                            exactTopMatch.part.itemCode &&
+                            exactTopMatch.part.partNumber !== exactTopMatch.part.itemCode
+                              ? exactTopMatch.part.itemCode
+                              : '',
+                          description: exactTopMatch.part.description,
+                          binLocation: '',
+                          brand: exactTopMatch.part.brand || exactTopMatch.part.equipmentMake,
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-0 hover:bg-surface-2 border border-line rounded-md text-xs sm:text-sm font-medium text-text cursor-pointer whitespace-nowrap"
+                  >
+                    <QrCode className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                    <span>Label</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onViewPart(exactTopMatch.part)}
@@ -881,7 +1016,8 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* Mobile Card List (clean vertical scannability without horizontal scroll) */}
           <div className="md:hidden space-y-2.5">
@@ -897,6 +1033,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
             ) : (
               paginatedRows.map((part) => {
                 const matchedKit = findServiceKitSpecForPart(part);
+                const afRef = findAftermarketCrossRefs(part.partNumber, part.alternatePartNumbers);
                 return (
                   <div
                     key={part.id}
@@ -916,6 +1053,18 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                     <div className="text-sm font-medium text-text leading-snug break-words">
                       {part.description}
                     </div>
+
+                    {afRef && (
+                      <div className="text-xs font-mono text-brand-700 dark:text-brand-300">
+                        {[
+                          afRef.donaldson ? `Don: ${afRef.donaldson}` : '',
+                          afRef.fleetguard ? `FG: ${afRef.fleetguard}` : '',
+                          afRef.baldwin ? `Bal: ${afRef.baldwin}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
 
                     <div
                       className="flex flex-wrap items-center justify-between gap-2 pt-1"
@@ -963,6 +1112,57 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       </div>
 
                       <div className="flex items-center gap-1">
+                        {onAddToQuote && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddToQuote([
+                                {
+                                  source: 'equipment',
+                                  itemCode: part.itemCode || '',
+                                  partNumber: part.partNumber || '',
+                                  supplierCode: '',
+                                  brand: part.brand || part.equipmentMake,
+                                  category: part.systemGroup,
+                                  machineRef: `${part.equipmentMake} ${part.machineSeries || part.equipmentModel}`,
+                                  description: part.fullDescription || part.description,
+                                  qty: 1,
+                                  unit: 'EA',
+                                  unitPrice: null,
+                                  notes: `${part.equipmentMake} ${part.machineSeries || part.equipmentModel}`,
+                                },
+                              ])
+                            }
+                            aria-label={`Add ${part.itemCode} to quote`}
+                            className="p-1.5 text-brand-700 dark:text-brand-300 hover:bg-surface-2 rounded"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        )}
+                        {onPrintLabels && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPrintLabels([
+                                {
+                                  id: part.id,
+                                  itemCode: part.partNumber || part.itemCode,
+                                  secondaryCode:
+                                    part.partNumber && part.itemCode !== part.partNumber
+                                      ? part.itemCode
+                                      : '',
+                                  description: part.description,
+                                  binLocation: '',
+                                  brand: part.brand || part.equipmentMake,
+                                },
+                              ])
+                            }
+                            aria-label={`Print label for ${part.itemCode}`}
+                            className="p-1.5 text-text-muted hover:text-text rounded"
+                          >
+                            <QrCode className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onViewPart(part)}
@@ -1075,6 +1275,10 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                   ) : (
                     paginatedRows.map((part) => {
                       const matchedKit = findServiceKitSpecForPart(part);
+                      const afRef = findAftermarketCrossRefs(
+                        part.partNumber,
+                        part.alternatePartNumbers,
+                      );
                       return (
                         <tr
                           key={part.id}
@@ -1136,6 +1340,17 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                     Alt: {part.alternatePartNumbers.join(', ')}
                                   </div>
                                 )}
+                                {afRef && (
+                                  <div className="text-xs font-mono text-brand-700 dark:text-brand-300 tabular-nums">
+                                    {[
+                                      afRef.donaldson ? `Don: ${afRef.donaldson}` : '',
+                                      afRef.fleetguard ? `FG: ${afRef.fleetguard}` : '',
+                                      afRef.baldwin ? `Bal: ${afRef.baldwin}` : '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                )}
                               </div>
                             ) : matchedKit ? (
                               <button
@@ -1176,6 +1391,59 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                               className="inline-flex items-center justify-end gap-1"
                               onClick={(e) => e.stopPropagation()}
                             >
+                              {onAddToQuote && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onAddToQuote([
+                                      {
+                                        source: 'equipment',
+                                        itemCode: part.itemCode || '',
+                                        partNumber: part.partNumber || '',
+                                        supplierCode: '',
+                                        brand: part.brand || part.equipmentMake,
+                                        category: part.systemGroup,
+                                        machineRef: `${part.equipmentMake} ${part.machineSeries || part.equipmentModel}`,
+                                        description: part.fullDescription || part.description,
+                                        qty: 1,
+                                        unit: 'EA',
+                                        unitPrice: null,
+                                        notes: `${part.equipmentMake} ${part.machineSeries || part.equipmentModel}`,
+                                      },
+                                    ])
+                                  }
+                                  title="Add to Quote / RFQ"
+                                  aria-label={`Add ${part.itemCode || part.partNumber} to Quote`}
+                                  className="p-1.5 text-brand-700 dark:text-brand-300 hover:bg-surface-2 rounded cursor-pointer transition-colors"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </button>
+                              )}
+                              {onPrintLabels && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onPrintLabels([
+                                      {
+                                        id: part.id,
+                                        itemCode: part.partNumber || part.itemCode,
+                                        secondaryCode:
+                                          part.partNumber && part.itemCode !== part.partNumber
+                                            ? part.itemCode
+                                            : '',
+                                        description: part.description,
+                                        binLocation: '',
+                                        brand: part.brand || part.equipmentMake,
+                                      },
+                                    ])
+                                  }
+                                  title="Print bin label"
+                                  aria-label={`Print bin label for ${part.itemCode || part.partNumber}`}
+                                  className="p-1.5 text-text-muted hover:text-text hover:bg-surface-2 rounded cursor-pointer transition-colors"
+                                >
+                                  <QrCode className="w-4 h-4" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onViewPart(part)}
@@ -1268,20 +1536,25 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
           <div className="p-4 bg-surface-1 border border-line rounded-lg space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-text-muted">Machine Series</div>
-                <div className="inline-flex items-center gap-1 p-1 bg-surface-0 border border-line rounded-lg">
-                  {(['WA500-3', 'WA500-6'] as const).map((series) => (
+                <div className="text-xs font-medium text-text-muted">Machine &amp; Series</div>
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-surface-0 border border-line rounded-lg">
+                  {kitMachineOptions.map((opt) => (
                     <button
-                      key={series}
+                      key={opt.series}
                       type="button"
-                      onClick={() => setKitSeries(series)}
-                      className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        kitSeries === series
+                      onClick={() => {
+                        setKitSeries(opt.series);
+                        if (!opt.intervals.includes(kitInterval)) {
+                          setKitInterval(opt.intervals[0] ?? 500);
+                        }
+                      }}
+                      className={`px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        kitSeries === opt.series
                           ? 'bg-brand-600 text-white'
                           : 'text-text-muted hover:text-text'
                       }`}
                     >
-                      {series === 'WA500-6' ? 'WA500-6 / 6R' : 'WA500-3'}
+                      {opt.label}
                     </button>
                   ))}
                 </div>
@@ -1290,13 +1563,13 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-text-muted">Service Type / Interval</div>
                 <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-0 border border-line rounded-lg">
-                  {SERVICE_INTERVALS.map((hrs) => (
+                  {availableKitIntervals.map((hrs) => (
                     <button
                       key={hrs}
                       type="button"
                       onClick={() => setKitInterval(hrs)}
                       className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                        kitInterval === hrs
+                        activeKit.intervalHours === hrs
                           ? 'bg-brand-600 text-white'
                           : 'text-text-muted hover:text-text'
                       }`}
@@ -1335,23 +1608,73 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handleCopyValue('full_kit_bom', kitBomText)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-surface-0 hover:bg-surface-2 border border-line text-text rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0"
-              >
-                {copiedId === 'full_kit_bom' ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Copied Full Kit BOM</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    <span>Copy Full Kit BOM</span>
-                  </>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onAddToQuote && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAddToQuote(
+                        resolvedKitItems.map((ki) => ({
+                          source: 'equipment',
+                          itemCode: ki.matchedPart?.itemCode || activeKit.kitItemCode,
+                          partNumber: ki.partNumber,
+                          supplierCode: '',
+                          brand: activeKit.equipmentMake,
+                          category: ki.category,
+                          machineRef: `${activeKit.equipmentMake} ${activeKit.series}`,
+                          description: `${activeKit.equipmentMake} ${activeKit.series} (${activeKit.intervalHours}h Kit): ${ki.name}`,
+                          qty: ki.qty,
+                          unit: 'EA',
+                          unitPrice: null,
+                          notes: ki.category,
+                        })),
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Full Kit to Quote</span>
+                  </button>
                 )}
-              </button>
+                {onPrintLabels && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPrintLabels(
+                        resolvedKitItems.map((ki) => ({
+                          id: `${activeKit.kitItemCode}_${ki.id}`,
+                          itemCode: ki.partNumber,
+                          secondaryCode: ki.matchedPart?.itemCode || activeKit.kitItemCode,
+                          description: `${ki.name} (${activeKit.equipmentMake} ${activeKit.series} ${activeKit.intervalHours}h)`,
+                          binLocation: '',
+                          brand: activeKit.equipmentMake,
+                        })),
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium bg-surface-0 hover:bg-surface-2 border border-line text-text rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <QrCode className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                    <span>Print Kit Labels</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleCopyValue('full_kit_bom', kitBomText)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-surface-0 hover:bg-surface-2 border border-line text-text rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                >
+                  {copiedId === 'full_kit_bom' ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Copied Full Kit BOM</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Copy Full Kit BOM</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Category Filter Tabs */}
@@ -1405,7 +1728,9 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 </div>
 
                 <div className="divide-y divide-line">
-                  {group.items.map((item) => (
+                  {group.items.map((item) => {
+                    const af = findAftermarketCrossRefs(item.partNumber, item.alternatePartNumbers);
+                    return (
                     <div
                       key={item.id}
                       className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-surface-2/30 transition-colors"
@@ -1417,6 +1742,17 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                           </span>
                           <span>{item.name}</span>
                         </div>
+                        {af && (
+                          <div className="text-xs font-mono text-brand-700 dark:text-brand-300">
+                            {[
+                              af.donaldson ? `Donaldson: ${af.donaldson}` : '',
+                              af.fleetguard ? `Fleetguard: ${af.fleetguard}` : '',
+                              af.baldwin ? `Baldwin: ${af.baldwin}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
                         <div className="text-xs text-text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           {item.alternatePartNumbers && item.alternatePartNumbers.length > 0 && (
                             <span className="font-mono">
@@ -1458,9 +1794,39 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                         ) : (
                           <span className="text-xs text-text-muted px-1">OEM Ref</span>
                         )}
+
+                        {onAddToQuote && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddToQuote([
+                                {
+                                  source: 'equipment',
+                                  itemCode: item.matchedPart?.itemCode || activeKit.kitItemCode,
+                                  partNumber: item.partNumber,
+                                  supplierCode: '',
+                                  brand: activeKit.equipmentMake,
+                                  category: item.category,
+                                  machineRef: `${activeKit.equipmentMake} ${activeKit.series}`,
+                                  description: `${activeKit.equipmentMake} ${activeKit.series}: ${item.name}`,
+                                  qty: item.qty,
+                                  unit: 'EA',
+                                  unitPrice: null,
+                                  notes: `${activeKit.intervalHours}h Kit · ${item.category}`,
+                                },
+                              ])
+                            }
+                            title="Add item to Quote / RFQ"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 bg-surface-0 hover:bg-surface-2 border border-line rounded-md text-xs font-semibold text-brand-700 dark:text-brand-300 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Quote</span>
+                          </button>
+                        )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}

@@ -22,8 +22,8 @@ interface ExportPricingModalProps {
 const PRICING_OPTIONS = [
   {
     id: 'HAZMAT' as ExportPricingSource,
-    title: 'Hazmat Price List',
-    desc: 'Applies Hazmat unit prices maintained by Admins against Hazmat / Supplier codes.',
+    title: 'Client Contract Price List',
+    desc: 'Applies negotiated client unit prices maintained against Supplier / Client codes.',
   },
   {
     id: 'MINING' as ExportPricingSource,
@@ -144,13 +144,13 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
 
         {selectedPricingSource === 'HAZMAT' && isAdmin && (
           <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-0 border border-line rounded-md text-xs text-text-muted">
-            <span>Need to add or update Hazmat prices before exporting?</span>
+            <span>Need to add or update client prices before exporting?</span>
             <button
               type="button"
               onClick={onOpenHazmatPrices}
               className="text-brand-700 dark:text-brand-400 hover:underline font-medium shrink-0 cursor-pointer"
             >
-              Open Hazmat Prices
+              Open Client Prices
             </button>
           </div>
         )}

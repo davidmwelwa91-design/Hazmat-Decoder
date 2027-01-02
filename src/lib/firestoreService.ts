@@ -636,7 +636,7 @@ export async function saveAppSettings(input: {
 
     const payload: Record<string, unknown> = {
       id: 'global',
-      catalogueName: cleanStr(input.catalogueName, 120) || 'Hazmat Fittings Catalogue',
+      catalogueName: cleanStr(input.catalogueName, 120) || 'HydraForge Catalogue',
       defaultPageSize: Math.max(10, Math.min(100, Math.round(input.defaultPageSize))),
       enableAiPatternFallback: Boolean(input.enableAiPatternFallback),
       updatedBy: uid,
@@ -670,7 +670,7 @@ export async function markCatalogueSeedVersion(
     } else {
       await setDoc(ref, {
         id: 'global',
-        catalogueName: 'Hazmat Fittings Catalogue',
+        catalogueName: 'HydraForge Catalogue',
         defaultPageSize: 25,
         enableAiPatternFallback: true,
         catalogueSeedVersion: clamped,

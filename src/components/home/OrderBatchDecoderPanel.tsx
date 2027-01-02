@@ -8,6 +8,7 @@ import {
   FileText,
   Flag,
   Loader2,
+  Plus,
   RotateCw,
   Sparkles,
   Upload,
@@ -61,6 +62,8 @@ interface OrderBatchDecoderPanelProps {
   onCopy: (key: string, val: string) => void;
   onOpenAddFitting: (prefill?: Partial<FittingInput>) => void;
   canSaveSingleHazmatPrice: boolean;
+  onAddBatchToQuote?: () => void;
+  onAddRowToQuote?: (row: AiOrderLineResult) => void;
 }
 
 export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
@@ -99,6 +102,8 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
   onCopy,
   onOpenAddFitting,
   canSaveSingleHazmatPrice,
+  onAddBatchToQuote,
+  onAddRowToQuote,
 }) => {
   const hasResults = aiResults.length > 0;
   const matchedCount = aiResults.filter(
@@ -120,7 +125,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
           </div>
           <p className="text-sm text-text-muted mt-1 max-w-3xl leading-relaxed">
             Paste order lines or upload a requisition scan, one item per line, such as{' '}
-            <span className="font-mono text-text">12GS12FLH90M</span>. Matched items resolve directly against the catalogue and Hazmat Stock.
+            <span className="font-mono text-text">12GS12FLH90M</span>. Matched items resolve directly against the catalogue and stocked cross-references.
           </p>
         </div>
 
@@ -132,7 +137,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                 onClick={() => onOpenImportModal('hazmat-prices')}
                 className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-surface-2 hover:bg-line text-brand-700 dark:text-brand-300 border border-line rounded-md transition-colors cursor-pointer"
               >
-                Manage Hazmat Prices ({hazmatPricesCount})
+                Manage Client Prices ({hazmatPricesCount})
               </button>
             )}
             <button
@@ -143,6 +148,16 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
               <Download className="w-3.5 h-3.5" />
               {canViewPrices ? 'Export CSV (Pricing...)' : 'Export CSV'}
             </button>
+            {onAddBatchToQuote && (
+              <button
+                type="button"
+                onClick={onAddBatchToQuote}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-600/10 hover:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 rounded-md transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add All to Quote</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void onTriggerAiExport('xlsx')}
@@ -368,10 +383,10 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">#</th>
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Row State</th>
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Description</th>
-                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Hazmat / Supplier</th>
+                  <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Supplier Code</th>
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Qty</th>
                   {canViewPrices && (
-                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Hazmat / Mining Price</th>
+                    <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Client / Stock Price</th>
                   )}
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Item code</th>
                   <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-xs whitespace-nowrap">Regular code</th>
@@ -476,7 +491,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                             {hp ? (
                               <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                                 <span>
-                                  HZ: {hp.currency} {hp.unitPrice.toFixed(2)}/{hp.uom || 'EA'}
+                                  Client: {hp.currency} {hp.unitPrice.toFixed(2)}/{hp.uom || 'EA'}
                                 </span>
                                 {isAdmin && canSaveSingleHazmatPrice && (
                                   <button
@@ -496,7 +511,7 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                                   onClick={() => onOpenQuickPriceEditor(row)}
                                   className="text-brand-700 dark:text-brand-400 hover:underline cursor-pointer"
                                 >
-                                  + Set Hazmat price
+                                  + Set client price
                                 </button>
                               )
                             )}
@@ -541,7 +556,18 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
                       <td className="px-3 py-2.5 text-text-muted whitespace-nowrap">
                         {row.hoseType || '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-2">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                        {onAddRowToQuote && (
+                          <button
+                            type="button"
+                            onClick={() => onAddRowToQuote(row)}
+                            aria-label={`Add row ${row.lineNumber} to quote`}
+                            className="p-1.5 text-brand-700 dark:text-brand-300 hover:bg-surface-2 rounded cursor-pointer"
+                            title="Add to Quote / RFQ"
+                          >
+                            <Plus className="w-4 h-4 inline" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>

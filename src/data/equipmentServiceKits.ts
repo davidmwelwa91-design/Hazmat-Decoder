@@ -26,7 +26,7 @@ export interface EquipmentServiceKitSpec {
   id: string;
   equipmentMake: string;
   equipmentModel: string;
-  series: 'WA500-3' | 'WA500-6';
+  series: string;
   seriesLabel: string;
   intervalHours: ServiceIntervalHours;
   kitItemCode: string;
@@ -495,6 +495,153 @@ export const EQUIPMENT_SERVICE_KITS: EquipmentServiceKitSpec[] = [
     title: 'WA500-6 2000 Hour Service Kit',
     summary: 'Full major service: all 1000 HR items plus hydraulic return filter, brake cartridge, breathers, and strainers.',
     items: WA500_6_2000HR_ITEMS,
+  },
+  // CATERPILLAR 980H / 980K
+  {
+    id: 'cat-980-500',
+    equipmentMake: 'CATERPILLAR',
+    equipmentModel: '980',
+    series: '980H / 980K',
+    seriesLabel: 'Caterpillar 980H / 980K Wheel Loader (C15 / C13)',
+    intervalHours: 500,
+    kitItemCode: 'CAT980500+',
+    title: 'CAT 980H / 980K 500 Hour Service Kit',
+    summary: 'Engine oil, secondary fuel, water separator, and hydraulic return filter kit.',
+    items: [
+      { id: 'c980-500-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Spin-On', partNumber: '1R-1808', alternatePartNumbers: ['1R-0716'], qty: 1 },
+      { id: 'c980-500-fuel2', category: 'Engine & Fuel', name: 'Secondary Fuel Filter (2-Micron)', partNumber: '1R-0749', alternatePartNumbers: ['1R-0751'], qty: 1 },
+      { id: 'c980-500-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '326-1644', qty: 1 },
+      { id: 'c980-500-hyd', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter', partNumber: '1R-0777', qty: 1 },
+    ],
+  },
+  {
+    id: 'cat-980-1000',
+    equipmentMake: 'CATERPILLAR',
+    equipmentModel: '980',
+    series: '980H / 980K',
+    seriesLabel: 'Caterpillar 980H / 980K Wheel Loader (C15 / C13)',
+    intervalHours: 1000,
+    kitItemCode: 'CAT9801000+',
+    title: 'CAT 980H / 980K 1000 Hour Service Kit',
+    summary: 'Full filtration kit including 500 HR filters plus outer/inner air and cab filters.',
+    items: [
+      { id: 'c980-1000-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Spin-On', partNumber: '1R-1808', alternatePartNumbers: ['1R-0716'], qty: 1 },
+      { id: 'c980-1000-fuel2', category: 'Engine & Fuel', name: 'Secondary Fuel Filter (2-Micron)', partNumber: '1R-0749', alternatePartNumbers: ['1R-0751'], qty: 1 },
+      { id: 'c980-1000-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '326-1644', qty: 1 },
+      { id: 'c980-1000-hyd', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter', partNumber: '1R-0777', qty: 1 },
+      { id: 'c980-1000-airo', category: 'Air & Cab Filtration', name: 'Primary Air Filter Element', partNumber: '131-8822', qty: 1 },
+      { id: 'c980-1000-airi', category: 'Air & Cab Filtration', name: 'Safety Air Filter Element', partNumber: '131-8821', qty: 1 },
+      { id: 'c980-1000-cab', category: 'Air & Cab Filtration', name: 'Cab Air Filter', partNumber: '245-7823', qty: 1 },
+    ],
+  },
+  // CATERPILLAR 336D / 336E
+  {
+    id: 'cat-336-500',
+    equipmentMake: 'CATERPILLAR',
+    equipmentModel: '336',
+    series: '336D / 336E',
+    seriesLabel: 'Caterpillar 336D / 336E Excavator (C9)',
+    intervalHours: 500,
+    kitItemCode: 'CAT336500+',
+    title: 'CAT 336D / 336E 500 Hour Service Kit',
+    summary: 'Engine oil, fuel, water separator, and hydraulic filtration kit.',
+    items: [
+      { id: 'c336-500-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Spin-On', partNumber: '1R-1808', qty: 1 },
+      { id: 'c336-500-fuel', category: 'Engine & Fuel', name: 'Secondary Fuel Filter', partNumber: '1R-0749', qty: 1 },
+      { id: 'c336-500-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '326-1644', qty: 1 },
+      { id: 'c336-500-hyd', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter', partNumber: '1R-0777', qty: 1 },
+    ],
+  },
+  {
+    id: 'cat-336-1000',
+    equipmentMake: 'CATERPILLAR',
+    equipmentModel: '336',
+    series: '336D / 336E',
+    seriesLabel: 'Caterpillar 336D / 336E Excavator (C9)',
+    intervalHours: 1000,
+    kitItemCode: 'CAT3361000+',
+    title: 'CAT 336D / 336E 1000 Hour Service Kit',
+    summary: 'Full 1000 HR filtration kit including air & cab elements.',
+    items: [
+      { id: 'c336-1000-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Spin-On', partNumber: '1R-1808', qty: 1 },
+      { id: 'c336-1000-fuel', category: 'Engine & Fuel', name: 'Secondary Fuel Filter', partNumber: '1R-0749', qty: 1 },
+      { id: 'c336-1000-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '326-1644', qty: 1 },
+      { id: 'c336-1000-hyd', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter', partNumber: '1R-0777', qty: 1 },
+      { id: 'c336-1000-airo', category: 'Air & Cab Filtration', name: 'Primary Air Filter Element', partNumber: '131-8822', qty: 1 },
+      { id: 'c336-1000-airi', category: 'Air & Cab Filtration', name: 'Safety Air Filter Element', partNumber: '131-8821', qty: 1 },
+      { id: 'c336-1000-cab', category: 'Air & Cab Filtration', name: 'Cab Air Filter', partNumber: '245-7823', qty: 1 },
+    ],
+  },
+  // HITACHI ZX470-5G
+  {
+    id: 'hitachi-zx470-500',
+    equipmentMake: 'HITACHI',
+    equipmentModel: 'ZX470',
+    series: 'ZX470-5G',
+    seriesLabel: 'Hitachi ZX470-5G Excavator (Isuzu 6WG1)',
+    intervalHours: 500,
+    kitItemCode: 'ZX470500+',
+    title: 'Hitachi ZX470-5G 500 Hour Service Kit',
+    summary: 'Engine oil, fuel, and hydraulic pilot filter kit.',
+    items: [
+      { id: 'zx470-500-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Element', partNumber: '4658521', qty: 1 },
+      { id: 'zx470-500-fuel', category: 'Engine & Fuel', name: 'Main Fuel Filter Element', partNumber: '4649267', qty: 1 },
+      { id: 'zx470-500-sep', category: 'Engine & Fuel', name: 'Fuel Pre-Filter / Separator', partNumber: '4679981', qty: 1 },
+      { id: 'zx470-500-pilot', category: 'Hydraulics & Breathers', name: 'Hydraulic Pilot Filter Element', partNumber: '4448402', qty: 1 },
+    ],
+  },
+  {
+    id: 'hitachi-zx470-1000',
+    equipmentMake: 'HITACHI',
+    equipmentModel: 'ZX470',
+    series: 'ZX470-5G',
+    seriesLabel: 'Hitachi ZX470-5G Excavator (Isuzu 6WG1)',
+    intervalHours: 1000,
+    kitItemCode: 'ZX4701000+',
+    title: 'Hitachi ZX470-5G 1000 Hour Service Kit',
+    summary: '500 HR kit plus hydraulic return filter element.',
+    items: [
+      { id: 'zx470-1000-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter Element', partNumber: '4658521', qty: 1 },
+      { id: 'zx470-1000-fuel', category: 'Engine & Fuel', name: 'Main Fuel Filter Element', partNumber: '4649267', qty: 1 },
+      { id: 'zx470-1000-sep', category: 'Engine & Fuel', name: 'Fuel Pre-Filter / Separator', partNumber: '4679981', qty: 1 },
+      { id: 'zx470-1000-pilot', category: 'Hydraulics & Breathers', name: 'Hydraulic Pilot Filter Element', partNumber: '4448402', qty: 1 },
+      { id: 'zx470-1000-ret', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter Element', partNumber: '4661289', qty: 1 },
+    ],
+  },
+  // VOLVO L220G / L220H
+  {
+    id: 'volvo-l220-500',
+    equipmentMake: 'VOLVO',
+    equipmentModel: 'L220',
+    series: 'L220G / L220H',
+    seriesLabel: 'Volvo L220G / L220H Wheel Loader (D13)',
+    intervalHours: 500,
+    kitItemCode: 'VL220500+',
+    title: 'Volvo L220G / L220H 500 Hour Service Kit',
+    summary: 'Engine oil, fuel, and water separator kit for Volvo D13 engines.',
+    items: [
+      { id: 'vl220-500-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter (Long-Life)', partNumber: '21707132', qty: 2 },
+      { id: 'vl220-500-fuel', category: 'Engine & Fuel', name: 'Main Fuel Filter Spin-On', partNumber: '20430751', qty: 1 },
+      { id: 'vl220-500-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '20976003', qty: 1 },
+    ],
+  },
+  {
+    id: 'volvo-l220-1000',
+    equipmentMake: 'VOLVO',
+    equipmentModel: 'L220',
+    series: 'L220G / L220H',
+    seriesLabel: 'Volvo L220G / L220H Wheel Loader (D13)',
+    intervalHours: 1000,
+    kitItemCode: 'VL2201000+',
+    title: 'Volvo L220G / L220H 1000 Hour Service Kit',
+    summary: '500 HR kit plus air filter element and hydraulic return filter.',
+    items: [
+      { id: 'vl220-1000-oil', category: 'Engine & Fuel', name: 'Engine Oil Filter (Long-Life)', partNumber: '21707132', qty: 2 },
+      { id: 'vl220-1000-fuel', category: 'Engine & Fuel', name: 'Main Fuel Filter Spin-On', partNumber: '20430751', qty: 1 },
+      { id: 'vl220-1000-sep', category: 'Engine & Fuel', name: 'Fuel Water Separator', partNumber: '20976003', qty: 1 },
+      { id: 'vl220-1000-air', category: 'Air & Cab Filtration', name: 'Primary Air Filter Element', partNumber: '11110683', qty: 1 },
+      { id: 'vl220-1000-hyd', category: 'Hydraulics & Breathers', name: 'Hydraulic Return Filter Element', partNumber: '14530989', qty: 1 },
+    ],
   },
 ];
 

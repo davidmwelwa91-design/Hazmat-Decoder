@@ -354,7 +354,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     e.preventDefault();
     const parsedPrice = Number(hpUnitPrice);
     if (!hpCode.trim()) {
-      setError('Hazmat / Supplier code is required.');
+      setError('Supplier / Client code is required.');
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
@@ -375,12 +375,12 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       };
       const saved = await upsertHazmatPrice(payload, hpEditingId);
       setHpSummary(
-        `${hpEditingId ? 'Updated' : 'Saved'} Hazmat price for ${saved.hazmatCode}: ${saved.currency} ${saved.unitPrice.toFixed(2)}/${saved.uom || 'EA'}.`
+        `${hpEditingId ? 'Updated' : 'Saved'} client price for ${saved.hazmatCode}: ${saved.currency} ${saved.unitPrice.toFixed(2)}/${saved.uom || 'EA'}.`
       );
       resetHazmatPriceForm();
       await onCompleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save Hazmat price.');
+      setError(err instanceof Error ? err.message : 'Failed to save client price.');
     } finally {
       setHpSaving(false);
     }
@@ -396,18 +396,18 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       const parsed = await parseHazmatPricesSpreadsheet(file);
       if (parsed.items.length === 0) {
         setError(
-          `No valid Hazmat price rows found in "${file.name}". Ensure columns include "Hazmat Code" and "Unit Price".`
+          `No valid client price rows found in "${file.name}". Ensure columns include "Supplier / Client Code" (or "Hazmat Code") and "Unit Price".`
         );
         return;
       }
       setProgress({
-        stage: `Importing ${parsed.items.length} Hazmat price(s) to Firestore...`,
+        stage: `Importing ${parsed.items.length} client price(s) to Firestore...`,
         processed: 0,
         total: parsed.items.length,
       });
       const res = await bulkImportHazmatPrices(parsed.items, hazmatPrices, (processed, total) =>
         setProgress({
-          stage: `Importing ${parsed.items.length} Hazmat price(s) to Firestore...`,
+          stage: `Importing ${parsed.items.length} client price(s) to Firestore...`,
           processed,
           total,
         })
@@ -419,7 +419,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       await onCompleted();
     } catch (err) {
       setProgress(null);
-      setError(err instanceof Error ? err.message : 'Failed to import Hazmat price spreadsheet.');
+      setError(err instanceof Error ? err.message : 'Failed to import client price spreadsheet.');
     }
   };
 
@@ -428,10 +428,10 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     setHpSummary(null);
     try {
       await deleteHazmatPrice(rec.id);
-      setHpSummary(`Removed Hazmat price for ${rec.hazmatCode}.`);
+      setHpSummary(`Removed client price for ${rec.hazmatCode}.`);
       await onCompleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete Hazmat price.');
+      setError(err instanceof Error ? err.message : 'Failed to delete client price.');
     }
   };
 
@@ -514,7 +514,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               }`}
             >
               <DollarSign className="w-4 h-4" />
-              Hazmat Prices ({hazmatPrices.length})
+              Client Prices ({hazmatPrices.length})
             </button>
           )}
           {canUploadCatalogue && (
@@ -588,7 +588,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     type="button"
                     disabled={stockItems.length === 0}
                     onClick={() =>
-                      exportStockCatalogueToCsv(stockItems, 'hazmat_complete_stock_catalogue.csv', {
+                      exportStockCatalogueToCsv(stockItems, 'complete_stock_catalogue.csv', {
                         includePrices: canViewPrices,
                         includeFastMoverStatus: canViewFastMovers,
                       })
@@ -603,7 +603,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     onClick={() =>
                       exportStockCatalogueToExcel(
                         stockItems,
-                        'hazmat_complete_stock_catalogue.xlsx',
+                        'complete_stock_catalogue.xlsx',
                         {
                           includePrices: canViewPrices,
                           includeFastMoverStatus: canViewFastMovers,
@@ -794,9 +794,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               <div className="p-4 bg-surface-0 border border-line rounded-md space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-medium text-text">Hazmat Price List</h3>
+                    <h3 className="text-base font-medium text-text">Client Price List (Hazmat)</h3>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Restricted to Admin and Main Admin accounts. Used when exporting decoded orders under Hazmat pricing.
+                      Restricted to Admin and Main Admin accounts. Used when exporting decoded orders under Hazmat client pricing.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -843,10 +843,10 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 >
                   <Upload className="w-4 h-4 text-brand-600 dark:text-brand-400 mx-auto mb-1.5" />
                   <div className="text-sm font-medium text-text">
-                    Bulk Upload Hazmat Price List (.csv, .xlsx, .xls)
+                    Bulk Upload Client Price List (.csv, .xlsx, .xls)
                   </div>
                   <div className="text-xs text-text-muted mt-0.5">
-                    Columns: Hazmat Code (required), Unit Price (required), Currency, UOM, Description, Notes
+                    Columns: Supplier / Client Code (required), Unit Price (required), Currency, UOM, Description, Notes
                   </div>
                 </button>
 
@@ -884,7 +884,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-semibold text-text">
-                    {hpEditingId ? 'Edit Hazmat Price Entry' : 'Add / Update Single Hazmat Price'}
+                    {hpEditingId ? 'Edit Client Price Entry' : 'Add / Update Single Client Price'}
                   </h4>
                   {hpEditingId && (
                     <button
@@ -900,7 +900,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
                     <label htmlFor="hp-code" className="block text-xs text-text-muted mb-1">
-                      Hazmat / Supplier Code *
+                      Supplier / Client Code *
                     </label>
                     <input
                       id="hp-code"
@@ -1020,16 +1020,16 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-md cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
-                    {hpSaving ? 'Saving...' : hpEditingId ? 'Update Price' : 'Save Hazmat Price'}
+                    {hpSaving ? 'Saving...' : hpEditingId ? 'Update Price' : 'Save Price'}
                   </button>
                 </div>
               </form>
 
-              {/* Current Hazmat Prices Table */}
+              {/* Current Client Prices Table */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm font-medium text-text">
-                    Saved Hazmat Prices ({filteredHazmatPrices.length})
+                    Saved Client Prices ({filteredHazmatPrices.length})
                   </div>
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     <label htmlFor="hp-search" className="text-xs text-text-muted shrink-0">
@@ -1052,15 +1052,15 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 {filteredHazmatPrices.length === 0 ? (
                   <div className="p-5 text-center text-xs text-text-muted bg-surface-0 border border-line rounded-md">
                     {hazmatPrices.length === 0
-                      ? 'No Hazmat prices entered yet. Add prices above or upload a CSV/Excel price sheet.'
-                      : 'No Hazmat prices match your search.'}
+                      ? 'No client prices entered yet. Add prices above or upload a CSV/Excel price sheet.'
+                      : 'No client prices match your search.'}
                   </div>
                 ) : (
                   <div className="max-h-72 overflow-y-auto overflow-x-auto border border-line rounded-md">
                     <table className="w-max min-w-full text-left text-xs">
                       <thead className="bg-surface-2 text-text-muted border-b border-line sticky top-0 z-10">
                         <tr>
-                          <th className="px-3 py-2">Hazmat Code</th>
+                          <th className="px-3 py-2">Code</th>
                           <th className="px-3 py-2">Description</th>
                           <th className="px-3 py-2 text-right">Unit Price</th>
                           <th className="px-3 py-2">UOM</th>
@@ -1224,7 +1224,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <div>
                     <h3 className="text-sm font-medium text-text">Upload Fittings CSV / Excel File</h3>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Automatically maps codes and syncs newly uploaded fittings with Hazmat STOCK, JIC categories, and brand cross-references.
+                      Automatically maps codes and syncs newly uploaded fittings with stock cross-references, JIC categories, and brand equivalents.
                     </p>
                   </div>
 
@@ -1316,7 +1316,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                             </div>
                             {postUploadSyncSummary && (
                               <div className="text-emerald-700 dark:text-emerald-300/90">
-                                Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} Hazmat matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
+                                Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} stock cross-ref matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
                               </div>
                             )}
                           </div>

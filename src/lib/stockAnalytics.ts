@@ -1,5 +1,26 @@
-import { StockItemRecord, StockMainCategory } from '../types/fitting';
+import { StockAlertStatus, StockItemRecord, StockMainCategory } from '../types/fitting';
 import { normalizeBrandName } from './brandNormalization';
+
+export function getStockAlertBadgeClasses(status: StockAlertStatus): string {
+  switch (status) {
+    case 'CRITICAL':
+      return 'bg-red-50 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-700/70';
+    case 'REORDER':
+      return 'bg-orange-50 dark:bg-orange-950/70 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-700/70';
+    case 'LOW STOCK':
+      return 'bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700/70';
+    case 'ADEQUATE':
+      return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60';
+    default:
+      return 'bg-surface-2 text-text-muted border border-line';
+  }
+}
+
+export function getFastMoverBadgeClasses(status: StockItemRecord['fastMoverStatus']): string {
+  return status === 'FAST MOVER'
+    ? 'bg-brand-50 dark:bg-brand-950/70 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-700/70'
+    : 'bg-surface-2 text-text-muted border border-line';
+}
 
 export interface FastMoversKpis {
   totalFastMovingHoses: number;

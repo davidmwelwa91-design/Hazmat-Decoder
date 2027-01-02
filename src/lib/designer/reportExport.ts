@@ -11,8 +11,9 @@ import {
 import { StockItemRecord } from '../../types/fitting';
 import { analyzeFailureDescription } from './fittingIdentifier';
 import { resolveStockItemForFitting, resolveStockItemForHose } from './stockMatcher';
+import hydraforgeLogoUrl from '../../assets/images/hydraforge_logo_1797743639031.jpg';
 
-const APP_LOGO_ASSET_URL = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
+const APP_LOGO_ASSET_URL = hydraforgeLogoUrl;
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);

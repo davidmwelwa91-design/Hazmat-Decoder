@@ -33,6 +33,7 @@ import {
   isGenericHazmatLabel,
   matchFittingToHazmatEntry,
 } from './hazmatMatcher';
+import hydraforgeLogoUrl from '../assets/images/hydraforge_logo_1797743639031.jpg';
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -109,7 +110,7 @@ export interface HazmatLogoImage {
   height: number;
 }
 
-const HAZMAT_LOGO_ASSET_URL = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
+const HAZMAT_LOGO_ASSET_URL = hydraforgeLogoUrl;
 
 function sanitizeCsvTextCell(value: string): string {
   if (/^[=+\t\r@]/.test(value)) {
@@ -145,7 +146,7 @@ export function buildAiResultsExportRows(
       Line: r.lineNumber,
       'Client Request': r.originalLine || '',
       Description: r.fittingDescription || '',
-      'Hazmat Code': r.supplierItemCode || '',
+      'Supplier Code': r.supplierItemCode || '',
       'Jachris Code': r.jachrisCode || '',
       'Regular Code': r.regularCode || '',
       Qty: qty,
@@ -188,7 +189,7 @@ export function buildAiResultsExportRows(
       Line: '',
       'Client Request': '',
       Description: `GRAND TOTAL (${pricedCount}/${results.length} priced · ${pricingLabel})`,
-      'Hazmat Code': '',
+      'Supplier Code': '',
       'Jachris Code': '',
       'Regular Code': '',
       Qty: totalQty,
@@ -282,7 +283,7 @@ export async function buildAiResultsWorkbook(
         'Line',
         'Client Request',
         'Description',
-        'Hazmat Code',
+        'Supplier Code',
         'Jachris Code',
         'Regular Code',
         'Qty',
@@ -295,7 +296,7 @@ export async function buildAiResultsWorkbook(
         'Line',
         'Client Request',
         'Description',
-        'Hazmat Code',
+        'Supplier Code',
         'Jachris Code',
         'Regular Code',
         'Qty',
@@ -1447,7 +1448,7 @@ export function exportFastMoversToCsv(
 
 export function exportFastMoversToExcel(
   items: StockItemRecord[],
-  filename = 'hazmat_fast_movers.xlsx'
+  filename = 'fast_movers.xlsx'
 ) {
   const fastMovers = items
     .filter((i) => i.fastMoverStatus === 'FAST MOVER')
@@ -1499,7 +1500,7 @@ function clientRestockToExportRows(items: ClientRestockExportRowInput[]) {
     return {
       'Item Code': s.itemCode,
       'Client Uploaded Code': entry.clientCode,
-      'Hazmat Code': entry.matchedHazmatCode || s.supplierItemCode,
+      'Supplier Code': entry.matchedHazmatCode || s.supplierItemCode,
       'Jachris Code': s.jachrisCode,
       'Gates Code': s.gatesCode,
       Description: s.description,
@@ -1574,7 +1575,7 @@ export function exportClientRestockReportToExcel(
 
 export function exportStockCatalogueToCsv(
   items: StockItemRecord[],
-  filename = 'hazmat_complete_stock_catalogue.csv',
+  filename = 'complete_stock_catalogue.csv',
   options: StockExportOptions = {}
 ) {
   const ws = XLSX.utils.json_to_sheet(stockItemsToExportRows(items, options));
@@ -1584,7 +1585,7 @@ export function exportStockCatalogueToCsv(
 
 export function exportStockCatalogueToExcel(
   items: StockItemRecord[],
-  filename = 'hazmat_complete_stock_catalogue.xlsx',
+  filename = 'complete_stock_catalogue.xlsx',
   options: StockExportOptions = {}
 ) {
   const ws = XLSX.utils.json_to_sheet(stockItemsToExportRows(items, options));
@@ -1673,10 +1674,10 @@ export async function parseHazmatPricesSpreadsheet(file: File): Promise<{
   };
 }
 
-export function exportHazmatPriceTemplateCsv(filename = 'hazmat_prices_template.csv') {
+export function exportHazmatPriceTemplateCsv(filename = 'client_prices_template.csv') {
   const sample = [
     {
-      'Hazmat Code': 'R2AT16',
+      'Supplier / Client Code': 'R2AT16',
       'Unit Price': '24.50',
       Currency: 'USD',
       UOM: 'M',
@@ -1684,7 +1685,7 @@ export function exportHazmatPriceTemplateCsv(filename = 'hazmat_prices_template.
       Notes: 'Sample template row',
     },
     {
-      'Hazmat Code': 'WC5205X04X02',
+      'Supplier / Client Code': 'WC5205X04X02',
       'Unit Price': '6.75',
       Currency: 'USD',
       UOM: 'EA',
@@ -1699,10 +1700,10 @@ export function exportHazmatPriceTemplateCsv(filename = 'hazmat_prices_template.
 
 export function exportHazmatPricesToCsv(
   prices: HazmatPriceRecord[],
-  filename = 'hazmat_price_list.csv'
+  filename = 'client_price_list.csv'
 ) {
   const rows = prices.map((p) => ({
-    'Hazmat Code': p.hazmatCode,
+    'Supplier / Client Code': p.hazmatCode,
     Description: p.description,
     'Unit Price': p.unitPrice,
     Currency: p.currency,
@@ -1717,10 +1718,10 @@ export function exportHazmatPricesToCsv(
 
 export function exportHazmatPricesToExcel(
   prices: HazmatPriceRecord[],
-  filename = 'hazmat_price_list.xlsx'
+  filename = 'client_price_list.xlsx'
 ) {
   const rows = prices.map((p) => ({
-    'Hazmat Code': p.hazmatCode,
+    'Supplier / Client Code': p.hazmatCode,
     Description: p.description,
     'Unit Price': p.unitPrice,
     Currency: p.currency,
@@ -1730,7 +1731,7 @@ export function exportHazmatPricesToExcel(
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Hazmat Prices');
+  XLSX.utils.book_append_sheet(wb, ws, 'Client Prices');
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   downloadBlob(
     new Blob([out], {

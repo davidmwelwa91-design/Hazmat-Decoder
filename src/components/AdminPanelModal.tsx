@@ -3,18 +3,14 @@ import {
   AlertCircle,
   AlertOctagon,
   CheckCircle2,
-  Code2,
   Flag,
   Flame,
   Lock,
   RefreshCw,
-  Server,
   Shield,
   Users,
   X,
 } from 'lucide-react';
-import { auth } from '../lib/firebase';
-import { parseApiJsonResponse } from '../lib/apiResponse';
 import {
   fetchAllUsers,
   fetchAppSettings,
@@ -37,7 +33,7 @@ import {
 import { FlaggedItemsLogPanel } from './admin/FlaggedItemsLogPanel';
 import { useModalFocusTrap } from './useModalFocusTrap';
 
-export type AdminPanelTab = 'users' | 'flagged-logs' | 'fast-movers' | 'settings' | 'backend';
+export type AdminPanelTab = 'users' | 'flagged-logs' | 'fast-movers' | 'settings';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -54,23 +50,6 @@ interface AdminPanelModalProps {
   onOpenEditFitting?: (rec: FittingRecord) => void;
   onOpenStockItem?: (item: StockItemRecord) => void;
   onFlaggedCountChanged?: (openCount: number) => void;
-}
-
-interface SystemOverviewResponse {
-  status: string;
-  verifiedEmail: string;
-  runtime: {
-    nodeVersion: string;
-    platform: string;
-    environment: string;
-    port: number;
-  };
-  firebase: {
-    projectId: string;
-    firestoreDatabaseId: string;
-  };
-  geminiConfigured: boolean;
-  registeredEndpoints: Array<{ method: string; path: string; access: string }>;
 }
 
 const ROLE_OPTIONS: UserRole[] = ['main_admin', 'admin', 'user'];
@@ -107,7 +86,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
-  const [catalogueName, setCatalogueName] = useState('Hazmat Fittings Catalogue');
+  const [catalogueName, setCatalogueName] = useState('HydraForge Catalogue');
   const [defaultPageSize, setDefaultPageSize] = useState(25);
   const [enableAiPatternFallback, setEnableAiPatternFallback] = useState(true);
   const [hoseThreshold, setHoseThreshold] = useState(fastMoverSettings.hoseThreshold);
@@ -129,10 +108,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [syncingGuides, setSyncingGuides] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // Backend & System Diagnostics state (Main Admin only)
-  const [systemOverview, setSystemOverview] = useState<SystemOverviewResponse | null>(null);
-  const [loadingSystem, setLoadingSystem] = useState(false);
 
   useEffect(() => {
     setHoseThreshold(fastMoverSettings.hoseThreshold);
@@ -161,25 +136,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   }, [isMainAdmin]);
 
-  const loadSystemOverview = useCallback(async () => {
-    if (!isMainAdmin) return;
-    setLoadingSystem(true);
-    setError(null);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) throw new Error('Authentication token unavailable.');
-      const res = await fetch('/api/system-overview', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const parsed = await parseApiJsonResponse<SystemOverviewResponse>(res, '/api/system-overview');
-      setSystemOverview(parsed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load backend diagnostics.');
-    } finally {
-      setLoadingSystem(false);
-    }
-  }, [isMainAdmin]);
-
   useEffect(() => {
     if (isOpen) {
       setTab(initialTab);
@@ -191,12 +147,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setStatusMessage(null);
     void loadAdminUsersAndSettings();
   }, [isOpen, isMainAdmin, loadAdminUsersAndSettings]);
-
-  useEffect(() => {
-    if (isOpen && isMainAdmin && tab === 'backend' && !systemOverview && !loadingSystem) {
-      void loadSystemOverview();
-    }
-  }, [isOpen, isMainAdmin, tab, systemOverview, loadingSystem, loadSystemOverview]);
 
   useModalFocusTrap(isOpen, dialogRef, onClose);
 
@@ -344,7 +294,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 Administration &amp; Access Control
               </h2>
               <p className="text-sm text-text-muted">
-                Main Admin workspace for role permissions, Fast Mover rules, system configuration, and backend diagnostics.
+                Main Admin workspace for role permissions, flagged log review, Fast Mover rules, and application settings.
               </p>
             </div>
           </div>
@@ -365,7 +315,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
             <h3 className="text-lg font-semibold text-text">Main Admin Access Required</h3>
             <p className="text-sm text-text-muted max-w-md">
-              Managing user roles, Fast Mover rules, application settings, and backend code inspection is restricted to Main Admin accounts.
+              Managing user roles, Fast Mover rules, and application settings is restricted to Main Admin accounts.
             </p>
           </div>
         ) : (
@@ -429,20 +379,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 }`}
               >
                 Application Settings
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'backend'}
-                onClick={() => setTab('backend')}
-                className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  tab === 'backend'
-                    ? 'border-brand-600 dark:border-brand-400 text-text'
-                    : 'border-transparent text-text-muted hover:text-text'
-                }`}
-              >
-                <Code2 className="w-4 h-4" />
-                Backend &amp; System
               </button>
             </div>
 
@@ -730,19 +666,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               {tab === 'settings' && (
                 <form onSubmit={handleSaveSettings} className="space-y-4">
-                  <div>
-                    <label htmlFor="app-catalogue-name" className="block text-xs font-medium text-text mb-1.5">
-                      Catalogue display name
-                    </label>
-                    <input
-                      id="app-catalogue-name"
-                      type="text"
-                      maxLength={120}
-                      value={catalogueName}
-                      onChange={(e) => setCatalogueName(e.target.value)}
-                      className="w-full px-3 py-2 bg-surface-2 border border-line rounded-md text-sm text-text focus:outline-none focus:border-brand-400"
-                    />
-                  </div>
 
                   <div>
                     <label htmlFor="app-default-page-size" className="block text-xs font-medium text-text mb-1.5">
@@ -791,126 +714,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     </button>
                   </div>
                 </form>
-              )}
-
-              {tab === 'backend' && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-sm text-text">
-                      <Server className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                      <span>Server Runtime &amp; Core Security Architecture</span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={loadingSystem}
-                      onClick={() => void loadSystemOverview()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingSystem ? 'animate-spin' : ''}`} />
-                      Refresh Diagnostics
-                    </button>
-                  </div>
-
-                  {loadingSystem && !systemOverview ? (
-                    <div className="space-y-4" aria-hidden="true">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                        {Array.from({ length: 5 }).map((_, i) => (
-                          <div key={`sys-skel-${i}`} className="p-3 bg-surface-0 border border-line rounded-md">
-                            <div className="h-3 w-16 bg-surface-2 rounded animate-pulse" />
-                            <div className="h-4 w-24 bg-surface-2 rounded animate-pulse mt-2" />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="h-32 bg-surface-0 border border-line rounded-md animate-pulse" />
-                    </div>
-                  ) : !systemOverview ? (
-                    <div className="p-6 bg-surface-0 border border-line rounded-md text-center space-y-2">
-                      <p className="text-sm text-text-muted">
-                        System runtime diagnostics have not loaded yet.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void loadSystemOverview()}
-                        className="px-3.5 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer"
-                      >
-                        Load Diagnostics
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
-                        <div className="p-3 bg-surface-0 border border-line rounded-md">
-                          <div className="text-text-muted">Node Runtime</div>
-                          <div className="mt-1 font-mono text-text">
-                            {systemOverview.runtime.nodeVersion}
-                          </div>
-                        </div>
-                        <div className="p-3 bg-surface-0 border border-line rounded-md">
-                          <div className="text-text-muted">Environment</div>
-                          <div className="mt-1 font-mono text-text">
-                            {systemOverview.runtime.environment} :{systemOverview.runtime.port}
-                          </div>
-                        </div>
-                        <div className="p-3 bg-surface-0 border border-line rounded-md">
-                          <div className="text-text-muted">Gemini API</div>
-                          <div
-                            className={`mt-1 inline-flex items-center gap-1 font-medium ${
-                              systemOverview.geminiConfigured
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-red-700 dark:text-red-400'
-                            }`}
-                          >
-                            {systemOverview.geminiConfigured ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            ) : (
-                              <AlertOctagon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            )}
-                            <span>{systemOverview.geminiConfigured ? 'Configured (Server)' : 'Missing Key'}</span>
-                          </div>
-                        </div>
-                        <div className="p-3 bg-surface-0 border border-line rounded-md">
-                          <div className="text-text-muted">Firebase Project</div>
-                          <div
-                            className="mt-1 font-mono text-text truncate"
-                            title={systemOverview.firebase.projectId}
-                          >
-                            {systemOverview.firebase.projectId}
-                          </div>
-                        </div>
-                        <div className="p-3 bg-surface-0 border border-line rounded-md">
-                          <div className="text-text-muted">Verified Session</div>
-                          <div
-                            className="mt-1 font-mono text-amber-700 dark:text-amber-300 truncate"
-                            title={systemOverview.verifiedEmail}
-                          >
-                            {systemOverview.verifiedEmail}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Registered Express API Endpoints */}
-                      <div className="border border-line rounded-md overflow-hidden">
-                        <div className="px-3.5 py-2 bg-surface-2 border-b border-line text-xs font-medium text-text">
-                          Registered API Routes &amp; Access Controls
-                        </div>
-                        <div className="divide-y divide-line text-xs">
-                          {systemOverview.registeredEndpoints.map((ep) => (
-                            <div
-                              key={`${ep.method}-${ep.path}`}
-                              className="px-3.5 py-2 flex items-center justify-between gap-3"
-                            >
-                              <div className="flex items-center gap-2.5 font-mono">
-                                <span className="text-brand-700 dark:text-brand-400 font-semibold w-10">{ep.method}</span>
-                                <span className="text-text">{ep.path}</span>
-                              </div>
-                              <span className="text-text-muted">{ep.access}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
               )}
             </div>
           </>

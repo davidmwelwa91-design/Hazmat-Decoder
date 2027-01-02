@@ -4,6 +4,7 @@ import {
   EquipmentPartRecord,
   EquipmentSystemGroup,
 } from '../types/equipmentPart';
+import { findAftermarketCodeMatch } from '../data/aftermarketFilterCrossRefs';
 
 export const EQUIPMENT_SYSTEM_GROUPS: EquipmentSystemGroup[] = [
   'Filters & Service Kits',
@@ -567,6 +568,21 @@ export function lookupEquipmentParts(
           matchKind: 'NORMALIZED_CODE',
           matchedValue: part.partNumber || part.itemCode,
           score: 880,
+        });
+        continue;
+      }
+
+      const aftermarketHit = findAftermarketCodeMatch(
+        query,
+        part.partNumber,
+        part.alternatePartNumbers,
+      );
+      if (aftermarketHit) {
+        matches.push({
+          part,
+          matchKind: 'AFTERMARKET_CROSS_REF',
+          matchedValue: `${aftermarketHit.brand} ${aftermarketHit.code} → OEM ${part.partNumber || aftermarketHit.ref.oemPartNumber}`,
+          score: 890,
         });
         continue;
       }
