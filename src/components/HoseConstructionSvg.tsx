@@ -1,9 +1,13 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { Maximize2, Moon, Sun } from 'lucide-react';
 import { HoseTypeGuide } from '../types/fitting';
 import {
+  CadSheetTheme,
   CylindricalBreakPair,
   DraftingDefs,
+  IsoDimensionLine,
   IsoSheetFrame,
+  ThirdAngleProjectionSymbol,
   getDraftingPalette,
 } from './designer/CadDraftingPrimitives';
 
@@ -91,35 +95,59 @@ const VARIANT_LAYERS: Record<HoseTypeGuide['diagramVariant'], LayerSpec> = {
   },
 };
 
+function truncateLabel(value: string, maxLen: number): string {
+  const clean = value.trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }) => {
   const uid = useId().replace(/:/g, '');
-  const p = getDraftingPalette('BLUEPRINT');
+  const [theme, setTheme] = useState<CadSheetTheme>(() =>
+    typeof document !== 'undefined' && !document.documentElement.classList.contains('dark')
+      ? 'WORKSHOP_LIGHT'
+      : 'BLUEPRINT'
+  );
+  const [zoom, setZoom] = useState<number>(1);
+
+  useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const next = (e as CustomEvent<'dark' | 'light'>).detail;
+      setTheme(next === 'light' ? 'WORKSHOP_LIGHT' : 'BLUEPRINT');
+    };
+    window.addEventListener('hydraforge-theme-change', onThemeChange);
+    return () => window.removeEventListener('hydraforge-theme-change', onThemeChange);
+  }, []);
+
+  const p = useMemo(() => getDraftingPalette(theme), [theme]);
   const spec = VARIANT_LAYERS[hose.diagramVariant];
 
-  // Shared vertical geometry around hose centerline cy = 114
-  const cy = 114;
-  const coverHalf = 48; // OD
-  const reinfOuterHalf = 40;
-  const reinfInnerHalf = spec.plyMode === 'spiral_6' ? 25 : spec.plyMode === 'spiral_4' ? 27 : 30;
+  // Unified ISO 128 sheet matching Workbench dimensions
+  const sheetW = 920;
+  const sheetH = 408;
+  const titleBlockY = sheetH - 82; // 326
+  const cy = 186;
+
+  // Longitudinal cutaway geometry
+  const coverHalf = 52;
+  const reinfOuterHalf = 42;
+  const reinfInnerHalf = spec.plyMode === 'spiral_6' ? 25 : spec.plyMode === 'spiral_4' ? 28 : 31;
   const tubeOuterHalf = reinfInnerHalf;
-  const boreHalf = 19;
+  const boreHalf = 20;
 
-  // Longitudinal step positions (Gates / Parker stepped cutaway convention)
-  const xStart = 52;
-  const xCoverCut = 232;
-  const xPly1Cut = spec.plyMode === 'braid_1' ? 364 : 292;
+  const xStart = 88;
+  const xCoverCut = 278;
+  const xPly1Cut = spec.plyMode === 'braid_1' ? 420 : 344;
   const xPly2Cut =
-    spec.plyMode === 'spiral_6'
-      ? 338
-      : spec.plyMode === 'spiral_4'
-        ? 344
-        : 368;
-  const xPly3Cut = spec.plyMode === 'spiral_6' ? 378 : spec.plyMode === 'spiral_4' ? 396 : xPly2Cut;
-  const xReinfCut = spec.plyMode === 'spiral_6' ? 416 : spec.plyMode === 'spiral_4' ? 430 : 398;
-  const xTubeCut = 508;
-  const xEnd = 564;
+    spec.plyMode === 'spiral_6' ? 392 : spec.plyMode === 'spiral_4' ? 402 : 424;
+  const xPly3Cut = spec.plyMode === 'spiral_6' ? 434 : spec.plyMode === 'spiral_4' ? 454 : xPly2Cut;
+  const xReinfCut = spec.plyMode === 'spiral_6' ? 474 : spec.plyMode === 'spiral_4' ? 492 : 458;
+  const xTubeCut = 576;
+  const xEnd = 636;
 
-  // Spiral diagonal stripe helper inside a band
+  // True Third-Angle Orthographic End Section View B-B (projected to the right)
+  const endCx = 786;
+
   const renderSpiralBand = (
     x1: number,
     x2: number,
@@ -150,380 +178,491 @@ export const HoseConstructionSvg: React.FC<HoseConstructionSvgProps> = ({ hose }
   };
 
   return (
-    <div className="bg-surface-0 border border-line rounded-md p-3.5 flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted mb-2">
-        <span className="font-medium text-text">{spec.title}</span>
-        <span className="font-mono text-text-muted uppercase">{spec.specCode}</span>
-      </div>
-
-      <svg
-        viewBox="0 0 680 232"
-        className="w-full h-auto select-none"
-        role="img"
-        aria-label={`ISO 128 stepped longitudinal cutaway drawing for ${hose.name}`}
-      >
-        <DraftingDefs uid={uid} p={p} />
-        <clipPath id={`hc-clip-ply-${uid}`}>
-          <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xReinfCut - xCoverCut} height={reinfOuterHalf * 2} />
-        </clipPath>
-        <clipPath id={`hc-clip-top-a-${uid}`}>
-          <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} />
-        </clipPath>
-        <clipPath id={`hc-clip-top-b-${uid}`}>
-          <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} />
-        </clipPath>
-        <clipPath id={`hc-clip-top-c-${uid}`}>
-          <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} />
-        </clipPath>
-        <clipPath id={`hc-clip-top-d-${uid}`}>
-          <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} />
-        </clipPath>
-
-        <IsoSheetFrame width={680} height={232} p={p} uid={uid} showGrid />
-
-        {/* Thin ISO chain centerline */}
-        <line
-          x1="28"
-          y1={cy}
-          x2="626"
-          y2={cy}
-          stroke={p.centerline}
-          strokeWidth="0.65"
-          strokeDasharray="14 3 2.5 3"
-        />
-
-        {/* SECTION 1: OUTER COVER (matte cylinder + hatched upper/lower cut edges) */}
-        <rect
-          x={xStart}
-          y={cy - coverHalf}
-          width={xCoverCut - xStart}
-          height={coverHalf * 2}
-          fill={`url(#isoCyl-${uid})`}
-          stroke={p.inkHeavy}
-          strokeWidth="1.5"
-        />
-        {/* Cut-wall elastomer cross-section strips (top & bottom edges) */}
-        <rect
-          x={xStart}
-          y={cy - coverHalf}
-          width={xCoverCut - xStart}
-          height={coverHalf - reinfOuterHalf}
-          fill={`url(#isoRubber-${uid})`}
-          stroke={p.inkMid}
-          strokeWidth="0.7"
-        />
-        <rect
-          x={xStart}
-          y={cy + reinfOuterHalf}
-          width={xCoverCut - xStart}
-          height={coverHalf - reinfOuterHalf}
-          fill={`url(#isoRubber-${uid})`}
-          stroke={p.inkMid}
-          strokeWidth="0.7"
-        />
-        {/* Subtle technical layline mark along cover face */}
-        <line
-          x1={xStart + 36}
-          y1={cy - 18}
-          x2={xCoverCut - 12}
-          y2={cy - 18}
-          stroke={p.inkThin}
-          strokeWidth="0.55"
-          strokeDasharray="8 4"
-        />
-        <text
-          x={xStart + 42}
-          y={cy - 22}
-          fill={p.inkMuted}
-          fontSize="12"
-          fontFamily='"IBM Plex Mono", monospace'
-          opacity="0.75"
-        >
-          LAYLINE / SPEC
-        </text>
-        {/* Right cut end edge bevel */}
-        <line x1={xCoverCut} y1={cy - coverHalf} x2={xCoverCut} y2={cy + coverHalf} stroke={p.inkHeavy} strokeWidth="1.5" />
-
-        {/* External Armor / Spiral Wrap Bands (for SGX / S-B100 / PJA) */}
-        {spec.hasGuard && (
-          <g>
-            {[74, 108, 142, 176, 206].map((wx) => (
-              <g key={wx}>
-                <path
-                  d={`M ${wx} ${cy - coverHalf - 5} L ${wx + 14} ${cy - coverHalf - 5} L ${wx + 20} ${cy + coverHalf + 5} L ${wx + 6} ${cy + coverHalf + 5} Z`}
-                  fill={`url(#isoHatchTight-${uid})`}
-                  stroke={p.inkHeavy}
-                  strokeWidth="1.2"
-                />
-                <line
-                  x1={wx + 2}
-                  y1={cy - coverHalf - 2}
-                  x2={wx + 12}
-                  y2={cy - coverHalf - 2}
-                  stroke={p.inkThin}
-                  strokeWidth="0.6"
-                />
-              </g>
-            ))}
-          </g>
-        )}
-
-        {/* Authentic ISO S-curve cylindrical break on left hose continuation */}
-        <CylindricalBreakPair x={xStart + 16} cy={cy} halfH={coverHalf} uid={uid} p={p} />
-
-        {/* SECTION 2: REINFORCEMENT PLIES */}
-        {/* Base backing for reinforcement */}
-        <rect
-          x={xCoverCut}
-          y={cy - reinfOuterHalf}
-          width={xReinfCut - xCoverCut}
-          height={reinfOuterHalf * 2}
-          fill={p.partFill}
-          stroke={p.inkHeavy}
-          strokeWidth="1.35"
-        />
-
-        {(spec.plyMode === 'braid_1' || spec.plyMode === 'air_gp' || spec.plyMode === 'thermoplastic' || spec.plyMode === 'sleeve_guard') && (
-          <g>
-            <rect
-              x={xCoverCut}
-              y={cy - reinfOuterHalf}
-              width={xReinfCut - xCoverCut}
-              height={reinfOuterHalf * 2}
-              fill={`url(#isoBraid-${uid})`}
-              stroke={p.inkHeavy}
-              strokeWidth="1.25"
-            />
-            {spec.plyMode !== 'braid_1' && (
+    <div className="rounded-md border border-line bg-surface-0 overflow-hidden">
+      {/* Workbench-style CAD Toolbar */}
+      <div className="px-3 py-2 border-b border-line bg-surface-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="font-mono text-text-muted flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-text">
+            {spec.title}
+          </span>
+          <span className="text-text-muted">· {spec.specCode}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'BLUEPRINT' ? 'WORKSHOP_LIGHT' : 'BLUEPRINT'))}
+            aria-label={theme === 'BLUEPRINT' ? 'Switch to white ISO print sheet' : 'Switch to dark CAD sheet'}
+            className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded bg-surface-2 border border-line text-text hover:border-text-muted/60 font-mono cursor-pointer"
+          >
+            {theme === 'BLUEPRINT' ? (
               <>
-                <rect
-                  x={xPly1Cut}
-                  y={cy - reinfOuterHalf + 4}
-                  width={xReinfCut - xPly1Cut}
-                  height={(reinfOuterHalf - 4) * 2}
-                  fill={p.partFill}
-                  stroke={p.inkHeavy}
-                  strokeWidth="1.15"
-                />
-                <rect
-                  x={xPly1Cut}
-                  y={cy - reinfOuterHalf + 4}
-                  width={xReinfCut - xPly1Cut}
-                  height={(reinfOuterHalf - 4) * 2}
-                  fill={`url(#isoHatchB-${uid})`}
-                  opacity="0.8"
-                />
+                <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                Print Sheet
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
+                Dark CAD
               </>
             )}
-          </g>
-        )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => (z >= 2 ? 1 : Number((z + 0.5).toFixed(1))))}
+            aria-label={zoom === 1 ? 'Zoom drawing, currently fitted to device' : `Cycle drawing zoom, currently ${Math.round(zoom * 100)} percent`}
+            className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded bg-surface-2 border border-line text-text-muted hover:text-text font-mono tabular-nums cursor-pointer"
+          >
+            <Maximize2 className="w-3 h-3" />
+            {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
+          </button>
+        </div>
+      </div>
 
-        {spec.plyMode === 'braid_2' && (
-          <g>
-            {/* Outer braid ply */}
-            <rect
-              x={xCoverCut}
-              y={cy - reinfOuterHalf}
-              width={xPly1Cut - xCoverCut}
-              height={reinfOuterHalf * 2}
-              fill={`url(#isoBraid-${uid})`}
-              stroke={p.inkHeavy}
-              strokeWidth="1.25"
+      {/* Responsive ISO 128 Sheet */}
+      <div className="p-2 sm:p-3 overflow-x-auto bg-surface-0">
+        <div
+          className="w-full transition-[width] duration-150 ease-out"
+          style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%` } : undefined}
+        >
+          <svg
+            viewBox={`0 0 ${sheetW} ${sheetH}`}
+            preserveAspectRatio="xMidYMid meet"
+            xmlns="http://www.w3.org/2000/svg"
+            data-cad-theme={theme}
+            data-cad-bg={p.paper}
+            className="w-full max-w-full h-auto block rounded border select-none"
+            style={{ backgroundColor: p.paper, borderColor: p.border }}
+            role="img"
+            aria-label={`ISO 128 stepped longitudinal cutaway and end section drawing for ${hose.name}`}
+          >
+            <DraftingDefs uid={uid} p={p} />
+            <clipPath id={`hc-clip-top-a-${uid}`}>
+              <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} />
+            </clipPath>
+            <clipPath id={`hc-clip-top-b-${uid}`}>
+              <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} />
+            </clipPath>
+            <clipPath id={`hc-clip-top-c-${uid}`}>
+              <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} />
+            </clipPath>
+            <clipPath id={`hc-clip-top-d-${uid}`}>
+              <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} />
+            </clipPath>
+
+            <IsoSheetFrame width={sheetW} height={sheetH} p={p} uid={uid} showGrid />
+
+            {/* View headers */}
+            <text x="34" y="42" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              STEPPED CUTAWAY · SECTION A-A
+            </text>
+            <text x={endCx} y="42" textAnchor="middle" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              END SECTION B-B
+            </text>
+            <line x1="28" y1="50" x2={sheetW - 22} y2="50" stroke={p.border} strokeWidth="0.8" />
+            <line x1="692" y1="26" x2="692" y2={titleBlockY - 12} stroke={p.border} strokeWidth="0.8" strokeDasharray="5 4" />
+
+            {/* Shared continuous ISO chain centerline projecting into End View B-B */}
+            <line
+              x1="34"
+              y1={cy}
+              x2="866"
+              y2={cy}
+              stroke={p.centerline}
+              strokeWidth="0.65"
+              strokeDasharray="16 3.5 2.5 3.5"
             />
-            {/* Thin elastomeric insulation cushion between braids */}
+            <line
+              x1={endCx}
+              y1={cy - coverHalf - 34}
+              x2={endCx}
+              y2={cy + coverHalf + 34}
+              stroke={p.centerline}
+              strokeWidth="0.65"
+              strokeDasharray="16 3.5 2.5 3.5"
+            />
+
+            {/* LEFT OD vertical dimension line */}
+            <line x1="48" y1={cy - coverHalf} x2="84" y2={cy - coverHalf} stroke={p.inkThin} strokeWidth="0.6" />
+            <line x1="48" y1={cy + coverHalf} x2="84" y2={cy + coverHalf} stroke={p.inkThin} strokeWidth="0.6" />
+            <line
+              x1="56"
+              y1={cy - coverHalf + 1}
+              x2="56"
+              y2={cy + coverHalf - 1}
+              stroke={p.inkHeavy}
+              strokeWidth="0.85"
+              markerStart={`url(#isoArrInkStart-${uid})`}
+              markerEnd={`url(#isoArrInkEnd-${uid})`}
+            />
+            <text
+              x="44"
+              y={cy + 4}
+              textAnchor="end"
+              fill={p.inkHeavy}
+              fontSize="11"
+              fontWeight="600"
+              fontFamily='"IBM Plex Mono", monospace'
+            >
+              OD
+            </text>
+
+            {/* SECTION 1: OUTER COVER */}
             <rect
-              x={xPly1Cut}
-              y={cy - reinfOuterHalf + 3}
-              width={18}
-              height={(reinfOuterHalf - 3) * 2}
+              x={xStart}
+              y={cy - coverHalf}
+              width={xCoverCut - xStart}
+              height={coverHalf * 2}
+              fill={`url(#isoCyl-${uid})`}
+              stroke={p.inkHeavy}
+              strokeWidth="1.5"
+            />
+            <rect
+              x={xStart}
+              y={cy - coverHalf}
+              width={xCoverCut - xStart}
+              height={coverHalf - reinfOuterHalf}
               fill={`url(#isoRubber-${uid})`}
               stroke={p.inkMid}
-              strokeWidth="0.9"
+              strokeWidth="0.7"
             />
-            {/* Inner braid ply */}
             <rect
-              x={xPly1Cut + 18}
-              y={cy - reinfOuterHalf + 6}
-              width={xReinfCut - (xPly1Cut + 18)}
-              height={(reinfOuterHalf - 6) * 2}
-              fill={`url(#isoBraid-${uid})`}
-              stroke={p.inkHeavy}
-              strokeWidth="1.25"
+              x={xStart}
+              y={cy + reinfOuterHalf}
+              width={xCoverCut - xStart}
+              height={coverHalf - reinfOuterHalf}
+              fill={`url(#isoRubber-${uid})`}
+              stroke={p.inkMid}
+              strokeWidth="0.7"
             />
-          </g>
-        )}
+            <line
+              x1={xStart + 42}
+              y1={cy - 18}
+              x2={xCoverCut - 14}
+              y2={cy - 18}
+              stroke={p.inkThin}
+              strokeWidth="0.55"
+              strokeDasharray="8 4"
+            />
+            <text
+              x={xStart + 46}
+              y={cy - 24}
+              fill={p.inkMuted}
+              fontSize="11"
+              fontFamily='"IBM Plex Mono", monospace'
+              opacity="0.85"
+            >
+              LAYLINE / {spec.specCode}
+            </text>
+            <line x1={xCoverCut} y1={cy - coverHalf} x2={xCoverCut} y2={cy + coverHalf} stroke={p.inkHeavy} strokeWidth="1.5" />
 
-        {(spec.plyMode === 'spiral_4' || spec.plyMode === 'spiral_6') && (
-          <g>
-            {/* Alternating +45° / -45° wire spiral plies */}
-            <g clipPath={`url(#hc-clip-top-a-${uid})`}>
-              <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} fill={p.partFill} />
-              {renderSpiralBand(xCoverCut, xPly1Cut, cy - reinfOuterHalf, cy + reinfOuterHalf, 1, 6, 'sp1')}
-            </g>
-            <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+            {/* External Spiral Armor / Sleeve Guard */}
+            {spec.hasGuard && (
+              <g>
+                {[116, 152, 188, 224, 254].map((wx) => (
+                  <g key={wx}>
+                    <path
+                      d={`M ${wx} ${cy - coverHalf - 6} L ${wx + 15} ${cy - coverHalf - 6} L ${wx + 21} ${cy + coverHalf + 6} L ${wx + 6} ${cy + coverHalf + 6} Z`}
+                      fill={`url(#isoHatchTight-${uid})`}
+                      stroke={p.inkHeavy}
+                      strokeWidth="1.25"
+                    />
+                    <line x1={wx + 2} y1={cy - coverHalf - 3} x2={wx + 13} y2={cy - coverHalf - 3} stroke={p.inkThin} strokeWidth="0.6" />
+                  </g>
+                ))}
+              </g>
+            )}
 
-            <g clipPath={`url(#hc-clip-top-b-${uid})`}>
-              <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} fill={p.partFillDark} />
-              {renderSpiralBand(xPly1Cut, xPly2Cut, cy - reinfOuterHalf + 3.5, cy + reinfOuterHalf - 3.5, -1, 6, 'sp2')}
-            </g>
-            <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+            <CylindricalBreakPair x={xStart + 20} cy={cy} halfH={coverHalf} uid={uid} p={p} />
 
-            <g clipPath={`url(#hc-clip-top-c-${uid})`}>
-              <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} fill={p.partFill} />
-              {renderSpiralBand(xPly2Cut, xPly3Cut, cy - reinfOuterHalf + 7, cy + reinfOuterHalf - 7, 1, 6, 'sp3')}
-            </g>
-            <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
-
-            <g clipPath={`url(#hc-clip-top-d-${uid})`}>
-              <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} fill={p.partFillDark} />
-              {renderSpiralBand(xPly3Cut, xReinfCut, cy - reinfOuterHalf + 10.5, cy + reinfOuterHalf - 10.5, -1, 6, 'sp4')}
-            </g>
-            <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
-          </g>
-        )}
-
-        {spec.hasHelix && (
-          <g>
+            {/* SECTION 2: REINFORCEMENT PLIES */}
             <rect
               x={xCoverCut}
               y={cy - reinfOuterHalf}
               width={xReinfCut - xCoverCut}
               height={reinfOuterHalf * 2}
-              fill={`url(#isoBraid-${uid})`}
+              fill={p.partFill}
               stroke={p.inkHeavy}
-              strokeWidth="1.2"
+              strokeWidth="1.35"
             />
-            {/* Steel vacuum helix wire cross-sections along top & bottom wall cut faces */}
-            {[258, 294, 330, 366].map((cx) => (
-              <g key={cx}>
-                <circle cx={cx} cy={cy - reinfOuterHalf + 6} r="4.2" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
-                <circle cx={cx + 18} cy={cy + reinfOuterHalf - 6} r="4.2" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+
+            {(spec.plyMode === 'braid_1' || spec.plyMode === 'air_gp' || spec.plyMode === 'thermoplastic' || spec.plyMode === 'sleeve_guard') && (
+              <g>
+                <rect
+                  x={xCoverCut}
+                  y={cy - reinfOuterHalf}
+                  width={xReinfCut - xCoverCut}
+                  height={reinfOuterHalf * 2}
+                  fill={`url(#isoBraid-${uid})`}
+                  stroke={p.inkHeavy}
+                  strokeWidth="1.25"
+                />
+                {spec.plyMode !== 'braid_1' && (
+                  <>
+                    <rect
+                      x={xPly1Cut}
+                      y={cy - reinfOuterHalf + 4}
+                      width={xReinfCut - xPly1Cut}
+                      height={(reinfOuterHalf - 4) * 2}
+                      fill={p.partFill}
+                      stroke={p.inkHeavy}
+                      strokeWidth="1.15"
+                    />
+                    <rect
+                      x={xPly1Cut}
+                      y={cy - reinfOuterHalf + 4}
+                      width={xReinfCut - xPly1Cut}
+                      height={(reinfOuterHalf - 4) * 2}
+                      fill={`url(#isoHatchB-${uid})`}
+                      opacity="0.82"
+                    />
+                  </>
+                )}
               </g>
-            ))}
-            {/* Thin helical pitch guideline connecting top & bottom wire crests */}
-            {[258, 294, 330, 366].map((cx) => (
-              <line
-                key={`hl-${cx}`}
-                x1={cx}
-                y1={cy - reinfOuterHalf + 10}
-                x2={cx + 18}
-                y2={cy + reinfOuterHalf - 10}
-                stroke={p.inkThin}
-                strokeWidth="0.65"
-                strokeDasharray="3 2"
+            )}
+
+            {spec.plyMode === 'braid_2' && (
+              <g>
+                <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} fill={`url(#isoBraid-${uid})`} stroke={p.inkHeavy} strokeWidth="1.25" />
+                <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3} width={22} height={(reinfOuterHalf - 3) * 2} fill={`url(#isoRubber-${uid})`} stroke={p.inkMid} strokeWidth="0.9" />
+                <rect x={xPly1Cut + 22} y={cy - reinfOuterHalf + 6} width={xReinfCut - (xPly1Cut + 22)} height={(reinfOuterHalf - 6) * 2} fill={`url(#isoBraid-${uid})`} stroke={p.inkHeavy} strokeWidth="1.25" />
+              </g>
+            )}
+
+            {(spec.plyMode === 'spiral_4' || spec.plyMode === 'spiral_6') && (
+              <g>
+                <g clipPath={`url(#hc-clip-top-a-${uid})`}>
+                  <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} fill={p.partFill} />
+                  {renderSpiralBand(xCoverCut, xPly1Cut, cy - reinfOuterHalf, cy + reinfOuterHalf, 1, 6, 'sp1')}
+                </g>
+                <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xPly1Cut - xCoverCut} height={reinfOuterHalf * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+
+                <g clipPath={`url(#hc-clip-top-b-${uid})`}>
+                  <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} fill={p.partFillDark} />
+                  {renderSpiralBand(xPly1Cut, xPly2Cut, cy - reinfOuterHalf + 3.5, cy + reinfOuterHalf - 3.5, -1, 6, 'sp2')}
+                </g>
+                <rect x={xPly1Cut} y={cy - reinfOuterHalf + 3.5} width={xPly2Cut - xPly1Cut} height={(reinfOuterHalf - 3.5) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+
+                <g clipPath={`url(#hc-clip-top-c-${uid})`}>
+                  <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} fill={p.partFill} />
+                  {renderSpiralBand(xPly2Cut, xPly3Cut, cy - reinfOuterHalf + 7, cy + reinfOuterHalf - 7, 1, 6, 'sp3')}
+                </g>
+                <rect x={xPly2Cut} y={cy - reinfOuterHalf + 7} width={xPly3Cut - xPly2Cut} height={(reinfOuterHalf - 7) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+
+                <g clipPath={`url(#hc-clip-top-d-${uid})`}>
+                  <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} fill={p.partFillDark} />
+                  {renderSpiralBand(xPly3Cut, xReinfCut, cy - reinfOuterHalf + 10.5, cy + reinfOuterHalf - 10.5, -1, 6, 'sp4')}
+                </g>
+                <rect x={xPly3Cut} y={cy - reinfOuterHalf + 10.5} width={xReinfCut - xPly3Cut} height={(reinfOuterHalf - 10.5) * 2} fill="none" stroke={p.inkHeavy} strokeWidth="1.1" />
+              </g>
+            )}
+
+            {spec.hasHelix && (
+              <g>
+                <rect x={xCoverCut} y={cy - reinfOuterHalf} width={xReinfCut - xCoverCut} height={reinfOuterHalf * 2} fill={`url(#isoBraid-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+                {[306, 344, 382, 420].map((hx) => (
+                  <g key={hx}>
+                    <circle cx={hx} cy={cy - reinfOuterHalf + 6} r="4.5" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+                    <circle cx={hx + 18} cy={cy + reinfOuterHalf - 6} r="4.5" fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.2" />
+                    <line x1={hx} y1={cy - reinfOuterHalf + 10} x2={hx + 18} y2={cy + reinfOuterHalf - 10} stroke={p.inkThin} strokeWidth="0.65" strokeDasharray="3 2" />
+                  </g>
+                ))}
+              </g>
+            )}
+
+            {/* SECTION 3: INNER ELASTOMERIC TUBE */}
+            <rect
+              x={xReinfCut}
+              y={cy - tubeOuterHalf}
+              width={xTubeCut - xReinfCut}
+              height={tubeOuterHalf * 2}
+              fill={`url(#isoCyl-${uid})`}
+              stroke={p.inkHeavy}
+              strokeWidth="1.45"
+            />
+            <rect
+              x={xReinfCut}
+              y={cy - tubeOuterHalf}
+              width={xTubeCut - xReinfCut}
+              height={tubeOuterHalf - boreHalf}
+              fill={`url(#isoHatchTight-${uid})`}
+              stroke={p.inkMid}
+              strokeWidth="0.7"
+            />
+            <rect
+              x={xReinfCut}
+              y={cy + boreHalf}
+              width={xTubeCut - xReinfCut}
+              height={tubeOuterHalf - boreHalf}
+              fill={`url(#isoHatchTight-${uid})`}
+              stroke={p.inkMid}
+              strokeWidth="0.7"
+            />
+
+            {/* SECTION 4: UNHATCHED FLUID BORE + FLOW ARROW */}
+            <rect
+              x={xTubeCut}
+              y={cy - boreHalf}
+              width={xEnd - xTubeCut}
+              height={boreHalf * 2}
+              fill={p.boreFill}
+              stroke={p.inkHeavy}
+              strokeWidth="1.35"
+            />
+            <ellipse cx={xEnd} cy={cy} rx="10" ry={tubeOuterHalf} fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
+            <ellipse cx={xEnd} cy={cy} rx="6.5" ry={boreHalf} fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1.3" />
+            <line
+              x1={xTubeCut + 8}
+              y1={cy}
+              x2={xEnd - 12}
+              y2={cy}
+              stroke={p.inkHeavy}
+              strokeWidth="1"
+              markerEnd={`url(#isoArrInkEnd-${uid})`}
+            />
+
+            {/* RIGHT SIDE: TRUE CONCENTRIC END SECTION B-B */}
+            {spec.hasGuard && (
+              <circle
+                cx={endCx}
+                cy={cy}
+                r={coverHalf + 7}
+                fill="none"
+                stroke={p.inkHeavy}
+                strokeWidth="2.4"
+                strokeDasharray="10 4"
               />
-            ))}
-          </g>
-        )}
+            )}
+            <circle cx={endCx} cy={cy} r={coverHalf} fill={`url(#isoRubber-${uid})`} stroke={p.inkHeavy} strokeWidth="1.5" />
+            <circle cx={endCx} cy={cy} r={reinfOuterHalf} fill={`url(#isoBraid-${uid})`} stroke={p.inkHeavy} strokeWidth="1.35" />
+            {spec.plyMode === 'braid_2' && (
+              <circle cx={endCx} cy={cy} r={(reinfOuterHalf + reinfInnerHalf) / 2} fill="none" stroke={p.inkHeavy} strokeWidth="1" strokeDasharray="4 2" />
+            )}
+            {(spec.plyMode === 'spiral_4' || spec.plyMode === 'spiral_6') && (
+              <>
+                <circle cx={endCx} cy={cy} r={reinfOuterHalf - 4} fill="none" stroke={p.inkHeavy} strokeWidth="0.9" />
+                <circle cx={endCx} cy={cy} r={reinfOuterHalf - 8} fill="none" stroke={p.inkHeavy} strokeWidth="0.9" />
+                {spec.plyMode === 'spiral_6' && (
+                  <circle cx={endCx} cy={cy} r={reinfOuterHalf - 12} fill="none" stroke={p.inkHeavy} strokeWidth="0.9" />
+                )}
+              </>
+            )}
+            {spec.hasHelix && (
+              <>
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                  const rad = (deg * Math.PI) / 180;
+                  const rx = endCx + Math.cos(rad) * ((reinfOuterHalf + reinfInnerHalf) / 2);
+                  const ry = cy + Math.sin(rad) * ((reinfOuterHalf + reinfInnerHalf) / 2);
+                  return (
+                    <circle
+                      key={deg}
+                      cx={rx}
+                      cy={ry}
+                      r="3"
+                      fill={`url(#isoHatchTight-${uid})`}
+                      stroke={p.inkHeavy}
+                      strokeWidth="0.9"
+                    />
+                  );
+                })}
+              </>
+            )}
+            <circle cx={endCx} cy={cy} r={tubeOuterHalf} fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.3" />
+            <circle cx={endCx} cy={cy} r={boreHalf} fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1.4" />
 
-        {/* SECTION 3: INNER ELASTOMERIC TUBE (stepped cut with hatched cross-section wall) */}
-        <rect
-          x={xReinfCut}
-          y={cy - tubeOuterHalf}
-          width={xTubeCut - xReinfCut}
-          height={tubeOuterHalf * 2}
-          fill={`url(#isoCyl-${uid})`}
-          stroke={p.inkHeavy}
-          strokeWidth="1.45"
-        />
-        {/* Top & bottom tube wall cut faces hatched opposite to cover */}
-        <rect
-          x={xReinfCut}
-          y={cy - tubeOuterHalf}
-          width={xTubeCut - xReinfCut}
-          height={tubeOuterHalf - boreHalf}
-          fill={`url(#isoHatchTight-${uid})`}
-          stroke={p.inkMid}
-          strokeWidth="0.7"
-        />
-        <rect
-          x={xReinfCut}
-          y={cy + boreHalf}
-          width={xTubeCut - xReinfCut}
-          height={tubeOuterHalf - boreHalf}
-          fill={`url(#isoHatchTight-${uid})`}
-          stroke={p.inkMid}
-          strokeWidth="0.7"
-        />
+            {/* Ø ID dimension line under End View B-B */}
+            <IsoDimensionLine
+              x1={endCx - boreHalf}
+              x2={endCx + boreHalf}
+              yDim={cy + coverHalf + 30}
+              yRef1={cy + boreHalf}
+              label="ØID"
+              labelWidth={28}
+              uid={uid}
+              p={p}
+              bg={p.paper}
+            />
 
-        {/* SECTION 4: UNHATCHED FLUID BORE + ELLIPTICAL HOSE END FACE */}
-        <rect
-          x={xTubeCut}
-          y={cy - boreHalf}
-          width={xEnd - xTubeCut}
-          height={boreHalf * 2}
-          fill={p.boreFill}
-          stroke={p.inkHeavy}
-          strokeWidth="1.35"
-        />
-        {/* Elliptical hose end view showing concentric tube & bore */}
-        <ellipse cx={xEnd} cy={cy} rx="11" ry={tubeOuterHalf} fill={`url(#isoHatchTight-${uid})`} stroke={p.inkHeavy} strokeWidth="1.4" />
-        <ellipse cx={xEnd} cy={cy} rx="7.2" ry={boreHalf} fill={p.boreFill} stroke={p.inkHeavy} strokeWidth="1.3" />
+            {/* BALLOON CALLOUTS (matching Workbench FittingCombinationSvg style) */}
+            {/* 1. Outer cover */}
+            <line x1="176" y1={cy - coverHalf + 4} x2="156" y2="86" stroke={p.inkMid} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+            <line x1="54" y1="86" x2="156" y2="86" stroke={p.inkMid} strokeWidth="0.75" />
+            <circle cx="48" cy="86" r="9.5" fill={p.paper} stroke={p.inkHeavy} strokeWidth="1.1" />
+            <text x="48" y="90" textAnchor="middle" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>1</text>
+            <text x="64" y="81" fill={p.inkHeavy} fontSize="11" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(spec.coverLabel, 28)}
+            </text>
 
-        {/* Subtle flow direction arrow inside bore */}
-        <line
-          x1={xTubeCut + 6}
-          y1={cy}
-          x2={xEnd - 12}
-          y2={cy}
-          stroke={p.inkHeavy}
-          strokeWidth="0.95"
-          markerEnd={`url(#isoArrInkEnd-${uid})`}
-        />
+            {/* 2. Reinforcement */}
+            <line x1="366" y1={cy + reinfOuterHalf - 5} x2="346" y2="286" stroke={p.inkMid} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+            <line x1="186" y1="286" x2="346" y2="286" stroke={p.inkMid} strokeWidth="0.75" />
+            <circle cx="180" cy="286" r="9.5" fill={p.paper} stroke={p.inkHeavy} strokeWidth="1.1" />
+            <text x="180" y="290" textAnchor="middle" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>2</text>
+            <text x="196" y="281" fill={p.inkHeavy} fontSize="11" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(spec.reinforcementLabel, 30)}
+            </text>
 
-        {/* Concentric OD/ID vertical datum tick on right */}
-        <line x1={xEnd + 20} y1={cy - boreHalf} x2={xEnd + 20} y2={cy + boreHalf} stroke={p.dimInk} strokeWidth="0.85" markerStart={`url(#isoArrStart-${uid})`} markerEnd={`url(#isoArrEnd-${uid})`} />
-        <line x1={xEnd + 10} y1={cy - boreHalf} x2={xEnd + 26} y2={cy - boreHalf} stroke={p.inkThin} strokeWidth="0.6" />
-        <line x1={xEnd + 10} y1={cy + boreHalf} x2={xEnd + 26} y2={cy + boreHalf} stroke={p.inkThin} strokeWidth="0.6" />
-        <text x={xEnd + 30} y={cy - 4} fill={p.dimInk} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-          Ø ID
-        </text>
-        <text x={xEnd + 30} y={cy + 12} fill={p.inkMuted} fontSize="12" fontFamily='"IBM Plex Mono", monospace'>
-          (-XX)
-        </text>
+            {/* 3. Inner tube */}
+            <line x1="518" y1={cy - tubeOuterHalf + 4} x2="486" y2="86" stroke={p.inkMid} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+            <line x1="486" y1="86" x2="668" y2="86" stroke={p.inkMid} strokeWidth="0.75" />
+            <circle cx="486" cy="86" r="9.5" fill={p.paper} stroke={p.inkHeavy} strokeWidth="1.1" />
+            <text x="486" y="90" textAnchor="middle" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>3</text>
+            <text x="502" y="81" fill={p.inkHeavy} fontSize="11" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(spec.tubeLabel, 24)}
+            </text>
 
-        {/* Left OD vertical dimension indicator */}
-        <line x1="40" y1={cy - coverHalf} x2="40" y2={cy + coverHalf} stroke={p.inkHeavy} strokeWidth="0.85" markerStart={`url(#isoArrInkStart-${uid})`} markerEnd={`url(#isoArrInkEnd-${uid})`} />
-        <line x1="34" y1={cy - coverHalf} x2={xStart - 2} y2={cy - coverHalf} stroke={p.inkThin} strokeWidth="0.6" />
-        <line x1="34" y1={cy + coverHalf} x2={xStart - 2} y2={cy + coverHalf} stroke={p.inkThin} strokeWidth="0.6" />
+            {/* 4. Fluid bore */}
+            <line x1={xTubeCut + 30} y1={cy + 6} x2="540" y2="286" stroke={p.inkMid} strokeWidth="0.75" markerStart={`url(#isoLeaderDot-${uid})`} />
+            <line x1="540" y1="286" x2="668" y2="286" stroke={p.inkMid} strokeWidth="0.75" />
+            <circle cx="540" cy="286" r="9.5" fill={p.paper} stroke={p.inkHeavy} strokeWidth="1.1" />
+            <text x="540" y="290" textAnchor="middle" fill={p.inkHeavy} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>4</text>
+            <text x="556" y="281" fill={p.inkHeavy} fontSize="11" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              Fluid bore (-XX)
+            </text>
 
-        {/* ISO ANGLED LEADER CALLOUTS WITH LANDING SHELVES */}
-        {/* 1. Outer cover */}
-        <polyline
-          points={`136,${cy - coverHalf + 4} 118,40 42,40`}
-          fill="none"
-          stroke={p.inkHeavy}
-          strokeWidth="0.8"
-          markerStart={`url(#isoLeaderDot-${uid})`}
-        />
-        <text x="42" y="34" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-          1. {spec.coverLabel}
-        </text>
+            {/* Authentic ISO 7200 Title Block */}
+            <rect x="20" y={titleBlockY} width={sheetW - 34} height="72" fill={p.paperTint} stroke={p.border} strokeWidth="1.4" />
+            <line x1="20" y1={titleBlockY + 34} x2={sheetW - 14 - 190} y2={titleBlockY + 34} stroke={p.border} strokeWidth="0.8" />
+            <line x1="315" y1={titleBlockY} x2="315" y2={titleBlockY + 72} stroke={p.border} strokeWidth="0.8" />
+            <line x1="520" y1={titleBlockY} x2="520" y2={titleBlockY + 72} stroke={p.border} strokeWidth="0.8" />
+            <line x1="622" y1={titleBlockY} x2="622" y2={titleBlockY + 72} stroke={p.border} strokeWidth="0.8" />
+            <line x1={sheetW - 14 - 190} y1={titleBlockY} x2={sheetW - 14 - 190} y2={titleBlockY + 72} stroke={p.border} strokeWidth="1.2" />
 
-        {/* 2. Reinforcement */}
-        <polyline
-          points={`332,${cy + reinfOuterHalf - 4} 316,188 180,188`}
-          fill="none"
-          stroke={p.inkHeavy}
-          strokeWidth="0.8"
-          markerStart={`url(#isoLeaderDot-${uid})`}
-        />
-        <text x="180" y="206" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-          2. {spec.reinforcementLabel}
-        </text>
+            <text x="30" y={titleBlockY + 21} fill={p.inkMuted} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              TITLE · HOSE CONSTRUCTION
+            </text>
+            <text x="30" y={titleBlockY + 57} fill={p.inkHeavy} fontSize="12" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(hose.name, 31)}
+            </text>
 
-        {/* 3. Inner tube */}
-        <polyline
-          points={`470,${cy - tubeOuterHalf + 4} 452,40 622,40`}
-          fill="none"
-          stroke={p.inkHeavy}
-          strokeWidth="0.8"
-          markerStart={`url(#isoLeaderDot-${uid})`}
-        />
-        <text x="454" y="34" fill={p.inkHeavy} fontSize="12" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
-          3. {spec.tubeLabel}
-        </text>
-      </svg>
+            <text x="325" y={titleBlockY + 21} fill={p.inkMuted} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              STANDARDS
+            </text>
+            <text x="325" y={titleBlockY + 57} fill={p.inkMid} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(hose.standards, 23)}
+            </text>
+
+            <text x="530" y={titleBlockY + 21} fill={p.inkMuted} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              PROJECTION
+            </text>
+            <ThirdAngleProjectionSymbol x={542} y={titleBlockY + 41} p={p} />
+
+            <text x="632" y={titleBlockY + 21} fill={p.inkMuted} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              SERIES
+            </text>
+            <text x="632" y={titleBlockY + 57} fill={p.inkHeavy} fontSize="11.5" fontWeight="600" fontFamily='"IBM Plex Mono", monospace'>
+              {truncateLabel(hose.shortCode, 10)}
+            </text>
+
+            <rect x={sheetW - 14 - 189} y={titleBlockY + 1} width="188" height="70" fill={p.okBg} />
+            <text x={sheetW - 14 - 95} y={titleBlockY + 29} textAnchor="middle" fill={p.ok} fontSize="11.5" fontWeight="700" fontFamily='"IBM Plex Mono", monospace'>
+              {spec.specCode}
+            </text>
+            <text x={sheetW - 14 - 95} y={titleBlockY + 55} textAnchor="middle" fill={p.inkMid} fontSize="11" fontFamily='"IBM Plex Mono", monospace'>
+              ISO 128 · NTS · {truncateLabel(hose.category, 12)}
+            </text>
+          </svg>
+        </div>
+      </div>
     </div>
   );
 };

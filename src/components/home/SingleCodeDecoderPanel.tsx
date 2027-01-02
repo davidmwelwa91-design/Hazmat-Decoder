@@ -85,7 +85,7 @@ export const SingleCodeDecoderPanel: React.FC<SingleCodeDecoderPanelProps> = ({
           Decode a part or fitting code
         </label>
         <p className="text-sm text-text-muted mt-0.5">
-          Instant cross-reference across Jachris, Regular, Gates, Parker, Fluiconnecto, Alfagomma, Aeroquip, Manuli, CAT/Komatsu OEM, and Mining Stock.
+          Cross-reference brand, OEM, and stock codes.
         </p>
       </div>
 

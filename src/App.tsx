@@ -215,7 +215,7 @@ const APP_LOGO_PATH = hydraforgeLogoUrl;
 const APP_ICON_PATH = hydraforgeIconUrl;
 const APP_NAME = 'HydraForge';
 const APP_TAGLINE = 'Engineer. Configure. Connect';
-const APP_DESCRIPTION = 'Intelligent Hydraulic Hose & Fittings Designer';
+const APP_DESCRIPTION = 'Hydraulics, Equipment Parts & Stock Platform';
 
 function computeStartupSyncNeeds(
   records: FittingRecord[],
@@ -444,27 +444,33 @@ function AppShell() {
     return 'dark';
   });
 
+  const themeInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (!themeInitializedRef.current) {
+      themeInitializedRef.current = true;
+      return;
+    }
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('hydraforge_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0D0C0B' : '#F6F4EF');
+    }
+    window.dispatchEvent(new CustomEvent('hydraforge-theme-change', { detail: theme }));
+  }, [theme]);
+
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      const root = document.documentElement;
-      if (next === 'dark') {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
-      try {
-        localStorage.setItem('hydraforge_theme', next);
-      } catch {
-        // ignore storage errors
-      }
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) {
-        meta.setAttribute('content', next === 'dark' ? '#0D0C0B' : '#F6F4EF');
-      }
-      window.dispatchEvent(new CustomEvent('hydraforge-theme-change', { detail: next }));
-      return next;
-    });
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   // Auth & RBAC state
@@ -588,6 +594,9 @@ function AppShell() {
   const [scannerContext, setScannerContext] = useState<'home' | 'fittings' | 'equipment' | 'quote' | null>(null);
   const [externalHomeQuery, setExternalHomeQuery] = useState<string | null>(null);
   const [externalCatalogueQuery, setExternalCatalogueQuery] = useState<string | null>(null);
+  const [externalCatalogueScope, setExternalCatalogueScope] = useState<
+    'ALL' | 'FITTINGS' | 'STOCK' | 'NEEDS_REVIEW' | null
+  >(null);
   const [externalEquipmentQuery, setExternalEquipmentQuery] = useState<string | null>(null);
 
   // Client-merged fleet parts (CAT, HITACHI, VOLVO) kept separate from Firestore writes
@@ -2160,7 +2169,7 @@ function AppShell() {
     badge?: number;
   }> = [
     { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="w-4 h-4 shrink-0" /> },
-    { id: 'fittings', label: 'Catalogue', shortLabel: 'Catalogue', icon: <Layers className="w-4 h-4 shrink-0" /> },
+    { id: 'fittings', label: 'Hoses & Fittings', shortLabel: 'Hoses & Fittings', icon: <Layers className="w-4 h-4 shrink-0" /> },
     {
       id: 'equipment-parts',
       label: 'Equipment Parts',
@@ -2880,7 +2889,10 @@ function AppShell() {
                   statsLoading={statsLoading}
                   isAdmin={isAdmin}
                   searchHistory={searchHistory}
-                  onBrowseFittings={() => setActiveTab('fittings')}
+                  onBrowseFittings={(scope) => {
+                    if (scope) setExternalCatalogueScope(scope);
+                    setActiveTab('fittings');
+                  }}
                   onOpenFittingDetail={(rec) => setDetailRecord(rec)}
                   onOpenAddFitting={(prefill) => {
                     setFormMode('create');
@@ -2898,6 +2910,11 @@ function AppShell() {
                   externalSearchQuery={externalHomeQuery}
                   onClearExternalSearch={() => setExternalHomeQuery(null)}
                   onAddToQuote={handleAddToQuote}
+                  quoteDraftCount={quoteDraft.items.length}
+                  quoteDraftMode={quoteDraft.mode}
+                  onOpenQuotes={() => setActiveTab('quotes')}
+                  canViewStockAlerts={capabilities.canViewFastMovers || capabilities.canViewInventoryAnalytics}
+                  onOpenStockReorder={() => setActiveTab('stock-reorder')}
                 />
               )}
 
@@ -2936,6 +2953,8 @@ function AppShell() {
                     onClearExternalStockSelection={() => setSelectedStockItem(null)}
                     externalSearchQuery={externalCatalogueQuery}
                     onClearExternalSearch={() => setExternalCatalogueQuery(null)}
+                    externalScopeTab={externalCatalogueScope}
+                    onClearExternalScopeTab={() => setExternalCatalogueScope(null)}
                     onAddToQuote={handleAddToQuote}
                     onPrintLabels={(items) => setBinLabelItems(items)}
                     onOpenBarcodeScan={() => setScannerContext('fittings')}
@@ -3086,7 +3105,7 @@ function AppShell() {
                     </span>
                   )}
                 </span>
-                <span className="truncate max-w-full">{item.shortLabel}</span>
+                <span className="text-[11px] leading-tight text-center max-w-full">{item.shortLabel}</span>
               </button>
             );
           })}

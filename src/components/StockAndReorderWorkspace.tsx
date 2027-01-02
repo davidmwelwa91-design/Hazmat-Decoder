@@ -1400,7 +1400,7 @@ export const StockAndReorderWorkspace: React.FC<StockAndReorderWorkspaceProps> =
               </div>
 
               <span className="text-xs text-text-muted py-2">
-                Click any row to inspect or classify in Catalogue
+                Click any row to inspect or classify in Hoses &amp; Fittings
               </span>
             </div>
 

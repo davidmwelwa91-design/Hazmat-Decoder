@@ -499,7 +499,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
-            {canUploadCatalogue ? 'Fittings Catalogue Import / Export' : 'Fittings Catalogue Export'}
+            {canUploadCatalogue ? 'Hoses & Fittings Import / Export' : 'Hoses & Fittings Export'}
           </button>
           {canUploadCatalogue && canViewPrices && (
             <button
@@ -631,7 +631,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <div>
                     <h3 className="text-sm font-medium text-text">Upload Stock Workbook</h3>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Eligible hydraulic fittings and hoses uploaded here are automatically matched and synced into the Fittings Catalogue.
+                      Eligible hydraulic fittings and hoses uploaded here are automatically matched and synced into Hoses &amp; Fittings.
                     </p>
                   </div>
 
@@ -772,7 +772,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                     <div className="flex items-start gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200 tabular-nums">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
-                        Added to Fittings Catalogue: {stockToCatalogueResult.hosesAdded} hoses &amp;{' '}
+                        Added to Hoses &amp; Fittings: {stockToCatalogueResult.hosesAdded} hoses &amp;{' '}
                         {stockToCatalogueResult.fittingsAdded} fittings/couplings/accessories inserted ·{' '}
                         {stockToCatalogueResult.linkedExisting} linked to existing records ·{' '}
                         {stockToCatalogueResult.stockUpdated} stock classifications updated.
@@ -1185,7 +1185,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               <div className="p-4 bg-surface-0 border border-line rounded-md space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-base font-medium text-text">Export Fittings Catalogue</h3>
+                    <h3 className="text-base font-medium text-text">Export Hoses &amp; Fittings</h3>
                     <p className="text-sm text-text-muted tabular-nums">
                       Download all {catalogue.length.toLocaleString()} loaded fitting records.
                     </p>

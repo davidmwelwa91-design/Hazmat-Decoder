@@ -123,9 +123,8 @@ export const OrderBatchDecoderPanel: React.FC<OrderBatchDecoderPanelProps> = ({
             <Sparkles className="w-4 h-4 text-brand-600 dark:text-brand-400" />
             <h2 className="text-lg font-display font-semibold text-text">Batch Order &amp; OCR Decoder</h2>
           </div>
-          <p className="text-sm text-text-muted mt-1 max-w-3xl leading-relaxed">
-            Paste order lines or upload a requisition scan, one item per line, such as{' '}
-            <span className="font-mono text-text">12GS12FLH90M</span>. Matched items resolve directly against the catalogue and stocked cross-references.
+          <p className="text-sm text-text-muted mt-0.5">
+            Paste codes (one per line) or upload a scan.
           </p>
         </div>
 

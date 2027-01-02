@@ -488,7 +488,7 @@ export const QuoteRfqBuilder: React.FC<QuoteRfqBuilderProps> = ({
               onClick={onNavigateCatalogue}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md cursor-pointer"
             >
-              Browse Fittings Catalogue
+              Browse Hoses &amp; Fittings
             </button>
             <button
               type="button"

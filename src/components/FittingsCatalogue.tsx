@@ -50,6 +50,8 @@ interface FittingsCatalogueProps {
   onClearExternalStockSelection?: () => void;
   externalSearchQuery?: string | null;
   onClearExternalSearch?: () => void;
+  externalScopeTab?: ScopeTab | null;
+  onClearExternalScopeTab?: () => void;
   onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
   onPrintLabels?: (items: BinLabelItem[]) => void;
   onOpenBarcodeScan?: () => void;
@@ -183,6 +185,8 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
   onClearExternalStockSelection,
   externalSearchQuery,
   onClearExternalSearch,
+  externalScopeTab,
+  onClearExternalScopeTab,
   onAddToQuote,
   onPrintLabels,
   onOpenBarcodeScan,
@@ -218,6 +222,18 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       onClearExternalSearch?.();
     }
   }, [externalSearchQuery, onClearExternalSearch]);
+
+  useEffect(() => {
+    if (externalScopeTab) {
+      setScopeTab(externalScopeTab);
+      setCategoryFilter('ALL');
+      setBrandFilter('ALL');
+      setStatusFilter('ALL');
+      setSearchQuery('');
+      setPage(0);
+      onClearExternalScopeTab?.();
+    }
+  }, [externalScopeTab, onClearExternalScopeTab]);
 
   const closeStockEditor = () => {
     setEditingStockItem(null);
@@ -530,11 +546,11 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-line">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-semibold text-text tracking-tight">
-            Catalogue
+            Hoses &amp; Fittings
           </h1>
           <p className="text-sm text-text-muted mt-1 tabular-nums">
             {totalUnifiedCount.toLocaleString()} unified items ·{' '}
-            {catalogue.length.toLocaleString()} fittings &amp; hoses ·{' '}
+            {catalogue.length.toLocaleString()} hoses &amp; fittings ·{' '}
             {stockItems.length.toLocaleString()} ERP stock records
           </p>
         </div>
@@ -603,13 +619,13 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       {/* Unified Scope Switcher */}
       <div
         role="tablist"
-        aria-label="Catalogue scopes"
+        aria-label="Hoses & Fittings scopes"
         className="flex items-center gap-1 border-b border-line overflow-x-auto"
       >
         {(
           [
             { id: 'ALL', label: 'All Items', count: totalUnifiedCount },
-            { id: 'FITTINGS', label: 'Fittings & Hoses', count: catalogue.length },
+            { id: 'FITTINGS', label: 'Hoses & Fittings', count: catalogue.length },
             { id: 'STOCK', label: 'ERP Stock', count: stockItems.length },
             { id: 'NEEDS_REVIEW', label: 'Needs Review', count: reviewCount },
           ] as Array<{ id: ScopeTab; label: string; count: number }>

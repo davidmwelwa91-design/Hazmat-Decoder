@@ -111,7 +111,7 @@ export async function exportDesignBomToExcel(
   const { default: ExcelJS } = await import('exceljs');
   const logo = await loadLogoPngDataUrl();
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'HydraForge — Intelligent Hydraulic Hose & Fittings Designer';
+  wb.creator = 'HydraForge — Hydraulics, Equipment Parts & Stock Platform';
   wb.created = new Date();
 
   const ws = wb.addWorksheet('Bill of Materials', {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { AlertTriangle, ChevronRight, ClipboardList } from 'lucide-react';
 import { QuoteLineItem } from '../types/quote';
 import {
   AiOrderLineResult,
@@ -64,7 +64,7 @@ interface HomeDashboardProps {
   statsLoading: boolean;
   isAdmin: boolean;
   searchHistory: SearchHistoryEntry[];
-  onBrowseFittings: () => void;
+  onBrowseFittings: (scope?: 'ALL' | 'FITTINGS' | 'STOCK' | 'NEEDS_REVIEW') => void;
   onOpenFittingDetail: (record: FittingRecord) => void;
   onOpenAddFitting: (prefill?: Partial<FittingInput>) => void;
   onOpenImportModal: (initialTab?: 'stock' | 'fittings' | 'hazmat-prices' | 'history') => void;
@@ -74,6 +74,11 @@ interface HomeDashboardProps {
   externalSearchQuery?: string | null;
   onClearExternalSearch?: () => void;
   onAddToQuote?: (items: Array<Omit<QuoteLineItem, 'id'>>) => void;
+  quoteDraftCount?: number;
+  quoteDraftMode?: 'QUOTE' | 'RFQ';
+  onOpenQuotes?: () => void;
+  canViewStockAlerts?: boolean;
+  onOpenStockReorder?: () => void;
 }
 
 function synthesizeFittingDescription(
@@ -187,6 +192,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   externalSearchQuery,
   onClearExternalSearch,
   onAddToQuote,
+  quoteDraftCount = 0,
+  quoteDraftMode = 'QUOTE',
+  onOpenQuotes,
+  canViewStockAlerts = false,
+  onOpenStockReorder,
 }) => {
   const decoderIndex = useMemo(
     () => createCatalogueDecoderIndex(catalogue, hazmatStock, gatesReferences, stockItems),
@@ -1345,31 +1355,46 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     }
   };
 
-  const statCards = [
+  const stockAlertCounts = useMemo(() => {
+    let critical = 0;
+    let reorder = 0;
+    for (const item of stockItems) {
+      if (item.stockAlertStatus === 'CRITICAL') critical += 1;
+      else if (item.stockAlertStatus === 'REORDER') reorder += 1;
+    }
+    return { critical, reorder, total: critical + reorder };
+  }, [stockItems]);
+
+  const statCards: Array<{
+    label: string;
+    value: number;
+    scope: 'ALL' | 'FITTINGS' | 'NEEDS_REVIEW';
+  }> = [
     {
       label: 'Total codes',
       value: stats.totalCodes,
-      sub:
-        stats.sampleCount > 0
-          ? `${stats.sampleCount} starter sample · Ready for import`
-          : 'Live Firestore catalogue records',
+      scope: 'ALL',
     },
     {
-      label: 'Missing regular code',
+      label: 'Missing regular',
       value: stats.missingRegularCode,
-      sub: 'Records awaiting standard code mapping',
+      scope: 'NEEDS_REVIEW',
     },
     {
-      label: 'Missing supplier code',
+      label: 'Missing supplier',
       value: stats.missingSupplierCode,
-      sub: 'Records awaiting supplier cross-reference',
+      scope: 'NEEDS_REVIEW',
     },
     {
-      label: 'Added this week',
+      label: 'Added (7d)',
       value: stats.addedThisWeek,
-      sub: 'Created in the past 7 days',
+      scope: 'FITTINGS',
     },
   ];
+
+  const showQuickStrip =
+    (quoteDraftCount > 0 && Boolean(onOpenQuotes)) ||
+    (canViewStockAlerts && stockAlertCounts.total > 0 && Boolean(onOpenStockReorder));
 
   return (
     <div className="space-y-6 min-w-0 w-full">
@@ -1387,8 +1412,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {isAdmin && stats.sampleCount > 0 && (
+        {isAdmin && stats.sampleCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onOpenImportModal()}
@@ -1396,16 +1421,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             >
               Import Catalogue
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onBrowseFittings}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Browse Catalogue
-            <ArrowRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Hero: Single-Code Lookup */}
@@ -1494,27 +1511,68 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         }
       />
 
-      {/* Quiet Catalogue Statistics Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      {/* Clickable Statistics Strip */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
         {statCards.map((card) => (
-          <div
+          <button
             key={card.label}
-            className="bg-surface-1 border border-line border-t-2 border-t-brand-600/50 dark:border-t-brand-400/50 rounded-lg px-4 py-3.5 min-w-0"
+            type="button"
+            onClick={() => onBrowseFittings(card.scope)}
+            className="group text-left bg-surface-1 hover:bg-surface-2/70 border border-line hover:border-brand-600/40 dark:hover:border-brand-400/40 border-t-2 border-t-brand-600/50 dark:border-t-brand-400/50 rounded-lg px-3 py-2.5 sm:px-4 sm:py-3 min-w-0 transition-colors cursor-pointer"
           >
-            <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-              {card.label}
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wide text-text-muted truncate">
+                {card.label}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
-            <div className="mt-1.5 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-text">
+            <div className="mt-1 text-xl sm:text-2xl font-semibold font-mono tabular-nums text-text leading-tight">
               {statsLoading ? (
-                <span className="inline-block w-14 h-7 bg-surface-2 rounded animate-pulse" />
+                <span className="inline-block w-12 h-6 bg-surface-2 rounded animate-pulse" />
               ) : (
                 card.value.toLocaleString()
               )}
             </div>
-            <div className="mt-1 text-xs text-text-muted leading-snug">{card.sub}</div>
-          </div>
+          </button>
         ))}
       </div>
+
+      {/* Compact Resume / Alerts Strip (shown only when actionable items exist) */}
+      {showQuickStrip && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+          {quoteDraftCount > 0 && onOpenQuotes && (
+            <button
+              type="button"
+              onClick={onOpenQuotes}
+              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-surface-1 hover:bg-surface-2/70 border border-line rounded-lg text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ClipboardList className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
+                <span className="text-sm font-medium text-text truncate">
+                  Resume {quoteDraftMode === 'RFQ' ? 'RFQ' : 'Quote'} Draft ({quoteDraftCount})
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-text-muted shrink-0" />
+            </button>
+          )}
+          {canViewStockAlerts && stockAlertCounts.total > 0 && onOpenStockReorder && (
+            <button
+              type="button"
+              onClick={onOpenStockReorder}
+              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/25 hover:bg-amber-100/70 dark:hover:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 rounded-lg text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="text-sm font-medium text-amber-900 dark:text-amber-200 truncate tabular-nums">
+                  {stockAlertCounts.total.toLocaleString()} Stock Alert{stockAlertCounts.total === 1 ? '' : 's'}
+                  {stockAlertCounts.critical > 0 ? ` (${stockAlertCounts.critical} zero)` : ''}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+            </button>
+          )}
+        </div>
+      )}
 
       <OrderBatchDecoderPanel
         orderText={orderText}
