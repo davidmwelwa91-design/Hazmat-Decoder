@@ -556,8 +556,22 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
   svgRef,
 }) => {
   const uid = useId().replace(/:/g, '');
-  const [theme, setTheme] = useState<CombinerDrawingTheme>('BLUEPRINT');
+  const [theme, setTheme] = useState<CombinerDrawingTheme>(() =>
+    typeof document !== 'undefined' && !document.documentElement.classList.contains('dark')
+      ? 'WORKSHOP_LIGHT'
+      : 'BLUEPRINT'
+  );
   const [zoom, setZoom] = useState<number>(1);
+
+  React.useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const next = (e as CustomEvent<'dark' | 'light'>).detail;
+      setTheme(next === 'light' ? 'WORKSHOP_LIGHT' : 'BLUEPRINT');
+    };
+    window.addEventListener('hydraforge-theme-change', onThemeChange);
+    return () => window.removeEventListener('hydraforge-theme-change', onThemeChange);
+  }, []);
+
   const p = useMemo(() => getDraftingPalette(theme), [theme]);
 
   const realParts = useMemo(
@@ -623,12 +637,12 @@ export const FittingCombinationSvg: React.FC<FittingCombinationSvgProps> = ({
           >
             {theme === 'BLUEPRINT' ? (
               <>
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 Print Sheet
               </>
             ) : (
               <>
-                <Moon className="w-3.5 h-3.5 text-brand-400" />
+                <Moon className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                 Dark CAD
               </>
             )}

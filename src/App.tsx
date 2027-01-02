@@ -13,9 +13,11 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   RefreshCw,
   Ruler,
   Settings,
+  Sun,
   Wrench,
   X,
 } from 'lucide-react';
@@ -177,7 +179,7 @@ const EquipmentPartDetailModal = lazyWithRetry(() =>
 
 const LazyPanelFallback = (
   <div className="min-h-[40vh] flex items-center justify-center text-sm text-text-muted">
-    <Loader2 className="w-5 h-5 animate-spin text-brand-400 mr-2" />
+    <Loader2 className="w-5 h-5 animate-spin text-brand-600 dark:text-brand-400 mr-2" />
     <span>Loading view...</span>
   </div>
 );
@@ -194,6 +196,7 @@ type NavTab =
 const APP_LOGO_PATH = '/src/assets/images/hydraforge_logo_1797743639031.jpg';
 const APP_ICON_PATH = '/src/assets/images/hydraforge_icon_1797743641949.jpg';
 const APP_NAME = 'HydraForge';
+const APP_SUBTITLE = 'Parts & Assembly Desk';
 const APP_TAGLINE = 'Engineer. Configure. Connect';
 const APP_DESCRIPTION = 'Intelligent Hydraulic Hose & Fittings Designer';
 
@@ -417,6 +420,35 @@ function computeStartupSyncNeeds(
 function AppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    }
+    return 'dark';
+  });
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      const root = document.documentElement;
+      if (next === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+      try {
+        localStorage.setItem('hydraforge_theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', next === 'dark' ? '#0D0C0B' : '#F6F4EF');
+      }
+      window.dispatchEvent(new CustomEvent('hydraforge-theme-change', { detail: next }));
+      return next;
+    });
+  }, []);
 
   // Auth & RBAC state
   const [authReady, setAuthReady] = useState(false);
@@ -2005,13 +2037,13 @@ function AppShell() {
             />
           </div>
         ) : (
-          <div className="w-10 h-10 rounded-md bg-brand-600/20 border border-brand-500/40 flex items-center justify-center text-brand-400 font-bold text-sm shrink-0">
+          <div className="w-10 h-10 rounded-md bg-brand-600/15 dark:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 flex items-center justify-center text-brand-700 dark:text-brand-400 font-bold text-sm shrink-0">
             HF
           </div>
         )}
         <div className="min-w-0">
           <div className="text-base font-display font-semibold text-text truncate">{APP_NAME}</div>
-          <div className="text-xs text-text-muted truncate mt-0.5">Hazmat fittings desk</div>
+          <div className="text-xs text-text-muted truncate">{APP_SUBTITLE}</div>
         </div>
       </div>
 
@@ -2042,10 +2074,12 @@ function AppShell() {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-brand-400"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-brand-600 dark:bg-brand-400"
                     />
                   )}
-                  <span className={active ? 'text-brand-400' : 'text-text-muted'}>{item.icon}</span>
+                  <span className={active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}>
+                    {item.icon}
+                  </span>
                   <span className="truncate">{item.label}</span>
                 </button>
               );
@@ -2095,11 +2129,11 @@ function AppShell() {
                     className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-text-muted hover:text-text hover:bg-surface-2/60 rounded-md transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-3 min-w-0">
-                      <Flag className="w-4 h-4 text-amber-400 shrink-0" />
+                      <Flag className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span className="truncate">Flagged Log Bank</span>
                     </span>
                     {openFlaggedCount > 0 && (
-                      <span className="font-mono text-xs tabular-nums text-amber-300 shrink-0">
+                      <span className="font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
                         {openFlaggedCount}
                       </span>
                     )}
@@ -2111,8 +2145,37 @@ function AppShell() {
         )}
       </nav>
 
-      {/* Logged-in User Profile at Bottom */}
-      <div className="shrink-0 p-4 border-t border-line">
+      {/* Appearance & Logged-in User Profile at Bottom */}
+      <div className="shrink-0 p-4 border-t border-line space-y-3">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-text-muted">
+            {theme === 'dark' ? (
+              <Moon className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+            ) : (
+              <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            )}
+            <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={theme === 'dark'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+              theme === 'dark'
+                ? 'bg-brand-600 border-brand-500'
+                : 'bg-surface-2 border-line'
+            }`}
+          >
+            <span
+              className={`inline-flex h-4 w-4 transform items-center justify-center rounded-full bg-white shadow-xs transition-transform ${
+                theme === 'dark' ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
         {firebaseUser && userProfile ? (
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
@@ -2135,9 +2198,9 @@ function AppShell() {
                 <div
                   className={`text-xs truncate ${
                     capabilities.isMainAdmin
-                      ? 'text-amber-300 font-medium'
+                      ? 'text-amber-700 dark:text-amber-300 font-medium'
                       : capabilities.isCatalogueAdmin
-                        ? 'text-brand-400'
+                        ? 'text-brand-700 dark:text-brand-400'
                         : 'text-text-muted'
                   }`}
                 >
@@ -2153,7 +2216,7 @@ function AppShell() {
               title="Check for latest updates from Cloud Firestore"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
-                <Cloud className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                <Cloud className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
                 <span className="truncate">
                   {reconcilingCloud
                     ? 'Checking updates...'
@@ -2216,7 +2279,7 @@ function AppShell() {
             {authError && activeTab === 'thread-guide' && (
               <div
                 role="alert"
-                className="p-2.5 bg-red-950/40 border border-red-800/60 rounded-md text-xs text-red-200 leading-snug"
+                className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-xs text-red-800 dark:text-red-200 leading-snug"
               >
                 {authError}
               </div>
@@ -2260,7 +2323,7 @@ function AppShell() {
       </aside>
 
       {/* Mobile / Tablet Compact Header */}
-      <header className="lg:hidden flex items-center justify-between px-4 py-2 bg-surface-1 border-b border-line sticky top-0 z-40">
+      <header className="lg:hidden flex items-center justify-between gap-2 px-4 py-2 bg-surface-1 border-b border-line sticky top-0 z-40">
         <div className="flex items-center gap-2.5 min-w-0">
           {!logoFailed && (
             <div className="w-8 h-8 bg-surface-0 rounded-md border border-line overflow-hidden flex items-center justify-center shrink-0">
@@ -2274,24 +2337,61 @@ function AppShell() {
             </div>
           )}
           <div className="min-w-0">
-            <span className="text-sm font-display font-semibold text-text truncate block leading-tight">
+            <span className="text-base font-display font-semibold text-text truncate block leading-tight">
               {APP_NAME}
             </span>
             <span className="text-xs text-text-muted truncate block leading-tight">
-              Hazmat fittings desk
+              {APP_SUBTITLE}
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((v) => !v)}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="mobile-nav-drawer"
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-text-muted hover:text-text rounded-md hover:bg-surface-2 cursor-pointer shrink-0 transition-colors"
-        >
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={theme === 'dark'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-2 rounded-md hover:bg-surface-2 transition-colors cursor-pointer"
+          >
+            <Sun
+              className={`w-3.5 h-3.5 transition-colors ${
+                theme === 'light' ? 'text-amber-600' : 'text-text-muted'
+              }`}
+              aria-hidden="true"
+            />
+            <span
+              className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
+                theme === 'dark'
+                  ? 'bg-brand-600 border-brand-500'
+                  : 'bg-surface-2 border-line'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                  theme === 'dark' ? 'translate-x-4.5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            <Moon
+              className={`w-3.5 h-3.5 transition-colors ${
+                theme === 'dark' ? 'text-brand-400' : 'text-text-muted'
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-text-muted hover:text-text rounded-md hover:bg-surface-2 cursor-pointer shrink-0 transition-colors"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Slide-Over Drawer */}
@@ -2307,7 +2407,7 @@ function AppShell() {
           <button
             type="button"
             aria-label="Close navigation drawer"
-            className="flex-1 bg-black/75 cursor-pointer"
+            className="flex-1 bg-black/60 dark:bg-black/75 cursor-pointer"
             onClick={() => setMobileMenuOpen(false)}
           />
         </div>
@@ -2321,14 +2421,14 @@ function AppShell() {
       >
         <div className="flex-1 min-w-0 w-full">
           {quotaBanner.active && !quotaBanner.dismissed && (
-            <div className="mb-5 p-4 bg-amber-950/35 border border-amber-700/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1 text-sm text-amber-100">
-                <div className="font-semibold text-amber-300">
+            <div className="mb-5 p-4 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 text-sm text-amber-950 dark:text-amber-100">
+                <div className="font-semibold text-amber-800 dark:text-amber-300">
                   {quotaBanner.reason === 'connection'
                     ? 'Cloud Firestore Unreachable — Running in Cached / Local Mode'
                     : 'Firestore Daily Read Quota Exceeded — Running in Local / Cached Mode'}
                 </div>
-                <p className="text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+                <p className="text-xs sm:text-sm text-amber-900/85 dark:text-amber-200/90 leading-relaxed">
                   {quotaBanner.reason === 'connection'
                     ? 'Unable to reach Cloud Firestore due to a network or connection interruption. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.'
                     : 'Your free-tier Firestore daily read limit (50,000 read units/day) was reached and resets tomorrow. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.'}
@@ -2361,7 +2461,7 @@ function AppShell() {
                   type="button"
                   disabled={statsLoading || reconcilingCloud}
                   onClick={() => void refreshCatalogue(true)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-amber-200 border border-amber-700/50 rounded-md cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-surface-1 dark:bg-surface-2 hover:bg-surface-2 dark:hover:bg-line text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/50 rounded-md cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${statsLoading || reconcilingCloud ? 'animate-spin' : ''}`} />
                   {quotaBanner.reason === 'connection' ? 'Retry Cloud Sync' : 'Retry Sync'}
@@ -2370,7 +2470,7 @@ function AppShell() {
                   type="button"
                   onClick={() => setQuotaBanner((prev) => ({ ...prev, dismissed: true }))}
                   aria-label="Dismiss sync notice"
-                  className="p-1 text-amber-300 hover:text-white cursor-pointer"
+                  className="p-1 text-amber-700 dark:text-amber-300 hover:text-amber-950 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2379,13 +2479,13 @@ function AppShell() {
           )}
 
           {syncError && (
-            <div className="mb-5 p-3.5 bg-red-950/35 border border-red-800/60 rounded-lg flex items-center justify-between gap-3 text-sm text-red-200">
+            <div className="mb-5 p-3.5 bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 rounded-lg flex items-center justify-between gap-3 text-sm text-red-800 dark:text-red-200">
               <span>{syncError}</span>
               <button
                 type="button"
                 onClick={() => setSyncError(null)}
                 aria-label="Dismiss sync error"
-                className="p-1 text-red-300 hover:text-white cursor-pointer shrink-0"
+                className="p-1 text-red-700 dark:text-red-300 hover:text-red-950 dark:hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2393,10 +2493,10 @@ function AppShell() {
           )}
 
           {syncStatus?.active && (
-            <div className="mb-5 p-4 bg-brand-950/30 border border-brand-800/50 rounded-lg space-y-2">
-              <div className="flex items-center justify-between text-sm text-brand-200">
+            <div className="mb-5 p-4 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg space-y-2">
+              <div className="flex items-center justify-between text-sm text-brand-800 dark:text-brand-200">
                 <span className="inline-flex items-center gap-2 font-medium">
-                  <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-brand-600 dark:text-brand-400" />
                   {syncStatus.stage}
                 </span>
                 <span className="font-mono tabular-nums">
@@ -2405,7 +2505,7 @@ function AppShell() {
               </div>
               <div className="h-1.5 w-full bg-surface-2 rounded overflow-hidden">
                 <div
-                  className="h-full bg-brand-500 transition-all"
+                  className="h-full bg-brand-600 dark:bg-brand-500 transition-all"
                   style={{
                     width: `${Math.round((syncStatus.processed / Math.max(1, syncStatus.total)) * 100)}%`,
                   }}
@@ -2427,21 +2527,21 @@ function AppShell() {
                   />
                 </div>
               ) : (
-                <div className="w-16 h-16 rounded-lg bg-brand-600/20 border border-brand-500/40 flex items-center justify-center text-brand-400 font-bold text-xl mb-4">
+                <div className="w-16 h-16 rounded-lg bg-brand-600/15 dark:bg-brand-600/20 border border-brand-600/35 dark:border-brand-500/40 flex items-center justify-center text-brand-700 dark:text-brand-400 font-bold text-xl mb-4">
                   HF
                 </div>
               )}
               <h1 className="text-xl font-display font-semibold text-text tracking-tight">
                 {APP_NAME}
               </h1>
-              <p className="mt-1 text-sm font-medium text-amber-300">
+              <p className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-300">
                 {APP_TAGLINE}
               </p>
               <p className="mt-1 text-xs text-text-muted">
                 {APP_DESCRIPTION}
               </p>
               <div className="mt-5 inline-flex items-center gap-2 text-sm text-text-muted">
-                <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-brand-600 dark:text-brand-400" />
                 <span>Connecting to HydraForge workspace...</span>
               </div>
             </div>
@@ -2463,7 +2563,7 @@ function AppShell() {
               {authError && (
                 <div
                   role="alert"
-                  className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200 break-words"
+                  className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200 break-words"
                 >
                   {authError}
                 </div>
@@ -2507,24 +2607,24 @@ function AppShell() {
                   <h1 className="text-2xl sm:text-3xl font-display font-semibold text-text tracking-tight">
                     {APP_NAME}
                   </h1>
-                  <p className="text-sm font-medium text-amber-300 mt-1">
+                  <p className="text-sm font-medium text-amber-700 dark:text-amber-300 mt-1">
                     {APP_TAGLINE}
                   </p>
                   <p className="text-sm text-text-muted mt-1">
-                    {APP_DESCRIPTION} · Active Client Workspace: <span className="text-text font-medium">Hazmat</span>
+                    {APP_DESCRIPTION}
                   </p>
                 </div>
               </div>
 
               <p className="text-base text-text-muted leading-relaxed">
-                Sign in with your workspace account to configure hydraulic hose assemblies, cross-reference client and OEM stock codes (including Hazmat, Gates, Jachris, and Manuli), decode requisition sheets with AI, and inspect verified thread specifications.
+                Sign in with your workspace account to configure hydraulic hose assemblies, cross-reference OEM &amp; aftermarket stock codes (including Gates, Jachris, Manuli, Caterpillar, and Komatsu), look up machine service parts, decode requisition sheets with AI, and inspect verified thread specifications.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
                 <div className="p-3.5 bg-surface-0 border border-line rounded-md">
                   <div className="text-sm font-semibold text-text">Cross-Reference Lookup</div>
                   <div className="text-sm text-text-muted mt-1">
-                    Translate Item, Regular, Gates, and client stock codes.
+                    Translate Item, Regular, Gates, and OEM stock codes.
                   </div>
                 </div>
                 <div className="p-3.5 bg-surface-0 border border-line rounded-md">
@@ -2544,7 +2644,7 @@ function AppShell() {
               {authError && (
                 <div
                   role="alert"
-                  className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+                  className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200"
                 >
                   {authError}
                 </div>
@@ -2768,10 +2868,12 @@ function AppShell() {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 inset-x-3 h-[2px] rounded-b bg-brand-400"
+                    className="absolute top-0 inset-x-3 h-[2px] rounded-b bg-brand-600 dark:bg-brand-400"
                   />
                 )}
-                <span className={active ? 'text-brand-400' : 'text-text-muted'}>{item.icon}</span>
+                <span className={active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}>
+                  {item.icon}
+                </span>
                 <span className="truncate max-w-full">{item.shortLabel}</span>
               </button>
             );

@@ -57,7 +57,7 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -115,7 +115,7 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
                 key={opt.id}
                 className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
                   active
-                    ? 'bg-brand-950/35 border-brand-400/70'
+                    ? 'bg-brand-50 dark:bg-brand-950/35 border-brand-600/70 dark:border-brand-400/70'
                     : 'bg-surface-0 border-line hover:border-text-muted/50'
                 }`}
               >
@@ -130,7 +130,7 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-text">{opt.title}</span>
                     {statsForOpt && (
-                      <span className="text-xs font-mono tabular-nums text-brand-300">
+                      <span className="text-xs font-mono tabular-nums text-brand-700 dark:text-brand-300">
                         {statsForOpt.priced}/{aiResults.length} priced · Est. {statsForOpt.total.toFixed(2)}
                       </span>
                     )}
@@ -148,7 +148,7 @@ export const ExportPricingModal: React.FC<ExportPricingModalProps> = ({
             <button
               type="button"
               onClick={onOpenHazmatPrices}
-              className="text-brand-400 hover:underline font-medium shrink-0 cursor-pointer"
+              className="text-brand-700 dark:text-brand-400 hover:underline font-medium shrink-0 cursor-pointer"
             >
               Open Hazmat Prices
             </button>

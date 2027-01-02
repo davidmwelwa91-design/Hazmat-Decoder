@@ -277,7 +277,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -293,7 +293,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
         {/* Header */}
         <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3 bg-surface-0">
           <div className="flex items-center gap-3">
-            <Database className="w-5 h-5 text-brand-400" />
+            <Database className="w-5 h-5 text-brand-600 dark:text-brand-400" />
             <div>
               <h2 id="data-layer-admin-title" className="text-base font-bold text-text">Versioned Data Layer &amp; Policy Admin</h2>
               <p className="text-xs text-text-muted font-mono tabular-nums">
@@ -308,7 +308,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               onClick={() => fileRef.current?.click()}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5 text-brand-400" />
+              <Upload className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
               Import JSON
             </button>
             <button
@@ -316,7 +316,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               onClick={handleExportJson}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
+              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               Export JSON
             </button>
             <button
@@ -327,7 +327,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+              <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               Reset Sample
             </button>
             <button
@@ -343,17 +343,17 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
 
         {/* Sample Data Notice */}
         {sampleActive && (
-          <div className="px-5 py-2.5 bg-amber-950/60 border-b border-amber-700/50 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+          <div className="px-5 py-2.5 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-700/50 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
-                <strong>Sample data, not for production:</strong> Records marked <code className="px-1 py-0.5 bg-amber-900/60 rounded">source: &quot;PLACEHOLDER&quot;</code> are illustrative seed entries only. Load verified manufacturer datasheets before production workshop release.
+                <strong>Sample data, not for production:</strong> Records marked <code className="px-1 py-0.5 bg-amber-100 dark:bg-amber-900/60 rounded">source: &quot;PLACEHOLDER&quot;</code> are illustrative seed entries only. Load verified manufacturer datasheets before production workshop release.
               </span>
             </div>
             <button
               type="button"
               onClick={handleRetireAllPlaceholders}
-              className="px-2.5 py-1 rounded-lg bg-amber-800/70 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
             >
               Retire All Placeholders
             </button>
@@ -377,7 +377,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               onClick={() => setActiveTab(id)}
               className={`px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors cursor-pointer ${
                 activeTab === id
-                  ? 'border-brand-400 text-text bg-surface-1'
+                  ? 'border-brand-600 dark:border-brand-400 text-text bg-surface-1'
                   : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
@@ -389,14 +389,14 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-700 text-xs text-rose-200 flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-700 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
           {infoMsg && (
-            <div className="p-3 rounded-lg bg-emerald-950/60 border border-emerald-700 text-xs text-emerald-200 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>{infoMsg}</span>
             </div>
           )}
@@ -404,7 +404,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
           {activeTab === 'hoses' && (
             <div className="space-y-4">
               <form onSubmit={handleAddHose} className="p-4 rounded-lg bg-surface-0 border border-line grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-                <div className="col-span-full font-semibold text-brand-300 flex items-center gap-1.5">
+                <div className="col-span-full font-semibold text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
                   <Plus className="w-3.5 h-3.5" /> Add Verified Hose Record
                 </div>
                 <div className="space-y-1">
@@ -460,7 +460,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                         <td className="p-2.5 text-text">{h.standard} · -{h.dashSize}</td>
                         <td className="p-2.5 font-mono tabular-nums text-text">{h.workingPressureBar} / {h.burstPressureBar}</td>
                         <td className="p-2.5">
-                          <span className={`px-1.5 py-0.5 rounded font-mono text-xs mr-1.5 ${h.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
+                          <span className={`px-1.5 py-0.5 rounded font-mono text-xs mr-1.5 ${h.source === 'PLACEHOLDER' ? 'bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200' : 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'}`}>
                             {h.source}
                           </span>
                           <span className="text-text-muted">{h.sourceDoc}</span>
@@ -502,7 +502,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                       <td className="p-2.5 text-text">{f.connection.standard} · {f.connection.threadSize} · {f.connection.gender}</td>
                       <td className="p-2.5 font-mono tabular-nums text-text">-{f.hoseDash || f.connection.dashSize} · {f.ratedPressureBar} bar · ded {f.deductionMm}mm</td>
                       <td className="p-2.5">
-                        <span className={`px-1.5 py-0.5 rounded font-mono text-xs ${f.source === 'PLACEHOLDER' ? 'bg-amber-900/70 text-amber-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
+                        <span className={`px-1.5 py-0.5 rounded font-mono text-xs ${f.source === 'PLACEHOLDER' ? 'bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200' : 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'}`}>
                           {f.source}
                         </span>
                       </td>
@@ -581,7 +581,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                         <td className="p-2.5 font-mono text-text">{c.hoseId}</td>
                         <td className="p-2.5 font-mono text-text">{c.fittingId}</td>
                         <td className="p-2.5 font-mono text-text-muted">{c.ferruleId || '—'}</td>
-                        <td className="p-2.5 font-mono tabular-nums font-semibold text-emerald-300">{c.assemblyRatedPressureBar} bar</td>
+                        <td className="p-2.5 font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300">{c.assemblyRatedPressureBar} bar</td>
                         <td className="p-2.5 text-text">{c.source} · <span className="text-text-muted">{c.sourceDoc}</span></td>
                         <td className="p-2.5">
                           <button type="button" onClick={() => handleToggleRetire('approvedCombos', c.id)} className="px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer">
@@ -660,7 +660,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
                       <tr key={c.id} className={c.retired ? 'opacity-45' : ''}>
                         <td className="p-2.5 font-mono text-text">{c.hoseId} + {c.fittingId} ({c.ferruleId || '—'})</td>
                         <td className="p-2.5 text-text">{c.dieSet} · {c.machine}</td>
-                        <td className="p-2.5 font-mono tabular-nums font-semibold text-amber-300">{c.crimpDiameterMm} ± {c.tolMm} mm</td>
+                        <td className="p-2.5 font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-300">{c.crimpDiameterMm} ± {c.tolMm} mm</td>
                         <td className="p-2.5 text-text">{c.source} · <span className="text-text-muted">{c.sourceDoc}</span></td>
                         <td className="p-2.5">
                           <button type="button" onClick={() => handleToggleRetire('crimpSpecs', c.id)} className="px-2 py-1 rounded bg-surface-2 hover:border-text-muted/50 border border-line text-text cursor-pointer">
@@ -680,7 +680,7 @@ export const DataLayerAdminModal: React.FC<DataLayerAdminModalProps> = ({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-bold text-text flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-brand-400" />
+                    <Lock className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                     approved_combinations_only Policy
                   </h3>
                   <p className="text-xs text-text-muted mt-1">

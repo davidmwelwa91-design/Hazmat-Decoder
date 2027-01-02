@@ -118,32 +118,32 @@ function getStatusDisplay(status: string): {
   switch (status) {
     case 'CRITICAL':
       return {
-        textClass: 'text-red-400',
+        textClass: 'text-red-700 dark:text-red-400',
         icon: <AlertOctagon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     case 'REORDER':
       return {
-        textClass: 'text-amber-300',
+        textClass: 'text-amber-700 dark:text-amber-300',
         icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     case 'LOW STOCK':
       return {
-        textClass: 'text-amber-400',
+        textClass: 'text-amber-700 dark:text-amber-400',
         icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     case 'ADEQUATE':
       return {
-        textClass: 'text-emerald-400',
+        textClass: 'text-emerald-700 dark:text-emerald-400',
         icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     case 'FAST MOVER':
       return {
-        textClass: 'text-brand-400',
+        textClass: 'text-brand-700 dark:text-brand-400',
         icon: <Flame className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     case 'REVIEW':
       return {
-        textClass: 'text-amber-300',
+        textClass: 'text-amber-700 dark:text-amber-300',
         icon: <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       };
     default:
@@ -543,10 +543,10 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
       {(errorMessage || actionError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-red-950/40 border border-red-800/70 rounded-lg text-sm text-red-200"
+          className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-lg text-sm text-red-800 dark:text-red-200"
         >
           <div className="flex items-start gap-2.5 min-w-0">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{actionError || errorMessage}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -565,7 +565,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                 type="button"
                 onClick={() => setActionError(null)}
                 aria-label="Dismiss catalogue error"
-                className="p-1.5 text-red-300 hover:text-white rounded-md cursor-pointer"
+                className="p-1.5 text-red-700 dark:text-red-300 hover:text-red-950 dark:hover:text-white rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -603,14 +603,14 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
               }}
               className={`min-h-[44px] px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'border-brand-400 text-text'
+                  ? 'border-brand-600 dark:border-brand-400 text-text'
                   : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`ml-2 font-mono text-xs tabular-nums ${
-                  active ? 'text-brand-400' : 'text-text-muted'
+                  active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'
                 }`}
               >
                 {tab.count.toLocaleString()}
@@ -735,7 +735,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
             <button
               type="button"
               onClick={resetFilters}
-              className="text-sm font-medium text-brand-400 hover:text-brand-300 cursor-pointer"
+              className="text-sm font-medium text-brand-700 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 cursor-pointer"
             >
               Reset filters
             </button>
@@ -913,7 +913,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                         <div className="flex items-center gap-2 whitespace-nowrap">
                           <span
                             className={`font-mono font-medium ${
-                              row.jachrisCode ? 'text-brand-400' : 'text-brand-300'
+                              row.jachrisCode ? 'text-brand-700 dark:text-brand-400' : 'text-brand-700 dark:text-brand-300'
                             }`}
                           >
                             {row.primaryCode}
@@ -956,7 +956,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                           code: row.primaryCode || row.supplierItemCode || row.gatesCode || row.regularCode,
                           description: row.description,
                         }).isJumpSize && (
-                          <div className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 mt-0.5">
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300 mt-0.5">
                             <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                             <span>Jump size</span>
                           </div>
@@ -991,7 +991,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                           {canViewFastMovers &&
                             row.fastMoverStatus === 'FAST MOVER' &&
                             statusLabel !== 'FAST MOVER' && (
-                              <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-400">
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-400">
                                 <Flame className="w-3 h-3 shrink-0" aria-hidden="true" />
                                 <span>FAST MOVER</span>
                               </span>
@@ -1024,7 +1024,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                                   ? `Classify or map stock codes for ${row.primaryCode}`
                                   : `Inspect stock item ${row.primaryCode}`
                               }
-                              className="p-2 text-text-muted hover:text-brand-300 hover:bg-surface-2 rounded-md cursor-pointer"
+                              className="p-2 text-text-muted hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-2 rounded-md cursor-pointer"
                               title={isAdmin ? 'Classify / map stock codes' : 'Inspect stock item'}
                             >
                               <SlidersHorizontal className="w-4 h-4" />
@@ -1036,7 +1036,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                                 type="button"
                                 onClick={() => onEditFitting(row.fitting!)}
                                 aria-label={`Edit fitting ${row.primaryCode}`}
-                                className="p-2 text-text-muted hover:text-brand-400 hover:bg-surface-2 rounded-md cursor-pointer"
+                                className="p-2 text-text-muted hover:text-brand-700 dark:hover:text-brand-400 hover:bg-surface-2 rounded-md cursor-pointer"
                                 title="Edit fitting"
                               >
                                 <Edit2 className="w-4 h-4" />
@@ -1065,7 +1065,7 @@ export const FittingsCatalogue: React.FC<FittingsCatalogueProps> = ({
                                     type="button"
                                     onClick={() => setConfirmDeleteId(row.fitting!.id)}
                                     aria-label={`Delete fitting ${row.primaryCode}`}
-                                    className="p-2 text-red-400/80 hover:text-red-300 hover:bg-red-950/40 rounded-md cursor-pointer"
+                                    className="p-2 text-red-600/80 dark:text-red-400/80 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-md cursor-pointer"
                                     title="Delete fitting"
                                   >
                                     <Trash2 className="w-4 h-4" />

@@ -136,7 +136,7 @@ export const EquipmentPartFormModal: React.FC<EquipmentPartFormModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="eqp-form-title"
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-2xl bg-surface-1 border border-line rounded-lg overflow-hidden max-h-[92vh] flex flex-col">
         <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-4">
@@ -155,7 +155,7 @@ export const EquipmentPartFormModal: React.FC<EquipmentPartFormModalProps> = ({
 
         <form onSubmit={(e) => void handleSave(e)} className="p-5 overflow-y-auto space-y-4">
           {error && (
-            <div className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200">
+            <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200">
               {error}
             </div>
           )}

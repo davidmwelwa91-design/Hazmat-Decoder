@@ -128,12 +128,12 @@ function SingleEndChainColumn({
           </span>
         </div>
         {allInterfacesPass ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="w-3.5 h-3.5" />
             Verified
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-300">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
             <AlertTriangle className="w-3.5 h-3.5" />
             Check Interface
           </span>
@@ -142,8 +142,8 @@ function SingleEndChainColumn({
 
       {/* Quick port resolution bar when port is unspecified */}
       {needsPortConfirm && (
-        <div className="p-3 bg-amber-950/30 border border-amber-700/50 rounded-lg space-y-2">
-          <div className="text-xs font-semibold text-amber-300">
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 rounded-lg space-y-2">
+          <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
             Unspecified Port Standard — Select Verified Port Geometry to Unlock Chain:
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -183,7 +183,7 @@ function SingleEndChainColumn({
               <div className="p-3 bg-surface-0 border border-line rounded-lg space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-mono text-brand-300">
+                    <div className="text-xs font-mono text-brand-700 dark:text-brand-300">
                       {formatNodeKind(node.kind)} · {node.partNumber}
                     </div>
                     <div className="text-sm font-medium text-text truncate">{node.label}</div>
@@ -192,9 +192,9 @@ function SingleEndChainColumn({
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-mono font-semibold rounded border ${
                         node.stockMatch.availabilityStatus === 'IN STOCK'
-                          ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/50'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/50'
                           : node.stockMatch.availabilityStatus === 'LOW STOCK'
-                            ? 'bg-amber-950/60 text-amber-300 border-amber-700/50'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-700/50'
                             : 'bg-surface-2 text-text-muted border-line'
                       }`}
                     >
@@ -215,7 +215,7 @@ function SingleEndChainColumn({
                           if (!match) return;
                           onChangeAdapters(effectiveAdapterIds.filter((id, i) => !(id === match.id && i === index - 1)));
                         }}
-                        className="p-2 sm:p-1 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-md text-text-muted hover:text-red-400 hover:bg-red-950/30 cursor-pointer transition-colors"
+                        className="p-2 sm:p-1 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-md text-text-muted hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer transition-colors"
                         title="Remove adapter node"
                         aria-label={`Remove ${node.partNumber} adapter`}
                       >
@@ -239,19 +239,19 @@ function SingleEndChainColumn({
                   <ArrowDown
                     className={`w-4 h-4 shrink-0 ${
                       check.severity === 'GREEN'
-                        ? 'text-emerald-400'
+                        ? 'text-emerald-600 dark:text-emerald-400'
                         : check.severity === 'AMBER'
-                          ? 'text-amber-400'
-                          : 'text-rose-400'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
                     }`}
                   />
                   <div
                     className={`flex-1 px-2.5 py-1.5 text-xs rounded border ${
                       check.severity === 'GREEN'
-                        ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-200'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200'
                         : check.severity === 'AMBER'
-                          ? 'bg-amber-950/30 border-amber-800/50 text-amber-200'
-                          : 'bg-rose-950/35 border-rose-800/60 text-rose-200'
+                          ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200'
+                          : 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200'
                     }`}
                   >
                     {check.reason}
@@ -266,15 +266,15 @@ function SingleEndChainColumn({
         <div
           className={`px-3 py-2.5 rounded-lg border flex items-center justify-between gap-2 ${
             allInterfacesPass
-              ? 'bg-emerald-950/20 border-emerald-800/50 text-emerald-200'
-              : 'bg-rose-950/20 border-rose-800/50 text-rose-200'
+              ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-200'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-medium">
             {allInterfacesPass ? (
-              <Unlock className="w-4 h-4 text-emerald-400" />
+              <Unlock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <Lock className="w-4 h-4 text-rose-400" />
+              <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400" />
             )}
             <span>End {end} Hose Termination</span>
           </div>
@@ -361,7 +361,7 @@ export const ChainBuilderPanel: React.FC<ChainBuilderPanelProps> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-brand-400 shrink-0" />
+          <ShieldAlert className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
           <h3 className="text-sm font-semibold text-text">
             Connection Chain &amp; Adapter Verifier
           </h3>
@@ -376,7 +376,7 @@ export const ChainBuilderPanel: React.FC<ChainBuilderPanelProps> = ({
               onClick={onOpenThreadGauge}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-surface-2 hover:border-text-muted/50 text-text border border-line rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Ruler className="w-3.5 h-3.5 text-amber-400" />
+              <Ruler className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               Thread Caliper Sheet
             </button>
           )}

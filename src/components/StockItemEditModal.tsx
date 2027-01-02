@@ -89,7 +89,7 @@ export const StockItemEditModal: React.FC<StockItemEditModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -143,7 +143,7 @@ export const StockItemEditModal: React.FC<StockItemEditModalProps> = ({
             </div>
             <div>
               <div className="text-xs text-text-muted">Replenishment</div>
-              <div className="font-mono text-amber-300 tabular-nums mt-0.5">
+              <div className="font-mono text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">
                 {item.recommendedReplenishment !== null && item.recommendedReplenishment > 0
                   ? `+${item.recommendedReplenishment} units`
                   : item.stockAlertStatus}
@@ -152,20 +152,20 @@ export const StockItemEditModal: React.FC<StockItemEditModalProps> = ({
           </div>
 
           {item.reviewReason && (
-            <div className="flex items-start gap-2 p-3 bg-amber-950/30 border border-amber-800/50 rounded-md text-xs text-amber-200">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md text-xs text-amber-900 dark:text-amber-200">
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>Review Flag: {item.reviewReason}</span>
             </div>
           )}
 
           {saveError && (
-            <div role="alert" className="p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200">
+            <div role="alert" className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200">
               {saveError}
             </div>
           )}
           {saveSuccess && (
-            <div className="flex items-center gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-sm text-emerald-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-sm text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <span>{saveSuccess}</span>
             </div>
           )}

@@ -1375,7 +1375,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => onOpenImportModal()}
-              className="min-h-[44px] px-3.5 py-2 text-sm font-medium text-amber-300 bg-amber-950/30 hover:bg-amber-950/50 border border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Import Softr Catalogue
             </button>
@@ -1386,7 +1386,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-text bg-surface-2 hover:bg-line border border-line rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Browse Catalogue
-            <ArrowRight className="w-4 h-4 text-brand-400" />
+            <ArrowRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
           </button>
         </div>
       </div>
@@ -1417,7 +1417,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         {statCards.map((card) => (
           <div
             key={card.label}
-            className="bg-surface-1 border border-line border-t-2 border-t-brand-400/50 rounded-lg px-4 py-3.5 min-w-0"
+            className="bg-surface-1 border border-line border-t-2 border-t-brand-600/50 dark:border-t-brand-400/50 rounded-lg px-4 py-3.5 min-w-0"
           >
             <div className="text-xs font-semibold uppercase tracking-wider text-text-muted">
               {card.label}

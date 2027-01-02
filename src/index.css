@@ -1,18 +1,19 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Semantic workshop tokens */
-  --color-surface-0: #0D0C0B;
-  --color-surface-1: #1A1917;
-  --color-surface-2: #22211E;
-  --color-line: #2E2C28;
-  --color-text: #EEEBE6;
-  --color-text-muted: #A09B92;
-  --color-brand: #4FC9B6;
+  /* Semantic workshop tokens (Light mode defaults, overridden by html.dark) */
+  --color-surface-0: #F6F4EF;
+  --color-surface-1: #FFFFFF;
+  --color-surface-2: #ECE8DF;
+  --color-line: #DCD7CC;
+  --color-text: #171614;
+  --color-text-muted: #5C574E;
+  --color-brand: #0F7D6F;
 
   /* Brand teal scale */
   --color-brand-50: #ECFCFA;
@@ -56,14 +57,40 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
     font-size: 16px;
+    --color-surface-0: #F6F4EF;
+    --color-surface-1: #FFFFFF;
+    --color-surface-2: #ECE8DF;
+    --color-line: #DCD7CC;
+    --color-text: #171614;
+    --color-text-muted: #5C574E;
+    --color-brand: #0F7D6F;
+    --scrollbar-track: #ECE8DF;
+    --scrollbar-thumb: #C9C3B8;
+    --scrollbar-thumb-hover: #A09B92;
+    --focus-ring: #0F7D6F;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --color-surface-0: #0D0C0B;
+    --color-surface-1: #1A1917;
+    --color-surface-2: #22211E;
+    --color-line: #2E2C28;
+    --color-text: #EEEBE6;
+    --color-text-muted: #A09B92;
+    --color-brand: #4FC9B6;
+    --scrollbar-track: #0D0C0B;
+    --scrollbar-thumb: #2E2C28;
+    --scrollbar-thumb-hover: #46433D;
+    --focus-ring: #4FC9B6;
   }
 
   html {
     font-size: 16px;
     scrollbar-width: thin;
-    scrollbar-color: #2E2C28 #0D0C0B;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 
   body {
@@ -73,6 +100,7 @@
     background-color: var(--color-surface-0);
     color: var(--color-text);
     overflow-x: hidden;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
@@ -97,7 +125,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #4FC9B6;
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
@@ -122,15 +150,15 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0D0C0B;
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2E2C28;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
-  border: 2px solid #0D0C0B;
+  border: 2px solid var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #46433D;
+  background: var(--scrollbar-thumb-hover);
 }

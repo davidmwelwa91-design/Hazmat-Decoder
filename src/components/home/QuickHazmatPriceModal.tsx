@@ -41,7 +41,7 @@ export const QuickHazmatPriceModal: React.FC<QuickHazmatPriceModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <form
@@ -69,7 +69,7 @@ export const QuickHazmatPriceModal: React.FC<QuickHazmatPriceModalProps> = ({
         </div>
 
         {error && (
-          <div role="alert" className="p-2.5 bg-red-950/40 border border-red-800/60 rounded-md text-xs text-red-200">
+          <div role="alert" className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-xs text-red-800 dark:text-red-200">
             {error}
           </div>
         )}

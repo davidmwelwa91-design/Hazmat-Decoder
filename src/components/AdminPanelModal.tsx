@@ -78,9 +78,9 @@ const ROLE_OPTIONS: UserRole[] = ['main_admin', 'admin', 'user'];
 function getRoleBadgeClass(role: UserRole): string {
   switch (role) {
     case 'main_admin':
-      return 'text-amber-300 font-semibold';
+      return 'text-amber-700 dark:text-amber-300 font-semibold';
     case 'admin':
-      return 'text-brand-400 font-medium';
+      return 'text-brand-700 dark:text-brand-400 font-medium';
     default:
       return 'text-text-muted';
   }
@@ -324,7 +324,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -338,7 +338,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       >
         <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Shield className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
+            <Shield className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2 id="admin-panel-title" className="text-xl font-display font-semibold text-text">
                 Administration &amp; Access Control
@@ -360,8 +360,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
         {!isMainAdmin ? (
           <div className="p-6 sm:p-8 flex flex-col items-center text-center space-y-3">
-            <div className="w-11 h-11 rounded-lg bg-amber-950/50 border border-amber-800/60 flex items-center justify-center">
-              <Lock className="w-5 h-5 text-amber-400" aria-hidden="true" />
+            <div className="w-11 h-11 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             </div>
             <h3 className="text-lg font-semibold text-text">Main Admin Access Required</h3>
             <p className="text-sm text-text-muted max-w-md">
@@ -382,7 +382,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onClick={() => setTab('users')}
                 className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'users'
-                    ? 'border-brand-400 text-text'
+                    ? 'border-brand-600 dark:border-brand-400 text-text'
                     : 'border-transparent text-text-muted hover:text-text'
                 }`}
               >
@@ -396,11 +396,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onClick={() => setTab('flagged-logs')}
                 className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'flagged-logs'
-                    ? 'border-brand-400 text-text'
+                    ? 'border-brand-600 dark:border-brand-400 text-text'
                     : 'border-transparent text-text-muted hover:text-text'
                 }`}
               >
-                <Flag className="w-4 h-4 text-amber-400" />
+                <Flag className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 Flagged Log Bank
               </button>
               <button
@@ -410,7 +410,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onClick={() => setTab('fast-movers')}
                 className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'fast-movers'
-                    ? 'border-brand-400 text-text'
+                    ? 'border-brand-600 dark:border-brand-400 text-text'
                     : 'border-transparent text-text-muted hover:text-text'
                 }`}
               >
@@ -424,7 +424,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onClick={() => setTab('settings')}
                 className={`min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'settings'
-                    ? 'border-brand-400 text-text'
+                    ? 'border-brand-600 dark:border-brand-400 text-text'
                     : 'border-transparent text-text-muted hover:text-text'
                 }`}
               >
@@ -437,7 +437,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onClick={() => setTab('backend')}
                 className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === 'backend'
-                    ? 'border-brand-400 text-text'
+                    ? 'border-brand-600 dark:border-brand-400 text-text'
                     : 'border-transparent text-text-muted hover:text-text'
                 }`}
               >
@@ -450,10 +450,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               {error && (
                 <div
                   role="alert"
-                  className="flex flex-wrap items-center justify-between gap-2 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-xs text-red-200"
+                  className="flex flex-wrap items-center justify-between gap-2 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-xs text-red-800 dark:text-red-200"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                   {tab === 'users' && (
@@ -470,8 +470,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               )}
 
               {statusMessage && (
-                <div className="flex items-center gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <div className="flex items-center gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   <span>{statusMessage}</span>
                 </div>
               )}
@@ -560,7 +560,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 <td className="px-4 py-3 text-sm whitespace-nowrap">
                                   <span
                                     className={`inline-flex items-center gap-1.5 ${
-                                      u.status === 'active' ? 'text-emerald-400' : 'text-red-400'
+                                      u.status === 'active'
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-red-700 dark:text-red-400'
                                     }`}
                                   >
                                     {u.status === 'active' ? (
@@ -592,8 +594,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       onClick={() => void handleStatusToggle(u)}
                                       className={`px-2.5 py-1.5 text-xs rounded-md border disabled:opacity-40 cursor-pointer ${
                                         u.status === 'active'
-                                          ? 'text-red-300 bg-surface-2 hover:bg-red-950/40 border-red-900/50'
-                                          : 'text-emerald-300 bg-surface-2 hover:bg-emerald-950/40 border-emerald-800/60'
+                                          ? 'text-red-700 dark:text-red-300 bg-surface-2 hover:bg-red-50 dark:hover:bg-red-950/40 border-red-200 dark:border-red-900/50'
+                                          : 'text-emerald-700 dark:text-emerald-300 bg-surface-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
                                       }`}
                                     >
                                       {u.status === 'active' ? 'Disable' : 'Activate'}
@@ -795,7 +797,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm text-text">
-                      <Server className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                      <Server className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                       <span>Server Runtime &amp; Core Security Architecture</span>
                     </div>
                     <button
@@ -853,7 +855,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           <div className="text-text-muted">Gemini API</div>
                           <div
                             className={`mt-1 inline-flex items-center gap-1 font-medium ${
-                              systemOverview.geminiConfigured ? 'text-emerald-400' : 'text-red-400'
+                              systemOverview.geminiConfigured
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-red-700 dark:text-red-400'
                             }`}
                           >
                             {systemOverview.geminiConfigured ? (
@@ -876,7 +880,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         <div className="p-3 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Verified Session</div>
                           <div
-                            className="mt-1 font-mono text-amber-300 truncate"
+                            className="mt-1 font-mono text-amber-700 dark:text-amber-300 truncate"
                             title={systemOverview.verifiedEmail}
                           >
                             {systemOverview.verifiedEmail}
@@ -896,7 +900,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               className="px-3.5 py-2 flex items-center justify-between gap-3"
                             >
                               <div className="flex items-center gap-2.5 font-mono">
-                                <span className="text-brand-400 font-semibold w-10">{ep.method}</span>
+                                <span className="text-brand-700 dark:text-brand-400 font-semibold w-10">{ep.method}</span>
                                 <span className="text-text">{ep.path}</span>
                               </div>
                               <span className="text-text-muted">{ep.access}</span>

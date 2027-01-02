@@ -102,15 +102,15 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
       role="dialog"
       aria-modal="true"
       aria-labelledby="eqp-detail-title"
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-2xl bg-surface-1 border border-line rounded-lg overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-line flex items-start justify-between gap-4 bg-surface-1">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-text-muted">
-              <Wrench className="w-3.5 h-3.5 text-brand-400 shrink-0" />
-              <span className="text-brand-400">
+              <Wrench className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+              <span className="text-brand-700 dark:text-brand-400">
                 {record.equipmentMake} {record.machineSeries || record.equipmentModel}
               </span>
               <span aria-hidden="true">·</span>
@@ -156,8 +156,8 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                   >
                     {copiedKey === 'pn' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-300">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
                       </>
                     ) : (
                       <>
@@ -173,18 +173,18 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                   {record.partNumber}
                 </div>
               ) : matchedKitSpec ? (
-                <div className="flex items-center gap-2 text-xs text-brand-300 pt-1">
+                <div className="flex items-center gap-2 text-xs text-brand-700 dark:text-brand-300 pt-1">
                   <PackageCheck className="w-4 h-4 shrink-0" />
                   <span>
                     Multi-item {matchedKitSpec.intervalHours} HR kit ({resolvedKitItems.length} parts listed below)
                   </span>
                 </div>
               ) : (
-                <div className="flex items-start gap-2 text-xs text-amber-300 bg-amber-950/30 border border-amber-800/50 rounded p-2.5">
+                <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded p-2.5">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     Order using ERP Item Code{' '}
-                    <span className="font-mono font-semibold text-amber-200">{record.itemCode}</span> and full specification.
+                    <span className="font-mono font-semibold text-amber-900 dark:text-amber-200">{record.itemCode}</span> and full specification.
                   </span>
                 </div>
               )}
@@ -201,8 +201,8 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                   >
                     {copiedKey === 'itemCode' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-300">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
                       </>
                     ) : (
                       <>
@@ -213,7 +213,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                   </button>
                 )}
               </div>
-              <div className="font-mono text-xl font-bold text-brand-400 tabular-nums tracking-tight break-all">
+              <div className="font-mono text-xl font-bold text-brand-700 dark:text-brand-400 tabular-nums tracking-tight break-all">
                 {record.itemCode || '—'}
               </div>
               <div className="text-xs text-text-muted">
@@ -238,7 +238,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                   >
                     <span>{alt}</span>
                     {copiedKey === `alt_${alt}` ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
                       <Copy className="w-3 h-3 text-text-muted" />
                     )}
@@ -257,11 +257,11 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
               <button
                 type="button"
                 onClick={() => void handleCopy('rfq', rfqSummaryLine)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:text-brand-300 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 cursor-pointer"
               >
                 {copiedKey === 'rfq' ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>Copied RFQ Line</span>
                   </>
                 ) : (
@@ -294,7 +294,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                 >
                   {copiedKey === 'kit_bom' ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>Copied Kit List</span>
                     </>
                   ) : (
@@ -341,7 +341,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                             >
                               <span>{item.partNumber}</span>
                               {copiedKey === `kit_pn_${item.id}` ? (
-                                <Check className="w-3 h-3 text-emerald-400" />
+                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                               ) : (
                                 <Copy className="w-3 h-3 text-text-muted" />
                               )}
@@ -350,7 +350,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                               <button
                                 type="button"
                                 onClick={() => onSelectPart(item.matchedPart!)}
-                                className="px-2 py-1 bg-brand-600/15 hover:bg-brand-600/25 border border-brand-500/40 rounded font-mono text-brand-300 cursor-pointer"
+                                className="px-2 py-1 bg-brand-600/15 hover:bg-brand-600/25 border border-brand-600/35 dark:border-brand-500/40 rounded font-mono text-brand-700 dark:text-brand-300 cursor-pointer"
                                 title="Open registered catalogue item"
                               >
                                 ERP {item.matchedPart.itemCode}
@@ -406,7 +406,7 @@ export const EquipmentPartDetailModal: React.FC<EquipmentPartDetailModalProps> =
                 type="button"
                 disabled={deleting}
                 onClick={() => void handleDelete()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-300 hover:text-red-200 bg-red-950/30 hover:bg-red-950/60 border border-red-800/60 rounded-md cursor-pointer transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-300 hover:text-red-800 dark:hover:text-red-200 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 border border-red-200 dark:border-red-800/60 rounded-md cursor-pointer transition-colors disabled:opacity-50"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>{deleting ? 'Deleting...' : 'Delete'}</span>

@@ -487,7 +487,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 setSyncingSeed(true);
                 void onSyncDefaultKomatsu().finally(() => setSyncingSeed(false));
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-600/50 rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium bg-amber-100 dark:bg-amber-600/20 hover:bg-amber-200 dark:hover:bg-amber-600/30 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-600/50 rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {syncingSeed ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -600,13 +600,13 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
           </div>
 
           {importErrorMsg && (
-            <div className="p-2.5 bg-red-950/35 border border-red-800/60 rounded text-xs text-red-200">
+            <div className="p-2.5 bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-800 dark:text-red-200">
               {importErrorMsg}
             </div>
           )}
           {importResultMsg && (
-            <div className="p-2.5 bg-emerald-950/35 border border-emerald-800/60 rounded text-xs text-emerald-200 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 rounded text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span>{importResultMsg}</span>
             </div>
           )}
@@ -616,7 +616,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
               <div className="text-xs text-text-muted space-y-0.5">
                 <div className="text-sm font-medium text-text">
                   Ready to import{' '}
-                  <span className="font-mono text-brand-400 tabular-nums">
+                  <span className="font-mono text-brand-700 dark:text-brand-400 tabular-nums">
                     {importPreview.items.length}
                   </span>{' '}
                   items from <span className="font-mono">{importPreview.fileName}</span>
@@ -672,7 +672,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                 : 'text-text-muted hover:text-text'
             }`}
           >
-            <PackageCheck className="w-4 h-4 text-brand-400" />
+            <PackageCheck className="w-4 h-4 text-brand-600 dark:text-brand-400" />
             <span>Service Kits</span>
           </button>
         </div>
@@ -701,7 +701,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
 
       {/* Error State */}
       {errorMessage && (
-        <div className="p-3.5 bg-red-950/35 border border-red-800/60 rounded-lg flex items-center justify-between gap-3 text-sm text-red-200">
+        <div className="p-3.5 bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 rounded-lg flex items-center justify-between gap-3 text-sm text-red-800 dark:text-red-200">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
@@ -710,7 +710,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
             <button
               type="button"
               onClick={onRetry}
-              className="px-3 py-1.5 text-xs font-medium bg-red-900/50 hover:bg-red-900/80 border border-red-700 rounded cursor-pointer"
+              className="px-3 py-1.5 text-xs font-medium bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-900/80 border border-red-300 dark:border-red-700 text-red-900 dark:text-red-100 rounded cursor-pointer"
             >
               Retry
             </button>
@@ -800,7 +800,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="text-brand-400 hover:text-brand-300 font-medium cursor-pointer whitespace-nowrap"
+                    className="text-brand-700 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 font-medium cursor-pointer whitespace-nowrap"
                   >
                     Reset
                   </button>
@@ -811,9 +811,9 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
 
           {/* Exact Match Highlight */}
           {exactTopMatch && (
-            <div className="p-4 bg-surface-1 border border-emerald-700/60 rounded-lg flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="p-4 bg-surface-1 border border-emerald-500/60 dark:border-emerald-700/60 rounded-lg flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-300 font-medium">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     {exactTopMatch.matchKind === 'EXACT_PART_NUMBER'
@@ -848,7 +848,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                   >
                     <span>P/N: {exactTopMatch.part.partNumber}</span>
                     {copiedId === `banner_pn_${exactTopMatch.part.id}` ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5 text-text-muted" />
                     )}
@@ -862,11 +862,11 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       exactTopMatch.part.itemCode,
                     )
                   }
-                  className="inline-flex items-center gap-2 px-3 py-2 bg-surface-0 hover:bg-surface-2 border border-line rounded-md text-xs sm:text-sm font-mono text-brand-400 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-3 py-2 bg-surface-0 hover:bg-surface-2 border border-line rounded-md text-xs sm:text-sm font-mono text-brand-700 dark:text-brand-400 cursor-pointer"
                 >
                   <span>Item: {exactTopMatch.part.itemCode}</span>
                   {copiedId === `banner_ic_${exactTopMatch.part.id}` ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   ) : (
                     <Copy className="w-3.5 h-3.5 text-text-muted" />
                   )}
@@ -887,7 +887,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
           <div className="md:hidden space-y-2.5">
             {loading && paginatedRows.length === 0 ? (
               <div className="py-12 text-center text-sm text-text-muted bg-surface-1 border border-line rounded-lg">
-                <Loader2 className="w-5 h-5 animate-spin text-brand-400 inline mr-2" />
+                <Loader2 className="w-5 h-5 animate-spin text-brand-600 dark:text-brand-400 inline mr-2" />
                 Loading parts...
               </div>
             ) : paginatedRows.length === 0 ? (
@@ -930,7 +930,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                           >
                             <span>P/N: {part.partNumber}</span>
                             {copiedId === `mob_pn_${part.id}` ? (
-                              <Check className="w-3 h-3 text-emerald-400" />
+                              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             ) : (
                               <Copy className="w-3 h-3 text-text-muted" />
                             )}
@@ -941,7 +941,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                             onClick={() =>
                               openKitBreakdown(matchedKit.series, matchedKit.intervalHours)
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-brand-600/15 border border-brand-500/40 rounded text-xs font-medium text-brand-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-brand-600/10 dark:bg-brand-600/15 border border-brand-600/35 dark:border-brand-500/40 rounded text-xs font-medium text-brand-700 dark:text-brand-300 cursor-pointer"
                           >
                             <PackageCheck className="w-3.5 h-3.5" />
                             <span>View {matchedKit.intervalHours}h Kit Items</span>
@@ -951,11 +951,11 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                         <button
                           type="button"
                           onClick={() => void handleCopyValue(`mob_ic_${part.id}`, part.itemCode)}
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-surface-0 border border-line rounded text-xs font-mono text-brand-400 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-surface-0 border border-line rounded text-xs font-mono text-brand-700 dark:text-brand-400 cursor-pointer"
                         >
                           <span>{part.itemCode}</span>
                           {copiedId === `mob_ic_${part.id}` ? (
-                            <Check className="w-3 h-3 text-emerald-400" />
+                            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <Copy className="w-3 h-3 text-text-muted" />
                           )}
@@ -976,7 +976,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                             type="button"
                             onClick={() => onEditPart(part)}
                             aria-label={`Edit ${part.itemCode}`}
-                            className="p-1.5 text-text-muted hover:text-brand-400 rounded"
+                            className="p-1.5 text-text-muted hover:text-brand-700 dark:hover:text-brand-400 rounded"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
@@ -1003,7 +1003,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       >
                         <span>Item Code</span>
                         {sortField === 'itemCode' && (
-                          <span className="text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          <span className="text-brand-600 dark:text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
                         )}
                       </button>
                     </th>
@@ -1015,7 +1015,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       >
                         <span>OEM Part #</span>
                         {sortField === 'partNumber' && (
-                          <span className="text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          <span className="text-brand-600 dark:text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
                         )}
                       </button>
                     </th>
@@ -1027,7 +1027,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       >
                         <span>Part Description</span>
                         {sortField === 'description' && (
-                          <span className="text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          <span className="text-brand-600 dark:text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
                         )}
                       </button>
                     </th>
@@ -1039,7 +1039,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       >
                         <span>System</span>
                         {sortField === 'systemGroup' && (
-                          <span className="text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          <span className="text-brand-600 dark:text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
                         )}
                       </button>
                     </th>
@@ -1051,7 +1051,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                       >
                         <span>Brand</span>
                         {sortField === 'brand' && (
-                          <span className="text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          <span className="text-brand-600 dark:text-brand-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
                         )}
                       </button>
                     </th>
@@ -1062,7 +1062,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                   {loading && paginatedRows.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-text-muted">
-                        <Loader2 className="w-5 h-5 animate-spin text-brand-400 inline mr-2" />
+                        <Loader2 className="w-5 h-5 animate-spin text-brand-600 dark:text-brand-400 inline mr-2" />
                         Loading equipment parts...
                       </td>
                     </tr>
@@ -1083,7 +1083,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                         >
                           <td className="py-2.5 px-3.5 align-top">
                             <div className="flex items-center gap-1">
-                              <span className="font-mono font-semibold text-brand-400 tabular-nums">
+                              <span className="font-mono font-semibold text-brand-700 dark:text-brand-400 tabular-nums">
                                 {part.itemCode || '—'}
                               </span>
                               {part.itemCode && (
@@ -1098,7 +1098,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                   className="p-1 text-text-muted hover:text-text rounded cursor-pointer"
                                 >
                                   {copiedId === `ic_${part.id}` ? (
-                                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                   ) : (
                                     <Copy className="w-3 h-3" />
                                   )}
@@ -1125,14 +1125,14 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                     className="p-1 text-text-muted hover:text-text rounded cursor-pointer"
                                   >
                                     {copiedId === `pn_${part.id}` ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                     ) : (
                                       <Copy className="w-3 h-3" />
                                     )}
                                   </button>
                                 </div>
                                 {part.alternatePartNumbers && part.alternatePartNumbers.length > 0 && (
-                                  <div className="text-xs font-mono text-amber-300/90 tabular-nums">
+                                  <div className="text-xs font-mono text-amber-700 dark:text-amber-300/90 tabular-nums">
                                     Alt: {part.alternatePartNumbers.join(', ')}
                                   </div>
                                 )}
@@ -1144,7 +1144,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                   e.stopPropagation();
                                   openKitBreakdown(matchedKit.series, matchedKit.intervalHours);
                                 }}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-400 hover:text-brand-300 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 cursor-pointer"
                               >
                                 <PackageCheck className="w-3.5 h-3.5 shrink-0" />
                                 <span>View {matchedKit.intervalHours}h Kit Items</span>
@@ -1192,7 +1192,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                     onClick={() => onEditPart(part)}
                                     title="Edit part"
                                     aria-label={`Edit ${part.itemCode || part.partNumber}`}
-                                    className="p-1.5 text-text-muted hover:text-brand-400 hover:bg-surface-2 rounded cursor-pointer transition-colors"
+                                    className="p-1.5 text-text-muted hover:text-brand-700 dark:hover:text-brand-400 hover:bg-surface-2 rounded cursor-pointer transition-colors"
                                   >
                                     <Edit2 className="w-4 h-4" />
                                   </button>
@@ -1201,7 +1201,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                                     onClick={() => void onDeletePart(part)}
                                     title="Delete part"
                                     aria-label={`Delete ${part.itemCode || part.partNumber}`}
-                                    className="p-1.5 text-text-muted hover:text-red-400 hover:bg-surface-2 rounded cursor-pointer transition-colors"
+                                    className="p-1.5 text-text-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-surface-2 rounded cursor-pointer transition-colors"
                                   >
                                     <Trash2 className="w-4 h-4" />
                                   </button>
@@ -1318,12 +1318,12 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                   <button
                     type="button"
                     onClick={() => void handleCopyValue('kit_code', activeKit.kitItemCode)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-0 hover:bg-surface-2 border border-line rounded text-xs font-mono text-brand-400 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-0 hover:bg-surface-2 border border-line rounded text-xs font-mono text-brand-700 dark:text-brand-400 cursor-pointer"
                     title="Copy Kit ERP Item Code"
                   >
                     <span>Kit Code: {activeKit.kitItemCode}</span>
                     {copiedId === 'kit_code' ? (
-                      <Check className="w-3 h-3 text-emerald-400" />
+                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     ) : (
                       <Copy className="w-3 h-3 text-text-muted" />
                     )}
@@ -1342,7 +1342,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
               >
                 {copiedId === 'full_kit_bom' ? (
                   <>
-                    <Check className="w-4 h-4 text-emerald-400" />
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>Copied Full Kit BOM</span>
                   </>
                 ) : (
@@ -1412,7 +1412,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="text-sm font-medium text-text">
-                          <span className="font-mono text-brand-400 tabular-nums mr-2">
+                          <span className="font-mono text-brand-700 dark:text-brand-400 tabular-nums mr-2">
                             {item.qty}x
                           </span>
                           <span>{item.name}</span>
@@ -1439,7 +1439,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                         >
                           <span>{item.partNumber}</span>
                           {copiedId === `sk_pn_${item.id}` ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <Copy className="w-3.5 h-3.5 text-text-muted" />
                           )}
@@ -1449,7 +1449,7 @@ export const EquipmentPartsCatalogue: React.FC<EquipmentPartsCatalogueProps> = (
                           <button
                             type="button"
                             onClick={() => onViewPart(item.matchedPart!)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-brand-600/15 hover:bg-brand-600/25 border border-brand-500/40 rounded-md text-xs font-mono text-brand-300 cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-brand-600/10 dark:bg-brand-600/15 hover:bg-brand-600/20 dark:hover:bg-brand-600/25 border border-brand-600/35 dark:border-brand-500/40 rounded-md text-xs font-mono text-brand-700 dark:text-brand-300 cursor-pointer transition-colors"
                             title="Inspect registered catalogue record"
                           >
                             <span>ERP: {item.matchedPart.itemCode}</span>

@@ -77,7 +77,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -102,7 +102,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               {isJump && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-300">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     Jump size
                   </span>
@@ -111,7 +111,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               {record.isSample && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-amber-400 font-medium">Sample starter record</span>
+                  <span className="text-amber-700 dark:text-amber-400 font-medium">Sample starter record</span>
                 </>
               )}
             </div>
@@ -139,9 +139,9 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           {deleteError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+              className="flex items-start gap-2.5 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200"
             >
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{deleteError}</span>
             </div>
           )}
@@ -161,7 +161,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                       className={`text-sm font-mono mt-0.5 break-all ${
                         field.value
                           ? field.highlight
-                            ? 'text-brand-400 font-medium'
+                            ? 'text-brand-700 dark:text-brand-400 font-medium'
                             : 'text-text'
                           : 'text-text-muted'
                       }`}
@@ -174,11 +174,11 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                       type="button"
                       onClick={() => handleCopy(field.label, field.value)}
                       aria-label={`Copy ${field.label}`}
-                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-text-muted hover:text-brand-400 hover:bg-surface-2 rounded-md transition-colors cursor-pointer shrink-0"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 text-text-muted hover:text-brand-700 dark:hover:text-brand-400 hover:bg-surface-2 rounded-md transition-colors cursor-pointer shrink-0"
                       title={`Copy ${field.label}`}
                     >
                       {copiedKey === field.label ? (
-                        <Check className="w-4 h-4 text-emerald-400" />
+                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       ) : (
                         <Copy className="w-4 h-4" />
                       )}
@@ -224,7 +224,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="px-3 py-2 bg-surface-0 border border-line rounded-md">
                   <div className="text-xs text-text-muted">Stock Item Code</div>
-                  <div className="text-sm font-mono text-brand-400 mt-0.5">
+                  <div className="text-sm font-mono text-brand-700 dark:text-brand-400 mt-0.5">
                     {record.stockItemCode || linkedStock?.itemCode || '—'}
                   </div>
                 </div>
@@ -280,7 +280,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="px-3.5 py-2.5 bg-surface-0 border border-line rounded-md">
                   <div className="text-xs text-text-muted">Hazmat List Price</div>
-                  <div className="text-sm font-mono tabular-nums text-emerald-300 mt-0.5">
+                  <div className="text-sm font-mono tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
                     {hazmatPrice
                       ? `${hazmatPrice.currency} ${hazmatPrice.unitPrice.toFixed(2)} / ${hazmatPrice.uom || 'EA'}`
                       : 'Not set'}
@@ -312,8 +312,8 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
           <div className="flex items-center">
             {isAdmin &&
               (confirmDelete ? (
-                <div className="flex flex-wrap items-center gap-2 p-1.5 bg-red-950/30 border border-red-800/60 rounded-md">
-                  <span className="text-xs font-medium text-red-300 px-1">Delete permanently?</span>
+                <div className="flex flex-wrap items-center gap-2 p-1.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/60 rounded-md">
+                  <span className="text-xs font-medium text-red-700 dark:text-red-300 px-1">Delete permanently?</span>
                   <button
                     type="button"
                     disabled={deleting}
@@ -347,7 +347,7 @@ export const FittingDetailModal: React.FC<FittingDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-950/40 border border-red-800/60 rounded-md transition-colors cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Delete record

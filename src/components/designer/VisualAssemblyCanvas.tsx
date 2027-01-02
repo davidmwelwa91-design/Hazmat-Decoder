@@ -579,9 +579,22 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const [viewMode, setViewMode] = useState<TechnicalViewMode>('ASSEMBLED');
-  const [drawingTheme, setDrawingTheme] = useState<DrawingTheme>('BLUEPRINT');
+  const [drawingTheme, setDrawingTheme] = useState<DrawingTheme>(() =>
+    typeof document !== 'undefined' && !document.documentElement.classList.contains('dark')
+      ? 'WORKSHOP_LIGHT'
+      : 'BLUEPRINT'
+  );
   const [detailEnd, setDetailEnd] = useState<'A' | 'B'>('A');
   const [zoomScale, setZoomScale] = useState<number>(1);
+
+  React.useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const next = (e as CustomEvent<'dark' | 'light'>).detail;
+      setDrawingTheme(next === 'light' ? 'WORKSHOP_LIGHT' : 'BLUEPRINT');
+    };
+    window.addEventListener('hydraforge-theme-change', onThemeChange);
+    return () => window.removeEventListener('hydraforge-theme-change', onThemeChange);
+  }, []);
 
   const p = useMemo(() => getDraftingPalette(drawingTheme), [drawingTheme]);
 
@@ -741,7 +754,9 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
                 aria-pressed={detailEnd === 'B'}
                 onClick={() => setDetailEnd('B')}
                 className={`px-2.5 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-mono border-l border-line cursor-pointer ${
-                  detailEnd === 'B' ? 'bg-brand-600/20 text-brand-300 font-semibold' : 'bg-surface-2 text-text-muted hover:text-text'
+                  detailEnd === 'B'
+                    ? 'bg-brand-600/15 dark:bg-brand-600/20 text-brand-700 dark:text-brand-300 font-semibold'
+                    : 'bg-surface-2 text-text-muted hover:text-text'
                 }`}
               >
                 End B ({design.endBHoseFitting.dashSize})
@@ -757,12 +772,12 @@ export const VisualAssemblyCanvas: React.FC<VisualAssemblyCanvasProps> = ({
           >
             {drawingTheme === 'BLUEPRINT' ? (
               <>
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <Sun className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 Print Sheet
               </>
             ) : (
               <>
-                <Moon className="w-3.5 h-3.5 text-brand-400" />
+                <Moon className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                 Dark CAD
               </>
             )}

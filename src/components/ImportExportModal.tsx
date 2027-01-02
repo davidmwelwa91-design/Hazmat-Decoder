@@ -437,7 +437,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -482,7 +482,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
             onClick={() => setModalTab('stock')}
             className={`min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               modalTab === 'stock'
-                ? 'border-brand-400 text-text'
+                ? 'border-brand-600 dark:border-brand-400 text-text'
                 : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
@@ -495,7 +495,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
             onClick={() => setModalTab('fittings')}
             className={`min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               modalTab === 'fittings'
-                ? 'border-brand-400 text-text'
+                ? 'border-brand-600 dark:border-brand-400 text-text'
                 : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
@@ -509,7 +509,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               onClick={() => setModalTab('hazmat-prices')}
               className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 modalTab === 'hazmat-prices'
-                  ? 'border-brand-400 text-text'
+                  ? 'border-brand-600 dark:border-brand-400 text-text'
                   : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
@@ -525,7 +525,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               onClick={() => setModalTab('history')}
               className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 modalTab === 'history'
-                  ? 'border-brand-400 text-text'
+                  ? 'border-brand-600 dark:border-brand-400 text-text'
                   : 'border-transparent text-text-muted hover:text-text'
               }`}
             >
@@ -539,9 +539,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 bg-red-950/40 border border-red-800/60 rounded-md text-sm text-red-200"
+              className="flex items-start gap-2.5 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md text-sm text-red-800 dark:text-red-200"
             >
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -561,7 +561,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       {stockItems.length.toLocaleString()} stock items loaded in Firestore.
                     </p>
                   </div>
-                  <FileSpreadsheet className="w-5 h-5 text-brand-400" aria-hidden="true" />
+                  <FileSpreadsheet className="w-5 h-5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                 </div>
                 <div className="flex flex-wrap gap-2.5">
                   {canViewFastMovers && (
@@ -570,7 +570,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         type="button"
                         disabled={stockItems.length === 0}
                         onClick={() => exportFastMoversToCsv(stockItems)}
-                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-300 border border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
                       >
                         <Download className="w-4 h-4" /> Fast Movers CSV
                       </button>
@@ -578,7 +578,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         type="button"
                         disabled={stockItems.length === 0}
                         onClick={() => exportFastMoversToExcel(stockItems)}
-                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-300 border border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-surface-2 hover:bg-line text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800/50 rounded-md disabled:opacity-40 cursor-pointer"
                       >
                         <Download className="w-4 h-4" /> Fast Movers Excel (.xlsx)
                       </button>
@@ -647,9 +647,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => stockFileRef.current?.click()}
-                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
+                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-600/70 dark:hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
                   >
-                    <Upload className="w-5 h-5 text-brand-400 mx-auto mb-2" />
+                    <Upload className="w-5 h-5 text-brand-600 dark:text-brand-400 mx-auto mb-2" />
                     <div className="text-sm font-medium text-text">
                       {stockPreview
                         ? stockPreview.fileName
@@ -682,20 +682,20 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockPreview && (
-                    <div className="p-4 bg-surface-1 border border-brand-800/60 rounded-md space-y-3">
+                    <div className="p-4 bg-surface-1 border border-brand-200 dark:border-brand-800/60 rounded-md space-y-3">
                       <div className="text-sm font-semibold text-text">
                         Pre-Commit Import Preview · {stockPreview.fileName}
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                         <div className="p-2.5 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Records to Import</div>
-                          <div className="text-lg font-bold font-mono tabular-nums text-emerald-300">
+                          <div className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
                             {stockPreview.toInsertCount}
                           </div>
                         </div>
                         <div className="p-2.5 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Records to Update</div>
-                          <div className="text-lg font-bold font-mono tabular-nums text-brand-300">
+                          <div className="text-lg font-bold font-mono tabular-nums text-brand-700 dark:text-brand-300">
                             {stockPreview.toUpdateCount}
                           </div>
                         </div>
@@ -707,19 +707,19 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         </div>
                         <div className="p-2.5 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Requires Review</div>
-                          <div className="text-lg font-bold font-mono tabular-nums text-amber-300">
+                          <div className="text-lg font-bold font-mono tabular-nums text-amber-700 dark:text-amber-300">
                             {stockPreview.requiresReviewCount}
                           </div>
                         </div>
                         <div className="p-2.5 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Missing Information</div>
-                          <div className="text-lg font-bold font-mono tabular-nums text-amber-400">
+                          <div className="text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                             {stockPreview.missingInfoCount}
                           </div>
                         </div>
                         <div className="p-2.5 bg-surface-0 border border-line rounded-md">
                           <div className="text-text-muted">Fast Movers Detected</div>
-                          <div className="text-lg font-bold font-mono tabular-nums text-brand-400">
+                          <div className="text-lg font-bold font-mono tabular-nums text-brand-700 dark:text-brand-400">
                             {stockPreview.fastMoversCount}
                           </div>
                         </div>
@@ -757,8 +757,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockCommitResult && (
-                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="flex items-start gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200 tabular-nums">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
                         Stock import committed: {stockCommitResult.importedCount} imported ·{' '}
                         {stockCommitResult.updatedCount} updated ·{' '}
@@ -769,8 +769,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   )}
 
                   {stockToCatalogueResult && (
-                    <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="flex items-start gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200 tabular-nums">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
                         Added to Fittings Catalogue: {stockToCatalogueResult.hosesAdded} hoses &amp;{' '}
                         {stockToCatalogueResult.fittingsAdded} fittings/couplings/accessories inserted ·{' '}
@@ -839,9 +839,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   type="button"
                   disabled={Boolean(progress)}
                   onClick={() => hazmatPriceFileRef.current?.click()}
-                  className="w-full py-4 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full py-4 px-4 border border-dashed border-line hover:border-brand-600/70 dark:hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Upload className="w-4 h-4 text-brand-400 mx-auto mb-1.5" />
+                  <Upload className="w-4 h-4 text-brand-600 dark:text-brand-400 mx-auto mb-1.5" />
                   <div className="text-sm font-medium text-text">
                     Bulk Upload Hazmat Price List (.csv, .xlsx, .xls)
                   </div>
@@ -870,8 +870,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                 )}
 
                 {hpSummary && (
-                  <div className="flex items-start gap-2 p-2.5 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="flex items-start gap-2 p-2.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{hpSummary}</span>
                   </div>
                 )}
@@ -1071,13 +1071,13 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       <tbody className="divide-y divide-line">
                         {filteredHazmatPrices.slice(0, 200).map((p) => (
                           <tr key={p.id} className="hover:bg-surface-2/60">
-                            <td className="px-3 py-2 font-mono font-medium text-brand-300 whitespace-nowrap">
+                            <td className="px-3 py-2 font-mono font-medium text-brand-700 dark:text-brand-300 whitespace-nowrap">
                               {p.hazmatCode}
                             </td>
                             <td className="px-3 py-2 text-text max-w-[240px] truncate">
                               {p.description || '—'}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-300 whitespace-nowrap">
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
                               {p.currency} {p.unitPrice.toFixed(2)}
                             </td>
                             <td className="px-3 py-2 font-mono text-text-muted whitespace-nowrap">
@@ -1098,7 +1098,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                                   setHpDescription(p.description || '');
                                   setHpNotes(p.notes || '');
                                 }}
-                                className="p-1.5 text-text-muted hover:text-brand-400 rounded cursor-pointer"
+                                className="p-1.5 text-text-muted hover:text-brand-600 dark:hover:text-brand-400 rounded cursor-pointer"
                                 title="Edit price"
                                 aria-label={`Edit price for ${p.hazmatCode}`}
                               >
@@ -1107,7 +1107,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteHazmatPrice(p)}
-                                className="p-1.5 text-red-400/80 hover:text-red-300 hover:bg-red-950/40 rounded cursor-pointer"
+                                className="p-1.5 text-red-600 dark:text-red-400/80 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 rounded cursor-pointer"
                                 title="Delete price"
                                 aria-label={`Delete price for ${p.hazmatCode}`}
                               >
@@ -1151,22 +1151,22 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         <tr key={h.id} className="hover:bg-surface-2/60">
                           <td className="px-3 py-2.5 font-medium text-text">{h.fileName}</td>
                           <td className="px-3 py-2.5 font-mono text-text">{h.sourceType}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
                             {h.importedCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-700 dark:text-brand-300">
                             {h.updatedCount}
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono tabular-nums text-text-muted">
                             {h.skippedDuplicateCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-300">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-700 dark:text-amber-300">
                             {h.requiresReviewCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-400">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
                             {h.missingInfoCount}
                           </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-400">
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-brand-700 dark:text-brand-400">
                             {h.fastMoversDetected}
                           </td>
                           <td className="px-3 py-2.5 text-text-muted">{h.importedByEmail}</td>
@@ -1240,9 +1240,9 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
+                    className="w-full py-5 px-4 border border-dashed border-line hover:border-brand-600/70 dark:hover:border-brand-400/70 rounded-md bg-surface-2/60 text-center transition-colors cursor-pointer"
                   >
-                    <Upload className="w-5 h-5 text-brand-400 mx-auto mb-2" />
+                    <Upload className="w-5 h-5 text-brand-600 dark:text-brand-400 mx-auto mb-2" />
                     <div className="text-sm font-medium text-text">
                       {fileStats ? fileStats.fileName : 'Select CSV or Excel (.xlsx / .xls) file'}
                     </div>
@@ -1308,14 +1308,14 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       </div>
 
                       {summary && (
-                        <div className="flex items-start gap-2 p-3 bg-emerald-950/30 border border-emerald-800/50 rounded-md text-xs text-emerald-200 tabular-nums">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                        <div className="flex items-start gap-2 p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-md text-xs text-emerald-800 dark:text-emerald-200 tabular-nums">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                           <div className="space-y-0.5">
                             <div>
                               Import complete: {summary.inserted} inserted · {summary.updated} updated · {summary.skipped} skipped · {summary.errors} errors.
                             </div>
                             {postUploadSyncSummary && (
-                              <div className="text-emerald-300/90">
+                              <div className="text-emerald-700 dark:text-emerald-300/90">
                                 Auto-sync applied: {postUploadSyncSummary.hazmatUpdated} Hazmat matches · {postUploadSyncSummary.jicFixed} category updates · {postUploadSyncSummary.crossRefsEnriched} cross-references enriched.
                               </div>
                             )}
@@ -1337,7 +1337,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
 
                   {canRunSystemSyncs && sampleCount > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-2 border-t border-line">
-                      <span className="text-xs text-amber-300 tabular-nums">
+                      <span className="text-xs text-amber-700 dark:text-amber-300 tabular-nums">
                         {sampleCount} starter sample record(s) are currently in the catalogue.
                       </span>
                       {confirmClearSamples ? (
@@ -1362,7 +1362,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmClearSamples(true)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-950/40 border border-red-800/60 rounded-md cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-md cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Clear sample records

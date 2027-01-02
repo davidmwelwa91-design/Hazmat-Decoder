@@ -35,7 +35,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -51,7 +51,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
         {/* Header */}
         <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-brand-950/80 border border-brand-600/50 flex items-center justify-center text-brand-400">
+            <div className="w-9 h-9 rounded-lg bg-brand-50 dark:bg-brand-950/80 border border-brand-200 dark:border-brand-600/50 flex items-center justify-center text-brand-700 dark:text-brand-400">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
@@ -94,11 +94,11 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                 onClick={() => setActiveTab(letter)}
                 className={`py-3 px-1 text-center transition-colors cursor-pointer flex flex-col items-center justify-center gap-0.5 border-b-2 ${
                   isActive
-                    ? 'border-brand-400 bg-surface-2 text-text font-bold'
+                    ? 'border-brand-600 dark:border-brand-400 bg-surface-2 text-text font-bold'
                     : 'border-transparent text-text-muted hover:text-text hover:bg-surface-1'
                 }`}
               >
-                <span className={`text-base font-bold ${isActive ? 'text-brand-400' : 'text-text-muted'}`}>
+                <span className={`text-base font-bold ${isActive ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'}`}>
                   {letter}
                 </span>
                 <span className="text-xs leading-tight">{short}</span>
@@ -112,8 +112,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm flex-1">
           {activeTab === 'S' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Gauge className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Gauge className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Size: Internal Bore Diameter &amp; Flow Velocity</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -125,7 +125,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
               </div>
 
               <div>
-                <h4 className="text-xs font-mono font-semibold text-brand-300 uppercase tracking-wider mb-2">
+                <h4 className="text-xs font-mono font-semibold text-brand-700 dark:text-brand-300 uppercase tracking-wider mb-2">
                   Dash Size Conversion &amp; Standard Velocity Limits
                 </h4>
                 <div className="overflow-x-auto border border-line rounded-lg">
@@ -155,11 +155,11 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                       ].map(([dash, frac, mm, presFlow, retFlow, sucFlow]) => (
                         <tr key={String(dash)} className="hover:bg-surface-2/60">
                           <td className="px-3 py-2 font-bold text-text">{dash}</td>
-                          <td className="px-3 py-2 text-brand-300">{frac}</td>
+                          <td className="px-3 py-2 text-brand-700 dark:text-brand-300">{frac}</td>
                           <td className="px-3 py-2 text-text">{mm} mm</td>
-                          <td className="px-3 py-2 text-emerald-300 tabular-nums">{presFlow} L/min</td>
-                          <td className="px-3 py-2 text-amber-300 tabular-nums">{retFlow} L/min</td>
-                          <td className="px-3 py-2 text-brand-300 tabular-nums">{sucFlow} L/min</td>
+                          <td className="px-3 py-2 text-emerald-700 dark:text-emerald-300 tabular-nums">{presFlow} L/min</td>
+                          <td className="px-3 py-2 text-amber-700 dark:text-amber-300 tabular-nums">{retFlow} L/min</td>
+                          <td className="px-3 py-2 text-brand-700 dark:text-brand-300 tabular-nums">{sucFlow} L/min</td>
                           <td className="px-3 py-2 text-right">
                             {onApplyHoseDash && (
                               <button
@@ -183,7 +183,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
               <div className="p-3 bg-surface-0 border border-line rounded-lg space-y-1.5 text-xs text-text-muted">
                 <div className="font-semibold text-text flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Workshop Velocity Formula
                 </div>
                 <p className="font-mono text-text-muted">
@@ -200,8 +200,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'T' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Thermometer className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Thermometer className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Temperature: Dual Thermal Envelopes</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -213,7 +213,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="text-xs font-mono font-semibold text-emerald-300 uppercase">
+                  <h4 className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-300 uppercase">
                     Continuous vs Intermittent Limits
                   </h4>
                   <ul className="text-xs text-text-muted space-y-1.5 list-disc list-inside">
@@ -233,7 +233,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                 </div>
 
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="text-xs font-mono font-semibold text-rose-300 uppercase">
+                  <h4 className="text-xs font-mono font-semibold text-rose-700 dark:text-rose-300 uppercase">
                     Thermal Failure Modes to Prevent
                   </h4>
                   <ul className="text-xs text-text-muted space-y-1.5 list-disc list-inside">
@@ -254,8 +254,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'A' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Compass className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Compass className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Application: Routing, Bending &amp; Mechanical Stress</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -298,8 +298,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'M' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Layers className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Layers className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Media: Chemical &amp; Fluid Compatibility Matrix</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -324,36 +324,36 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                     <tr>
                       <td className="px-3 py-2 font-bold text-text">Mineral Hydraulic Oil</td>
                       <td className="px-3 py-2">ISO VG 32, 46, 68, Tellus, DTE</td>
-                      <td className="px-3 py-2 text-emerald-300">Synthetic Nitrile (NBR)</td>
+                      <td className="px-3 py-2 text-emerald-700 dark:text-emerald-300">Synthetic Nitrile (NBR)</td>
                       <td className="px-3 py-2">Nitrile (NBR) 90 Shore A</td>
                       <td className="px-3 py-2">Tractor, Astro, 100R2, 100R12</td>
                     </tr>
                     <tr>
                       <td className="px-3 py-2 font-bold text-text">Water-Glycol (HFC)</td>
                       <td className="px-3 py-2">Fire-resistant mining fluids</td>
-                      <td className="px-3 py-2 text-emerald-300">NBR or Polychloroprene</td>
+                      <td className="px-3 py-2 text-emerald-700 dark:text-emerald-300">NBR or Polychloroprene</td>
                       <td className="px-3 py-2">Nitrile or FKM (Viton)</td>
                       <td className="px-3 py-2">RockMaster, GoldenIso</td>
                     </tr>
                     <tr>
                       <td className="px-3 py-2 font-bold text-text">Synthetic Esters (HEES)</td>
                       <td className="px-3 py-2">Biodegradable forestry/marine</td>
-                      <td className="px-3 py-2 text-amber-300">Specially formulated NBR / FKM</td>
+                      <td className="px-3 py-2 text-amber-700 dark:text-amber-300">Specially formulated NBR / FKM</td>
                       <td className="px-3 py-2">FKM (Viton) only</td>
                       <td className="px-3 py-2">ShieldMaster Bio</td>
                     </tr>
                     <tr>
                       <td className="px-3 py-2 font-bold text-text">Diesel Fuel &amp; Oils</td>
                       <td className="px-3 py-2">Fuel delivery &amp; return</td>
-                      <td className="px-3 py-2 text-emerald-300">High-grade Nitrile</td>
+                      <td className="px-3 py-2 text-emerald-700 dark:text-emerald-300">High-grade Nitrile</td>
                       <td className="px-3 py-2">FKM (Viton) or Viton-A</td>
                       <td className="px-3 py-2">SAE 100R1 / 100R6</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 font-bold text-rose-400">Phosphate Ester</td>
+                      <td className="px-3 py-2 font-bold text-rose-700 dark:text-rose-400">Phosphate Ester</td>
                       <td className="px-3 py-2">Aviation Skydrol, Fyrquel</td>
-                      <td className="px-3 py-2 text-rose-300">EPDM / Butyl ONLY</td>
-                      <td className="px-3 py-2 text-rose-300">EPDM ONLY (No NBR!)</td>
+                      <td className="px-3 py-2 text-rose-700 dark:text-rose-300">EPDM / Butyl ONLY</td>
+                      <td className="px-3 py-2 text-rose-700 dark:text-rose-300">EPDM ONLY (No NBR!)</td>
                       <td className="px-3 py-2">Special Order Aviation</td>
                     </tr>
                   </tbody>
@@ -364,8 +364,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'P' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Zap className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Zap className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Pressure: Dynamic Ratings, Spikes &amp; The Weakest Link</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -377,7 +377,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="text-xs font-mono font-semibold text-emerald-300 uppercase">
+                  <h4 className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-300 uppercase">
                     The 4:1 Engineering Safety Factor
                   </h4>
                   <p className="text-xs text-text-muted">
@@ -390,7 +390,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                 </div>
 
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="text-xs font-mono font-semibold text-amber-300 uppercase">
+                  <h4 className="text-xs font-mono font-semibold text-amber-700 dark:text-amber-300 uppercase">
                     The Weakest Link Rule
                   </h4>
                   <p className="text-xs text-text-muted">
@@ -404,8 +404,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'E' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <Wrench className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <Wrench className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Ends: Connection Standards &amp; Sealing Geometries</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -456,9 +456,9 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                 ].map((item) => (
                   <div key={item.name} className="p-3 bg-surface-0 border border-line rounded-lg space-y-1 text-xs">
                     <div className="font-bold text-text text-sm">{item.name}</div>
-                    <div><span className="text-text-muted font-mono">Seal:</span> <span className="text-brand-300">{item.seal}</span></div>
+                    <div><span className="text-text-muted font-mono">Seal:</span> <span className="text-brand-700 dark:text-brand-300">{item.seal}</span></div>
                     <div><span className="text-text-muted font-mono">Thread:</span> <span className="text-text">{item.thread}</span></div>
-                    <div className="text-amber-300/90 text-xs pt-1 border-t border-line">{item.danger}</div>
+                    <div className="text-amber-800 dark:text-amber-300/90 text-xs pt-1 border-t border-line">{item.danger}</div>
                   </div>
                 ))}
               </div>
@@ -467,8 +467,8 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
           {activeTab === 'D' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-brand-950/30 border border-brand-800/50 rounded-lg flex items-start gap-3">
-                <HelpCircle className="w-5 h-5 text-brand-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/50 rounded-lg flex items-start gap-3">
+                <HelpCircle className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="font-semibold text-text">Delivery: Cutting, Crimping &amp; Quality Inspection</h3>
                   <p className="text-xs text-text-muted mt-1 leading-relaxed">
@@ -480,13 +480,13 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="font-mono font-semibold text-emerald-300 uppercase">
+                  <h4 className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 uppercase">
                     Hose Cut-Off Factor Math
                   </h4>
                   <p className="text-text-muted leading-relaxed">
                     Overall Assembly Length (OAL) is measured from the sealing surface of End A to the sealing surface of End B.
                   </p>
-                  <div className="p-2.5 bg-surface-2 border border-line rounded font-mono text-brand-300 text-xs">
+                  <div className="p-2.5 bg-surface-2 border border-line rounded font-mono text-brand-700 dark:text-brand-300 text-xs">
                     Cut Hose Length = OAL − (End A Cut-Off + End B Cut-Off)
                   </div>
                   <p className="text-text-muted">
@@ -495,7 +495,7 @@ export const StampedAssistantModal: React.FC<StampedAssistantModalProps> = ({
                 </div>
 
                 <div className="p-3.5 bg-surface-0 border border-line rounded-lg space-y-2">
-                  <h4 className="font-mono font-semibold text-amber-300 uppercase">
+                  <h4 className="font-mono font-semibold text-amber-700 dark:text-amber-300 uppercase">
                     3-Point Workshop Inspection Check
                   </h4>
                   <ul className="text-text-muted space-y-1.5 list-disc list-inside">

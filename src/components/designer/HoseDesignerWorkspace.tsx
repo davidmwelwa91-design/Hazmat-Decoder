@@ -1450,14 +1450,14 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-xl font-display font-semibold tracking-tight text-text flex items-center gap-2">
-              <Wrench className="w-5 h-5 text-brand-400 shrink-0" />
+              <Wrench className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0" />
               Workbench
             </h1>
             <span className="text-xs text-text-muted sm:border-l sm:border-line sm:pl-3">
               Hydraulic Hose &amp; Fitting Pathfinder
             </span>
             {sampleModeActive && (
-              <span className="inline-flex items-center gap-1 text-xs font-mono text-amber-300 sm:border-l sm:border-line sm:pl-3">
+              <span className="inline-flex items-center gap-1 text-xs font-mono text-amber-700 dark:text-amber-300 sm:border-l sm:border-line sm:pl-3">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 Sample Data Active (Verify Manufacturer Charts)
               </span>
@@ -1477,7 +1477,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={() => setActiveMode('hose')}
             className={`flex-1 sm:flex-initial px-4 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer transition-colors border ${
               activeMode === 'hose'
-                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600/70 dark:border-brand-400/70 text-brand-700 dark:text-brand-300'
                 : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
@@ -1489,7 +1489,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={() => setActiveMode('fitting')}
             className={`flex-1 sm:flex-initial px-4 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer transition-colors border ${
               activeMode === 'fitting'
-                ? 'bg-brand-600/20 border-brand-400/70 text-brand-300'
+                ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600/70 dark:border-brand-400/70 text-brand-700 dark:text-brand-300'
                 : 'border-transparent text-text-muted hover:text-text'
             }`}
           >
@@ -1504,7 +1504,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={() => setStampedModalOpen(true)}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-brand-400" />
+            <Compass className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
             S.T.A.M.P.E.D.
           </button>
           <button
@@ -1512,7 +1512,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={() => setGaugeModalOpen(true)}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
-            <Ruler className="w-3.5 h-3.5 text-amber-400" />
+            <Ruler className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             Thread Gauge
           </button>
           <button
@@ -1520,7 +1520,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={() => setAdminModalOpen(true)}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs font-medium text-text cursor-pointer transition-colors"
           >
-            <Database className="w-3.5 h-3.5 text-emerald-400" />
+            <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             Stock &amp; Data
           </button>
           <button
@@ -1529,7 +1529,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             onClick={handleExportBomExcel}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line disabled:opacity-60 text-xs font-semibold text-text cursor-pointer transition-colors"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             BOM Excel
           </button>
           <button
@@ -1545,8 +1545,8 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
       </div>
 
       {exportNotice && (
-        <div role="alert" className="p-3.5 rounded-lg bg-red-950/75 border-2 border-red-500 text-xs text-red-100 flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+        <div role="alert" className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/75 border-2 border-red-500 text-xs text-red-900 dark:text-red-100 flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
           <span>{exportNotice}</span>
         </div>
       )}
@@ -1559,20 +1559,20 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
           role="alert"
           className={`p-4 rounded-lg border-2 flex items-start gap-3.5 ${
             hoseHasSafetyStop
-              ? 'bg-red-950/85 border-red-500 text-red-50'
-              : 'bg-amber-950/75 border-amber-400 text-amber-50'
+              ? 'bg-red-50 dark:bg-red-950/85 border-red-500 text-red-950 dark:text-red-50'
+              : 'bg-amber-50 dark:bg-amber-950/75 border-amber-500 dark:border-amber-400 text-amber-950 dark:text-amber-50'
           }`}
         >
           {hoseHasSafetyStop ? (
-            <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
           ) : (
-            <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
           )}
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`px-2 py-0.5 rounded text-xs font-mono font-bold uppercase tracking-wider ${
-                  hoseHasSafetyStop ? 'bg-red-500 text-white' : 'bg-amber-400 text-surface-0'
+                  hoseHasSafetyStop ? 'bg-red-600 text-white' : 'bg-amber-400 text-stone-950'
                 }`}
               >
                 {hoseHasSafetyStop ? 'SAFETY STOP' : 'COMPATIBILITY ALERT'}
@@ -1606,20 +1606,20 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
           role="alert"
           className={`p-4 rounded-lg border-2 flex items-start gap-3.5 ${
             fittingHasSafetyStop
-              ? 'bg-red-950/85 border-red-500 text-red-50'
-              : 'bg-amber-950/75 border-amber-400 text-amber-50'
+              ? 'bg-red-50 dark:bg-red-950/85 border-red-500 text-red-950 dark:text-red-50'
+              : 'bg-amber-50 dark:bg-amber-950/75 border-amber-500 dark:border-amber-400 text-amber-950 dark:text-amber-50'
           }`}
         >
           {fittingHasSafetyStop ? (
-            <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
           ) : (
-            <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
           )}
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`px-2 py-0.5 rounded text-xs font-mono font-bold uppercase tracking-wider ${
-                  fittingHasSafetyStop ? 'bg-red-500 text-white' : 'bg-amber-400 text-surface-0'
+                  fittingHasSafetyStop ? 'bg-red-600 text-white' : 'bg-amber-400 text-stone-950'
                 }`}
               >
                 {fittingHasSafetyStop ? 'SAFETY STOP' : 'PHYSICAL VERIFICATION ALERT'}
@@ -1628,12 +1628,12 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             </div>
             <p className="text-xs sm:text-sm opacity-95">{fittingSolution.summaryExplanation}</p>
             {!fittingSolution.pressureSufficient && fittingSolution.pressureWarning && (
-              <p className="text-xs font-semibold text-red-200 pt-0.5">
+              <p className="text-xs font-semibold text-red-800 dark:text-red-200 pt-0.5">
                 Pressure Exceeded: {fittingSolution.pressureWarning}
               </p>
             )}
             {fittingSolution.lookalikeWarning && (
-              <p className="text-xs font-semibold text-amber-200 pt-0.5">
+              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 pt-0.5">
                 Look-Alike Check: {fittingSolution.lookalikeWarning}
               </p>
             )}
@@ -1655,7 +1655,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   htmlFor="quick-intake-input"
                   className="text-xs font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                  <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
                   Quick Fill from Description
                 </label>
                 <div className="flex flex-col sm:flex-row xl:flex-col gap-2">
@@ -1671,14 +1671,14 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     type="button"
                     disabled={interpreting || !intakeInputText.trim()}
                     onClick={() => handleRunQuickFill(intakeInputText)}
-                    className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line disabled:opacity-50 text-brand-300 text-xs font-semibold cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors"
+                    className="px-3.5 py-2 min-h-[44px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line disabled:opacity-50 text-brand-700 dark:text-brand-300 text-xs font-semibold cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors"
                   >
                     {interpreting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     Quick Fill
                   </button>
                 </div>
                 {intakeBanner && (
-                  <div className="text-xs text-brand-300 font-mono bg-surface-0 p-2 rounded-md border border-line">
+                  <div className="text-xs text-brand-700 dark:text-brand-300 font-mono bg-surface-0 p-2 rounded-md border border-line">
                     {intakeBanner}
                   </div>
                 )}
@@ -1706,7 +1706,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
               {/* END A */}
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-brand-400" />
+                  <Wrench className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                   1. End A Fitting
                 </h2>
                 <span className="text-xs font-mono text-text-muted">First End</span>
@@ -1764,7 +1764,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <div className="space-y-1">
                   <label htmlFor="end-a-gender" className="block text-text-muted font-medium">Gender</label>
                   {isFlangeStandard(endASpec.standard) ? (
-                    <div id="end-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-300 font-medium">
+                    <div id="end-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-700 dark:text-brand-300 font-medium">
                       Flange Head (4-Bolt)
                     </div>
                   ) : (
@@ -1801,7 +1801,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       onClick={() => setEndARotated180((v) => !v)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                         endARotated180
-                          ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                          ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                           : 'bg-surface-2 border-line text-text-muted hover:text-text'
                       }`}
                     >
@@ -1818,7 +1818,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         onClick={() => setEndAAngle(ang)}
                         className={`py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                           endAAngle === ang
-                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                             : 'bg-surface-2 border-line text-text-muted hover:text-text'
                         }`}
                       >
@@ -1832,13 +1832,13 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
               {/* END B */}
               <div className="flex items-center justify-between border-t border-b border-line py-2.5">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-emerald-400" />
+                  <Wrench className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   2. End B Fitting
                 </h2>
                 <button
                   type="button"
                   onClick={handleSameAsEndA}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-brand-300 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-brand-700 dark:text-brand-300 cursor-pointer transition-colors"
                 >
                   <Copy className="w-3 h-3" />
                   Same as End A
@@ -1897,7 +1897,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <div className="space-y-1">
                   <label htmlFor="end-b-gender" className="block text-text-muted font-medium">Gender</label>
                   {isFlangeStandard(endBSpec.standard) ? (
-                    <div id="end-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-300 font-medium">
+                    <div id="end-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-700 dark:text-emerald-300 font-medium">
                       Flange Head (4-Bolt)
                     </div>
                   ) : (
@@ -1934,7 +1934,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       onClick={() => setEndBRotated180((v) => !v)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                         endBRotated180
-                          ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                          ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                           : 'bg-surface-2 border-line text-text-muted hover:text-text'
                       }`}
                     >
@@ -1951,7 +1951,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         onClick={() => setEndBAngle(ang)}
                         className={`py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                           endBAngle === ang
-                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                             : 'bg-surface-2 border-line text-text-muted hover:text-text'
                         }`}
                       >
@@ -1964,9 +1964,9 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
               {/* Conditional Elbow Clocking Selector */}
               {autoConfig.needsClockingConfirmation && (
-                <div className="p-3.5 rounded-lg bg-surface-0 border border-amber-500/70 space-y-2 text-xs">
+                <div className="p-3.5 rounded-lg bg-surface-0 border border-amber-400 dark:border-amber-500/70 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                       <RotateCw className="w-3.5 h-3.5" />
                       Elbow Orientation / Clocking
                     </span>
@@ -1981,7 +1981,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         onClick={() => setClockingDeg(deg)}
                         className={`py-1.5 min-h-[40px] sm:min-h-0 rounded-md font-mono text-xs font-bold cursor-pointer border transition-colors ${
                           clockingDeg === deg
-                            ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                            ? 'bg-amber-500/20 dark:bg-amber-600/30 border-amber-600 dark:border-amber-400 text-amber-900 dark:text-amber-200'
                             : 'bg-surface-2 border-line text-text-muted hover:text-text'
                         }`}
                       >
@@ -1998,7 +1998,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
               {/* 3. HOSE BODY, PRESSURE & DUTY */}
               <div className="border-t border-line pt-4 space-y-4">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-amber-400" />
+                  <Layers className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   3. Hose, Pressure &amp; Duty
                 </h2>
 
@@ -2028,7 +2028,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           type="button"
                           aria-pressed={pressureUnit === 'BAR'}
                           onClick={() => setPressureUnit('BAR')}
-                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/15 dark:bg-brand-600/25 text-brand-700 dark:text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
                         >
                           BAR
                         </button>
@@ -2036,7 +2036,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           type="button"
                           aria-pressed={pressureUnit === 'PSI'}
                           onClick={() => setPressureUnit('PSI')}
-                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                          className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/15 dark:bg-brand-600/25 text-brand-700 dark:text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
                         >
                           PSI
                         </button>
@@ -2102,7 +2102,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         }}
                         className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                           !highImpulseDuty
-                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                             : 'bg-surface-2 border-line text-text-muted hover:text-text'
                         }`}
                       >
@@ -2117,7 +2117,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         }}
                         className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                           highImpulseDuty
-                            ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                            ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                             : 'bg-surface-2 border-line text-text-muted hover:text-text'
                         }`}
                       >
@@ -2141,7 +2141,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           onClick={() => setAbrasionEnvironment(opt.key as any)}
                           className={`py-2 px-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                             abrasionEnvironment === opt.key
-                              ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                              ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                               : 'bg-surface-2 border-line text-text-muted hover:text-text'
                           }`}
                         >
@@ -2161,7 +2161,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
                 <h2 className="font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2 text-sm">
-                  <Sparkles className="w-4 h-4 text-brand-400" />
+                  <Sparkles className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                   Auto-Configured Path
                 </h2>
                 <span className="font-mono text-text-muted tabular-nums">
@@ -2175,15 +2175,15 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   <span className="text-text font-mono text-right sm:text-left break-words">{autoConfig.hoseSelectionReason}</span>
                 </div>
                 <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                  <span className="text-brand-300 font-medium shrink-0">End A Path:</span>
-                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endA.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  <span className="text-brand-700 dark:text-brand-300 font-medium shrink-0">End A Path:</span>
+                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endA.isDirectConnection ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
                     {autoConfig.endA.isDirectConnection ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
                     <span>{autoConfig.endA.inBetweenSummary}</span>
                   </span>
                 </div>
                 <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                  <span className="text-emerald-300 font-medium shrink-0">End B Path:</span>
-                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endB.isDirectConnection ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  <span className="text-emerald-700 dark:text-emerald-300 font-medium shrink-0">End B Path:</span>
+                  <span className={`inline-flex items-center gap-1.5 ${autoConfig.endB.isDirectConnection ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
                     {autoConfig.endB.isDirectConnection ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
                     <span>{autoConfig.endB.inBetweenSummary}</span>
                   </span>
@@ -2203,15 +2203,15 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             {/* Step-by-Step Workshop Build Sheet */}
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3.5">
               <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-brand-400" />
+                <Wrench className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                 Technician Workshop Build Sheet
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 1 · Cut Hose</span>
-                    <span className="font-mono text-emerald-400 font-bold tabular-nums">
+                    <span className="font-semibold text-brand-700 dark:text-brand-300 uppercase tracking-wider">Step 1 · Cut Hose</span>
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">
                       {autoConfig.cutLengthMm} mm
                     </span>
                   </div>
@@ -2225,12 +2225,12 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
                 <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 2 · Skive &amp; Bend</span>
+                    <span className="font-semibold text-brand-700 dark:text-brand-300 uppercase tracking-wider">Step 2 · Skive &amp; Bend</span>
                     <span className="font-mono text-text font-bold tabular-nums">
                       Min {autoConfig.bestHose?.minBendRadiusMm ?? 'Verify'} mm
                     </span>
                   </div>
-                  <div className="text-amber-300 font-mono text-xs">
+                  <div className="text-amber-700 dark:text-amber-300 font-mono text-xs">
                     Skiving: {autoConfig.skiveRequirement}
                   </div>
                   <div className="text-text-muted">
@@ -2240,8 +2240,8 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
                 <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 3 · Crimp OD &amp; Die</span>
-                    <span className={`font-mono font-bold tabular-nums ${autoConfig.endA.crimpSpec ? 'text-text' : 'text-amber-300'}`}>
+                    <span className="font-semibold text-brand-700 dark:text-brand-300 uppercase tracking-wider">Step 3 · Crimp OD &amp; Die</span>
+                    <span className={`font-mono font-bold tabular-nums ${autoConfig.endA.crimpSpec ? 'text-text' : 'text-amber-700 dark:text-amber-300'}`}>
                       {autoConfig.endA.crimpSpec
                         ? `${autoConfig.endA.crimpSpec.crimpDiameterMm} ± ${autoConfig.endA.crimpSpec.tolMm} mm`
                         : 'Verify Crimp Chart'}
@@ -2252,7 +2252,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       Die: {autoConfig.endA.crimpSpec.dieSet} · Mach: {autoConfig.endA.crimpSpec.machine}
                     </div>
                   ) : (
-                    <div className="text-amber-300 text-xs">
+                    <div className="text-amber-700 dark:text-amber-300 text-xs">
                       Confirm die set &amp; crimp OD in manufacturer chart before crimping.
                     </div>
                   )}
@@ -2260,7 +2260,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
                 <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand-300 uppercase tracking-wider">Step 4 · Clock &amp; Inspect</span>
+                    <span className="font-semibold text-brand-700 dark:text-brand-300 uppercase tracking-wider">Step 4 · Clock &amp; Inspect</span>
                     <span className="font-mono text-text font-bold tabular-nums">
                       {autoConfig.needsClockingConfirmation ? `${clockingDeg}° CW` : 'Standard'}
                     </span>
@@ -2273,7 +2273,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
               {autoConfig.recommendedAccessories.length > 0 && (
                 <div className="p-3 rounded-md bg-surface-0 border border-line space-y-2 text-xs">
-                  <div className="font-semibold text-amber-300 flex items-center gap-1.5">
+                  <div className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                     <Flame className="w-3.5 h-3.5" />
                     Recommended Protection &amp; Seal Accessories
                   </div>
@@ -2296,20 +2296,20 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div
               className={`p-4 rounded-lg border space-y-3 ${
                 hoseHasSafetyStop
-                  ? 'bg-red-950/35 border-red-700/80'
+                  ? 'bg-red-50 dark:bg-red-950/35 border-red-300 dark:border-red-700/80'
                   : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
                     ? 'bg-surface-1 border-line border-t-2 border-t-emerald-500'
-                    : 'bg-amber-950/25 border-amber-700/70'
+                    : 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-700/70'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   {hoseHasSafetyStop ? (
-                    <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                    <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                   ) : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released' ? (
-                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                    <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   ) : (
-                    <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   )}
                   <div className="min-w-0">
                     <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
@@ -2329,10 +2329,10 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-mono font-semibold shrink-0 border ${
                     hoseHasSafetyStop
-                      ? 'bg-red-950 text-red-300 border-red-700'
+                      ? 'bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300 border-red-300 dark:border-red-700'
                       : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released'
-                        ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
-                        : 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/60'
+                        : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
                   }`}
                 >
                   {hoseHasSafetyStop ? 'FAIL' : evaluation.readiness === 'Verified' || evaluation.readiness === 'Released' ? 'PASS' : 'CHECK'}
@@ -2365,13 +2365,13 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         key={chk.ruleId}
                         className={`p-2 rounded-md border text-xs ${
                           chk.status === 'Fail'
-                            ? 'bg-red-950/40 border-red-700/70 text-red-100'
-                            : 'bg-surface-0 border-amber-700/50 text-amber-100'
+                            ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-700/70 text-red-900 dark:text-red-100'
+                            : 'bg-surface-0 border-amber-300 dark:border-amber-700/50 text-amber-900 dark:text-amber-100'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 font-mono font-semibold">
                           <span>{chk.ruleId} · {chk.title}</span>
-                          <span className={chk.status === 'Fail' ? 'text-red-300' : 'text-amber-300'}>
+                          <span className={chk.status === 'Fail' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
                             {chk.status.toUpperCase()}
                           </span>
                         </div>
@@ -2387,7 +2387,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <PackageCheck className="w-4 h-4 text-emerald-400" />
+                  <PackageCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Bill of Materials &amp; Stock
                 </h3>
                 <span className="text-xs font-mono text-text-muted tabular-nums">
@@ -2413,16 +2413,16 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           <div className="font-medium text-text">{row.role}</div>
                           <div className="text-xs text-text-muted">{row.description}</div>
                         </td>
-                        <td className="p-2.5 text-brand-300 whitespace-nowrap">{row.partNumber}</td>
+                        <td className="p-2.5 text-brand-700 dark:text-brand-300 whitespace-nowrap">{row.partNumber}</td>
                         <td className="p-2.5 text-text tabular-nums whitespace-nowrap">{row.qtyDisplay}</td>
                         <td className="p-2.5 font-sans whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1 font-semibold ${
                               row.inStock
-                                ? 'text-emerald-300'
+                                ? 'text-emerald-700 dark:text-emerald-300'
                                 : row.stockLabel.includes('Verify')
-                                  ? 'text-amber-300'
-                                  : 'text-red-300'
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-red-700 dark:text-red-300'
                             }`}
                           >
                             {row.inStock ? (
@@ -2456,7 +2456,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             {/* Quick Presets */}
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-                <LinkIcon className="w-3.5 h-3.5 text-brand-400" />
+                <LinkIcon className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                 Workshop Fitting Scenarios
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -2477,7 +2477,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-5">
               <div className="border-b border-line pb-2.5">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <LinkIcon className="w-4 h-4 text-brand-400" />
+                  <LinkIcon className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                   1. Side A (Port or Fitting)
                 </h2>
               </div>
@@ -2525,7 +2525,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <div className="space-y-1">
                   <label htmlFor="side-a-gender" className="block text-text-muted font-medium">Gender</label>
                   {isFlangeStandard(sideA.standard) ? (
-                    <div id="side-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-300 font-medium">
+                    <div id="side-a-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-brand-700 dark:text-brand-300 font-medium">
                       Flange Head (4-Bolt)
                     </div>
                   ) : (
@@ -2549,7 +2549,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     onClick={() => setSideA({ ...sideA, rotated180: !sideA.rotated180 })}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                       sideA.rotated180
-                        ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                        ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                         : 'bg-surface-2 border-line text-text-muted hover:text-text'
                     }`}
                   >
@@ -2561,7 +2561,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
               <div className="flex items-center justify-between border-t border-b border-line py-2.5">
                 <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <LinkIcon className="w-4 h-4 text-emerald-400" />
+                  <LinkIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   2. Side B (Target End)
                 </h2>
                 <button
@@ -2577,7 +2577,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           : sideB.gender,
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-emerald-300 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-xs text-emerald-700 dark:text-emerald-300 cursor-pointer transition-colors"
                 >
                   <Copy className="w-3 h-3" />
                   Same Standard
@@ -2627,7 +2627,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <div className="space-y-1">
                   <label htmlFor="side-b-gender" className="block text-text-muted font-medium">Gender</label>
                   {isFlangeStandard(sideB.standard) ? (
-                    <div id="side-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-300 font-medium">
+                    <div id="side-b-gender" className="w-full min-h-[44px] sm:min-h-0 flex items-center px-3 py-2 rounded-md bg-surface-2 border border-line text-emerald-700 dark:text-emerald-300 font-medium">
                       Flange Head (4-Bolt)
                     </div>
                   ) : (
@@ -2651,7 +2651,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     onClick={() => setSideB({ ...sideB, rotated180: !sideB.rotated180 })}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
                       sideB.rotated180
-                        ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                        ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                         : 'bg-surface-2 border-line text-text-muted hover:text-text'
                     }`}
                   >
@@ -2670,7 +2670,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       type="button"
                       aria-pressed={pressureUnit === 'BAR'}
                       onClick={() => setPressureUnit('BAR')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'BAR' ? 'bg-brand-600/15 dark:bg-brand-600/25 text-brand-700 dark:text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
                     >
                       BAR
                     </button>
@@ -2678,7 +2678,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       type="button"
                       aria-pressed={pressureUnit === 'PSI'}
                       onClick={() => setPressureUnit('PSI')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/25 text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${pressureUnit === 'PSI' ? 'bg-brand-600/15 dark:bg-brand-600/25 text-brand-700 dark:text-brand-300 font-semibold' : 'text-text-muted hover:text-text'}`}
                     >
                       PSI
                     </button>
@@ -2732,7 +2732,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     onClick={() => setUseCustomChain(false)}
                     className={`px-3 py-1.5 min-h-[40px] sm:min-h-0 font-semibold cursor-pointer transition-colors ${
                       !useCustomChain
-                        ? 'bg-brand-600/20 text-brand-300'
+                        ? 'bg-brand-600/15 dark:bg-brand-600/20 text-brand-700 dark:text-brand-300'
                         : 'bg-surface-2 text-text-muted hover:text-text'
                     }`}
                   >
@@ -2750,7 +2750,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     }}
                     className={`px-3 py-1.5 min-h-[40px] sm:min-h-0 font-semibold border-l border-line cursor-pointer transition-colors ${
                       useCustomChain
-                        ? 'bg-brand-600/20 text-brand-300'
+                        ? 'bg-brand-600/15 dark:bg-brand-600/20 text-brand-700 dark:text-brand-300'
                         : 'bg-surface-2 text-text-muted hover:text-text'
                     }`}
                   >
@@ -2764,7 +2764,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     onClick={handleLoadAutoIntoCustom}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-text-muted hover:text-text cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-brand-400" />
+                    <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                     Seed from Auto
                   </button>
                   <button
@@ -2793,7 +2793,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
                   <div>
                     <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-brand-400" />
+                      <Layers className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                       Multi-Fitting Chain Builder
                     </h3>
                     <p className="text-xs text-text-muted mt-0.5">
@@ -2807,7 +2807,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         setCustomChain([]);
                         primeDraftFromChainTail([], sideA);
                       }}
-                      className="text-xs text-red-300 hover:text-red-200 underline cursor-pointer"
+                      className="text-xs text-red-700 dark:text-red-300 hover:text-red-800 dark:hover:text-red-200 underline cursor-pointer"
                     >
                       Clear chain
                     </button>
@@ -2833,7 +2833,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                         key={blk.id}
                         type="button"
                         onClick={() => handleQuickAddBlock(blk.id)}
-                        className="px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-300 cursor-pointer transition-colors"
+                        className="px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-md bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-700 dark:hover:text-brand-300 cursor-pointer transition-colors"
                       >
                         {blk.label}
                       </button>
@@ -2843,9 +2843,9 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
 
                 {/* Custom Connecting Fitting Form */}
                 {showAddFittingForm && (
-                  <div className="p-3 rounded-md bg-surface-0 border border-brand-700/50 space-y-3 text-xs">
+                  <div className="p-3 rounded-md bg-surface-0 border border-brand-300 dark:border-brand-700/50 space-y-3 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-brand-300">Add Custom Connecting Fitting</span>
+                      <span className="font-semibold text-brand-700 dark:text-brand-300">Add Custom Connecting Fitting</span>
                       <button
                         type="button"
                         onClick={() => setShowAddFittingForm(false)}
@@ -2882,7 +2882,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                             ))}
                           </select>
                           {isFlangeStandard(draftEndA.standard) ? (
-                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-300 text-center">Flange</div>
+                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-700 dark:text-brand-300 text-center">Flange</div>
                           ) : (
                             <select
                               aria-label="Custom fitting left gender"
@@ -2924,7 +2924,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                             ))}
                           </select>
                           {isFlangeStandard(draftEndB.standard) ? (
-                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-300 text-center">Flange</div>
+                            <div className="px-2 py-1.5 rounded bg-surface-2 border border-line text-brand-700 dark:text-brand-300 text-center">Flange</div>
                           ) : (
                             <select
                               aria-label="Custom fitting right gender"
@@ -2986,10 +2986,10 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                             <div
                               className={`px-2.5 py-1 rounded border flex items-center gap-1.5 font-mono ${
                                 jointBefore.status === 'RED'
-                                  ? 'bg-red-950/40 border-red-700/70 text-red-300'
+                                  ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-700/70 text-red-700 dark:text-red-300'
                                   : jointBefore.status === 'AMBER'
-                                    ? 'bg-amber-950/35 border-amber-700/60 text-amber-300'
-                                    : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+                                    ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-300'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
                               }`}
                             >
                               {jointBefore.status === 'RED' ? (
@@ -3006,7 +3006,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           <div className="p-2.5 rounded-md bg-surface-0 border border-line flex flex-wrap items-center justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-line font-mono font-bold text-brand-300">
+                                <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-line font-mono font-bold text-brand-700 dark:text-brand-300">
                                   #{idx + 1}
                                 </span>
                                 <span className="font-mono font-semibold text-text truncate">{item.partNumber}</span>
@@ -3036,7 +3036,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                                 onClick={() => handleToggleChainItemRotate180(idx)}
                                 className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
                                   item.sideASpec?.rotated180 || item.sideBSpec?.rotated180
-                                    ? 'bg-brand-600/20 border-brand-400 text-brand-300'
+                                    ? 'bg-brand-600/15 dark:bg-brand-600/20 border-brand-600 dark:border-brand-400 text-brand-700 dark:text-brand-300'
                                     : 'bg-surface-2 border-line text-text-muted hover:text-text'
                                 }`}
                               >
@@ -3065,7 +3065,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                                 type="button"
                                 aria-label={`Remove fitting ${idx + 1}`}
                                 onClick={() => handleRemoveChainItem(idx)}
-                                className="p-1.5 rounded bg-surface-2 border border-line text-red-300 hover:bg-red-950/50 cursor-pointer"
+                                className="p-1.5 rounded bg-surface-2 border border-line text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -3081,10 +3081,10 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       <div
                         className={`px-2.5 py-1 rounded border flex items-center gap-1.5 font-mono ${
                           lastJ.status === 'RED'
-                            ? 'bg-red-950/40 border-red-700/70 text-red-300'
+                            ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-700/70 text-red-700 dark:text-red-300'
                             : lastJ.status === 'AMBER'
-                              ? 'bg-amber-950/35 border-amber-700/60 text-amber-300'
-                              : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+                              ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-300'
+                              : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
                         {lastJ.status === 'RED' ? (
@@ -3106,19 +3106,19 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             {/* Assembly Procedure & Seal Guidance */}
             <div className="p-4 sm:p-5 rounded-lg bg-surface-1 border border-line space-y-3">
               <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-brand-400" />
+                <Wrench className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                 Assembly &amp; Sealing Procedure
               </h3>
 
-              <div className="p-2.5 rounded-md bg-surface-0 border border-brand-700/50 text-xs text-brand-200">
-                <span className="font-bold text-brand-300">Seal Note: </span>
+              <div className="p-2.5 rounded-md bg-brand-50 dark:bg-surface-0 border border-brand-200 dark:border-brand-700/50 text-xs text-brand-800 dark:text-brand-200">
+                <span className="font-bold text-brand-900 dark:text-brand-300">Seal Note: </span>
                 {fittingSolution.sealGuidance}
               </div>
 
               <div className="space-y-2 text-xs">
                 {fittingSolution.assemblySteps.map((step, idx) => (
                   <div key={idx} className="p-2.5 rounded-md bg-surface-0 border border-line text-text flex items-start gap-2">
-                    <span className="font-bold text-brand-400 font-mono">{idx + 1}.</span>
+                    <span className="font-bold text-brand-700 dark:text-brand-400 font-mono">{idx + 1}.</span>
                     <span>{step.replace(/^\d+\.\s*/, '')}</span>
                   </div>
                 ))}
@@ -3137,7 +3137,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     </div>
                     <div className="text-text-muted">{alt.description}</div>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span className="font-mono text-brand-300">
+                      <span className="font-mono text-brand-700 dark:text-brand-300">
                         {alt.components.map((c) => c.partNumber).join(' → ')}
                       </span>
                       <button
@@ -3147,7 +3147,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           setUseCustomChain(true);
                           primeDraftFromChainTail(alt.components, sideA);
                         }}
-                        className="px-2.5 py-1 rounded bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-300 font-semibold cursor-pointer"
+                        className="px-2.5 py-1 rounded bg-surface-2 hover:bg-line border border-line text-text hover:text-brand-700 dark:hover:text-brand-300 font-semibold cursor-pointer"
                       >
                         Load into Builder
                       </button>
@@ -3164,20 +3164,20 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div
               className={`p-4 rounded-lg border space-y-3 ${
                 fittingHasSafetyStop
-                  ? 'bg-red-950/35 border-red-700/80'
+                  ? 'bg-red-50 dark:bg-red-950/35 border-red-300 dark:border-red-700/80'
                   : fittingSolution.verdict === 'GREEN'
                     ? 'bg-surface-1 border-line border-t-2 border-t-emerald-500'
-                    : 'bg-amber-950/25 border-amber-700/70'
+                    : 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-700/70'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
                   {fittingSolution.verdict === 'GREEN' ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   ) : fittingHasSafetyStop ? (
-                    <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                    <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                   ) : (
-                    <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   )}
                   <div>
                     <h2 className="text-sm font-display font-semibold uppercase tracking-wider text-text">
@@ -3189,10 +3189,10 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                 <span
                   className={`px-2 py-0.5 rounded text-xs font-mono font-semibold border shrink-0 ${
                     fittingSolution.verdict === 'GREEN'
-                      ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/60'
                       : fittingHasSafetyStop
-                        ? 'bg-red-950 text-red-300 border-red-700'
-                        : 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+                        ? 'bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300 border-red-300 dark:border-red-700'
+                        : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
                   }`}
                 >
                   {fittingSolution.verdict}
@@ -3219,7 +3219,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
             <div className="p-4 rounded-lg bg-surface-1 border border-line space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-display font-semibold uppercase tracking-wider text-text flex items-center gap-2">
-                  <PackageCheck className="w-4 h-4 text-emerald-400" />
+                  <PackageCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Required Parts &amp; Stock
                 </h3>
                 <span className="text-xs font-mono text-text-muted tabular-nums">
@@ -3245,16 +3245,16 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                           <div className="font-medium text-text">{c.name}</div>
                           <div className="text-xs text-text-muted">{c.sealNote}</div>
                         </td>
-                        <td className="p-2.5 text-brand-300 whitespace-nowrap">{c.partNumber}</td>
+                        <td className="p-2.5 text-brand-700 dark:text-brand-300 whitespace-nowrap">{c.partNumber}</td>
                         <td className="p-2.5 text-text-muted whitespace-nowrap">{c.hazmatCode || '—'}</td>
                         <td className="p-2.5 font-sans whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1 font-semibold ${
                               c.inStock
-                                ? 'text-emerald-300'
+                                ? 'text-emerald-700 dark:text-emerald-300'
                                 : c.stockStatusLabel.includes('Verify')
-                                  ? 'text-amber-300'
-                                  : 'text-red-300'
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-red-700 dark:text-red-300'
                             }`}
                           >
                             {c.inStock ? (
@@ -3308,7 +3308,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
         {showEngineeringDrawer && (
           <div className="p-5 border-t border-line space-y-4 text-xs">
             <div className="p-3 rounded-md bg-surface-0 border border-line space-y-1.5">
-              <div className="font-semibold text-brand-300">Cut Length Formula (R-GEO-02)</div>
+              <div className="font-semibold text-brand-700 dark:text-brand-300">Cut Length Formula (R-GEO-02)</div>
               <div className="font-mono text-text">{evaluation.cutLengthResult.formulaText}</div>
               {evaluation.cutLengthResult.sources.length > 0 && (
                 <div className="flex flex-wrap gap-3 pt-1 font-mono text-text-muted">
@@ -3329,10 +3329,10 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                     <span
                       className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${
                         chk.status === 'Pass'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : chk.status === 'Fail'
-                            ? 'text-red-400'
-                            : 'text-amber-300'
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-amber-700 dark:text-amber-300'
                       }`}
                     >
                       {chk.status === 'Pass' ? (
@@ -3361,7 +3361,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                       aria-pressed={currentRole === r}
                       onClick={() => setCurrentRole(r)}
                       className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-semibold cursor-pointer rounded-md ${
-                        currentRole === r ? 'bg-brand-600/20 text-brand-300' : 'text-text-muted hover:text-text'
+                        currentRole === r ? 'bg-brand-600/15 dark:bg-brand-600/20 text-brand-700 dark:text-brand-300' : 'text-text-muted hover:text-text'
                       }`}
                     >
                       {r}
@@ -3381,7 +3381,7 @@ export const HoseDesignerWorkspace: React.FC<HoseDesignerWorkspaceProps> = ({
                   </button>
                 )}
                 {state.readiness === 'Released' && (
-                  <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Released by {state.approverName || 'Approver'}
                   </span>

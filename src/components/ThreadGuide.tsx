@@ -159,8 +159,8 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
             onClick={() => setShowQuickChecklist((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border rounded-md transition-colors cursor-pointer ${
               showQuickChecklist
-                ? 'bg-brand-600/15 border-brand-400/40 text-brand-300'
-                : 'bg-surface-1 border-line text-slate-300 hover:text-text'
+                ? 'bg-brand-600/15 border-brand-600/40 dark:border-brand-400/40 text-brand-700 dark:text-brand-300'
+                : 'bg-surface-1 border-line text-text-muted hover:text-text'
             }`}
           >
             <ClipboardCheck className="w-4 h-4" />
@@ -185,8 +185,8 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                   key={title}
                   className="p-3 bg-surface-0 border border-line rounded-md space-y-1"
                 >
-                  <div className="text-xs font-mono font-semibold text-brand-400">{title}</div>
-                  <p className="text-xs text-slate-300 leading-relaxed">{item.detail}</p>
+                  <div className="text-xs font-mono font-semibold text-brand-700 dark:text-brand-400">{title}</div>
+                  <p className="text-xs text-text-muted leading-relaxed">{item.detail}</p>
                 </div>
               );
             })}
@@ -245,13 +245,13 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       type="button"
                       onClick={() => setSelectedThreadId(g.id)}
                       className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-brand-600/15' : 'hover:bg-white/[0.025]'
+                        isSelected ? 'bg-brand-600/15' : 'hover:bg-surface-2/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`text-[15px] font-semibold leading-snug ${
-                            isSelected ? 'text-brand-400' : 'text-text'
+                            isSelected ? 'text-brand-700 dark:text-brand-400' : 'text-text'
                           }`}
                         >
                           {g.standardName}
@@ -279,16 +279,16 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       {activeThread.standardName}
                     </h2>
                   </div>
-                  <div className="text-sm font-mono text-brand-400 bg-surface-0 border border-line px-3.5 py-1.5 rounded">
+                  <div className="text-sm font-mono text-brand-700 dark:text-brand-400 bg-surface-0 border border-line px-3.5 py-1.5 rounded">
                     {activeThread.shortCode}
                   </div>
                 </div>
 
                 {/* Compatibility Safety Warning */}
-                <div className="flex items-start gap-3 p-4 bg-amber-950/30 border border-amber-800/50 rounded-md">
-                  <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="text-sm text-amber-200 leading-relaxed">
-                    <span className="font-semibold text-amber-300">Compatibility Guard: </span>
+                <div className="flex items-start gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md">
+                  <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">Compatibility Guard: </span>
                     {activeThread.compatibilityWarning}
                   </div>
                 </div>
@@ -300,13 +300,13 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted">Thread &amp; seat angle</div>
-                    <div className="text-[15px] text-slate-100 leading-relaxed">
+                    <div className="text-[15px] text-text leading-relaxed">
                       {activeThread.threadAngle}
                     </div>
                   </div>
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted">Sealing method</div>
-                    <div className="text-[15px] text-slate-100 leading-relaxed">
+                    <div className="text-[15px] text-text leading-relaxed">
                       {activeThread.sealingMethod}
                     </div>
                   </div>
@@ -314,13 +314,13 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                     <>
                       <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                         <div className="text-xs font-medium text-text-muted">Male geometry</div>
-                        <div className="text-sm text-slate-200 leading-relaxed">
+                        <div className="text-sm text-text leading-relaxed">
                           {activeThread.calloutSpecs.maleFeature}
                         </div>
                       </div>
                       <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                         <div className="text-xs font-medium text-text-muted">Female geometry</div>
-                        <div className="text-sm text-slate-200 leading-relaxed">
+                        <div className="text-sm text-text leading-relaxed">
                           {activeThread.calloutSpecs.femaleFeature}
                         </div>
                       </div>
@@ -331,20 +331,20 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                 <div className="space-y-4">
                   <div>
                     <h3 className="text-base font-semibold text-text flex items-center gap-2 mb-1.5">
-                      <Wrench className="w-4 h-4 text-brand-400" />
+                      <Wrench className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                       Identification characteristics
                     </h3>
-                    <p className="text-[15px] text-slate-300 leading-relaxed">
+                    <p className="text-[15px] text-text-muted leading-relaxed">
                       {activeThread.identification}
                     </p>
                   </div>
 
                   <div>
                     <h3 className="text-base font-semibold text-text flex items-center gap-2 mb-1.5">
-                      <Ruler className="w-4 h-4 text-brand-400" />
+                      <Ruler className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                       Measurement guidance
                     </h3>
-                    <p className="text-[15px] text-slate-300 leading-relaxed">
+                    <p className="text-[15px] text-text-muted leading-relaxed">
                       {activeThread.measurementGuidance}
                     </p>
                   </div>
@@ -353,7 +353,7 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                     <h3 className="text-base font-semibold text-text mb-1">
                       Applicable fitting types
                     </h3>
-                    <p className="text-[15px] text-slate-300 leading-relaxed">
+                    <p className="text-[15px] text-text-muted leading-relaxed">
                       {activeThread.applicableFittings}
                     </p>
                   </div>
@@ -391,25 +391,25 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       </thead>
                       <tbody className="divide-y divide-line font-mono tabular-nums">
                         {activeThread.commonDashTable.map((row) => (
-                          <tr key={row.dash} className="hover:bg-white/[0.02]">
-                            <td className="px-4 py-2.5 text-brand-400 font-medium whitespace-nowrap">
+                          <tr key={row.dash} className="hover:bg-surface-2/60">
+                            <td className="px-4 py-2.5 text-brand-700 dark:text-brand-400 font-medium whitespace-nowrap">
                               {row.dash}
                             </td>
-                            <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-text whitespace-nowrap">
                               {row.nominalInchOrMm}
                             </td>
                             <td className="px-4 py-2.5 text-text whitespace-nowrap">
                               {row.threadSpec}
                             </td>
-                            <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">
                               {row.pitchOrTpi}
                             </td>
                             {hasExtendedThreadCols && (
                               <>
-                                <td className="px-4 py-2.5 text-amber-300 whitespace-nowrap">
+                                <td className="px-4 py-2.5 text-amber-700 dark:text-amber-300 whitespace-nowrap">
                                   {row.maleOdMm || '—'}
                                 </td>
-                                <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">
+                                <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">
                                   {row.femaleIdMm || '—'}
                                 </td>
                                 <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">
@@ -480,13 +480,13 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       type="button"
                       onClick={() => setSelectedHoseId(h.id)}
                       className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer ${
-                        isSelected ? 'bg-brand-600/15' : 'hover:bg-white/[0.025]'
+                        isSelected ? 'bg-brand-600/15' : 'hover:bg-surface-2/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`text-[15px] font-semibold leading-snug ${
-                            isSelected ? 'text-brand-400' : 'text-text'
+                            isSelected ? 'text-brand-700 dark:text-brand-400' : 'text-text'
                           }`}
                         >
                           {h.name}
@@ -514,16 +514,16 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       {activeHose.name}
                     </h2>
                   </div>
-                  <div className="text-sm font-mono text-brand-400 bg-surface-0 border border-line px-3.5 py-1.5 rounded">
+                  <div className="text-sm font-mono text-brand-700 dark:text-brand-400 bg-surface-0 border border-line px-3.5 py-1.5 rounded">
                     {activeHose.shortCode}
                   </div>
                 </div>
 
                 {/* Safety & Selection Warning */}
-                <div className="flex items-start gap-3 p-4 bg-amber-950/30 border border-amber-800/50 rounded-md">
-                  <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="text-sm text-amber-200 leading-relaxed">
-                    <span className="font-semibold text-amber-300">Selection Guard: </span>
+                <div className="flex items-start gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md">
+                  <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">Selection Guard: </span>
                     {activeHose.selectionWarning}
                   </div>
                 </div>
@@ -535,31 +535,31 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted flex items-center gap-1.5">
-                      <Gauge className="w-3.5 h-3.5 text-brand-400" />
+                      <Gauge className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                       Working Pressure Rating
                     </div>
-                    <div className="text-[15px] text-slate-100 leading-relaxed">
+                    <div className="text-[15px] text-text leading-relaxed">
                       {activeHose.pressureRange}
                     </div>
                   </div>
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted flex items-center gap-1.5">
-                      <Thermometer className="w-3.5 h-3.5 text-amber-400" />
+                      <Thermometer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       Operating Temperature Range
                     </div>
-                    <div className="text-[15px] text-slate-100 leading-relaxed">
+                    <div className="text-[15px] text-text leading-relaxed">
                       {activeHose.temperatureRange}
                     </div>
                   </div>
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted">Construction &amp; Cover</div>
-                    <div className="text-sm text-slate-200 leading-relaxed">
+                    <div className="text-sm text-text leading-relaxed">
                       {activeHose.construction} {activeHose.tubeAndCover}
                     </div>
                   </div>
                   <div className="p-4 bg-surface-0 border border-line rounded-md space-y-1.5">
                     <div className="text-xs font-medium text-text-muted">Compatible Fitting Series</div>
-                    <div className="text-sm text-slate-200 leading-relaxed">
+                    <div className="text-sm text-text leading-relaxed">
                       {activeHose.compatibleFittings}
                     </div>
                   </div>
@@ -572,14 +572,14 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                   </h3>
                   <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {activeHose.applications.map((app) => (
-                      <li key={app} className="flex items-start gap-2 text-sm text-slate-300 leading-relaxed">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <li key={app} className="flex items-start gap-2 text-sm text-text leading-relaxed">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>{app}</span>
                       </li>
                     ))}
                   </ul>
                   <div className="pt-2 border-t border-line text-xs text-text-muted">
-                    <span className="font-medium text-slate-300">Routing &amp; Bend Radius Note: </span>
+                    <span className="font-medium text-text">Routing &amp; Bend Radius Note: </span>
                     {activeHose.bendRadiusNote}
                   </div>
                 </div>
@@ -588,19 +588,19 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
                   <div className="p-3.5 bg-surface-0 border border-line rounded-md">
                     <div className="text-xs text-text-muted mb-1">Hazmat Stock Codes</div>
-                    <div className="font-mono text-xs text-emerald-300 leading-relaxed">
+                    <div className="font-mono text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                       {activeHose.hazmatCodes}
                     </div>
                   </div>
                   <div className="p-3.5 bg-surface-0 border border-line rounded-md">
                     <div className="text-xs text-text-muted mb-1">Jachris / Mining Codes</div>
-                    <div className="font-mono text-xs text-brand-300 leading-relaxed">
+                    <div className="font-mono text-xs text-brand-700 dark:text-brand-300 leading-relaxed">
                       {activeHose.jachrisCodes}
                     </div>
                   </div>
                   <div className="p-3.5 bg-surface-0 border border-line rounded-md">
                     <div className="text-xs text-text-muted mb-1">Gates &amp; Manuli Equivalent</div>
-                    <div className="font-mono text-xs text-slate-200 leading-relaxed">
+                    <div className="font-mono text-xs text-text leading-relaxed">
                       {activeHose.gatesManuliCrossRef}
                     </div>
                   </div>
@@ -630,17 +630,17 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                       </thead>
                       <tbody className="divide-y divide-line font-mono tabular-nums">
                         {activeHose.sizeSpecTable.map((row) => (
-                          <tr key={row.dash} className="hover:bg-white/[0.02]">
-                            <td className="px-4 py-2.5 text-brand-400 font-medium whitespace-nowrap">
+                          <tr key={row.dash} className="hover:bg-surface-2/60">
+                            <td className="px-4 py-2.5 text-brand-700 dark:text-brand-400 font-medium whitespace-nowrap">
                               {row.dash}
                             </td>
-                            <td className="px-4 py-2.5 text-slate-200 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-text whitespace-nowrap">
                               {row.idInch}
                             </td>
-                            <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">
                               {row.idMm}
                             </td>
-                            <td className="px-4 py-2.5 text-emerald-300 font-medium whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-emerald-700 dark:text-emerald-300 font-medium whitespace-nowrap">
                               {row.maxWpBar}
                             </td>
                             <td className="px-4 py-2.5 text-text whitespace-nowrap">
@@ -649,7 +649,7 @@ export const ThreadGuide: React.FC<ThreadGuideProps> = ({
                             <td className="px-4 py-2.5 text-text-muted whitespace-nowrap">
                               {row.minBurstPsi}
                             </td>
-                            <td className="px-4 py-2.5 text-amber-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-amber-700 dark:text-amber-300 whitespace-nowrap">
                               {row.minBendMm}
                             </td>
                           </tr>

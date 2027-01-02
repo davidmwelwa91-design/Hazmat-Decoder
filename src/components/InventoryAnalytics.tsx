@@ -19,13 +19,13 @@ type SortKey = 'itemCode' | 'avgMonthlyDemand' | 'qtyOnHand' | 'restockOrValue';
 function getAlertTextClass(status: StockItemRecord['stockAlertStatus']): string {
   switch (status) {
     case 'CRITICAL':
-      return 'text-red-400';
+      return 'text-red-700 dark:text-red-400';
     case 'REORDER':
-      return 'text-amber-300';
+      return 'text-amber-700 dark:text-amber-300';
     case 'LOW STOCK':
-      return 'text-amber-400';
+      return 'text-amber-700 dark:text-amber-400';
     case 'ADEQUATE':
-      return 'text-emerald-400';
+      return 'text-emerald-700 dark:text-emerald-400';
     default:
       return 'text-text-muted';
   }
@@ -55,18 +55,18 @@ function renderHorizontalBars(
             <text
               x="0"
               y={y + 15}
-              fill="#EEEBE6"
+              fill="var(--color-text)"
               fontSize="12"
               fontFamily="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif"
             >
               {r.label.length > 28 ? `${r.label.slice(0, 26)}…` : r.label}
             </text>
-            <rect x="215" y={y + 3} width="290" height="16" rx="2" fill="#0D0C0B" />
+            <rect x="215" y={y + 3} width="290" height="16" rx="2" fill="var(--color-surface-0)" />
             {barW > 0 && <rect x="215" y={y + 3} width={barW} height="16" rx="2" fill={barColor} />}
             <text
               x="515"
               y={y + 15}
-              fill="#EEEBE6"
+              fill="var(--color-text)"
               fontSize="12"
               fontFamily="IBM Plex Mono, ui-monospace, monospace"
             >
@@ -233,7 +233,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-line">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold text-text tracking-tight flex items-center gap-2.5">
-            <BarChart3 className="w-6 h-6 text-brand-400" />
+            <BarChart3 className="w-6 h-6 text-brand-600 dark:text-brand-400" />
             Inventory Analytics
           </h1>
           <p className="text-sm text-text-muted mt-1 tabular-nums">
@@ -284,11 +284,11 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
           </div>
         </div>
 
-        <div className="bg-surface-1 border border-line border-t-2 border-t-brand-400/60 rounded-lg p-4">
+        <div className="bg-surface-1 border border-line border-t-2 border-t-brand-600/60 dark:border-t-brand-400/60 rounded-lg p-4">
           <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Monthly Demand Units
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-brand-400">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-brand-700 dark:text-brand-400">
             {totalMonthlyDemand.toLocaleString()}
           </div>
         </div>
@@ -297,7 +297,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
           <div className="text-xs font-medium text-text-muted uppercase tracking-wider">
             Urgent Restock SKUs
           </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-amber-400">
+          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-amber-700 dark:text-amber-400">
             {restockPriorityItems.length.toLocaleString()}
           </div>
         </div>
@@ -392,14 +392,14 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                   }}
                   className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'border-brand-400 text-text'
+                      ? 'border-brand-600 dark:border-brand-400 text-text'
                       : 'border-transparent text-text-muted hover:text-text'
                   }`}
                 >
                   <span>{t.label}</span>
                   <span
                     className={`ml-2 font-mono text-xs tabular-nums ${
-                      active ? 'text-brand-400' : 'text-text-muted'
+                      active ? 'text-brand-700 dark:text-brand-400' : 'text-text-muted'
                     }`}
                   >
                     {t.count.toLocaleString()}
@@ -476,8 +476,8 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                       onClick={() => onOpenStockItem(item)}
                       className="hover:bg-surface-2 transition-colors cursor-pointer"
                     >
-                      <td className="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-brand-400">
-                        {item.itemCode || <span className="text-amber-400">(Missing)</span>}
+                      <td className="px-4 py-2.5 whitespace-nowrap font-mono font-semibold text-brand-700 dark:text-brand-400">
+                        {item.itemCode || <span className="text-amber-700 dark:text-amber-400">(Missing)</span>}
                       </td>
                       <td
                         className="px-4 py-2.5 max-w-[340px] truncate text-text"
@@ -497,7 +497,7 @@ export const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({
                       <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-text">
                         {item.qtyOnHand.toLocaleString()}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-amber-300">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-right font-mono tabular-nums text-amber-700 dark:text-amber-300">
                         {activeTab === 'ZERO_DEMAND' ? (
                           canViewPrices ? (
                             <span className="text-text">

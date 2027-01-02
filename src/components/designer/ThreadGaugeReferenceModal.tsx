@@ -55,7 +55,7 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -71,7 +71,7 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
         {/* Header */}
         <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-emerald-950/80 border border-emerald-600/50 flex items-center justify-center text-emerald-400">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-600/50 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
               <Ruler className="w-5 h-5" />
             </div>
             <div>
@@ -132,14 +132,14 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
         </div>
 
         {/* 3-Step Unknown Fitting Identification Box */}
-        <div className="px-5 py-2.5 bg-brand-950/20 border-b border-brand-900/30 text-xs text-text-muted flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 py-2.5 bg-brand-50 dark:bg-brand-950/20 border-b border-brand-200 dark:border-brand-900/30 text-xs text-text-muted flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-brand-400 shrink-0" />
+            <Wrench className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <span>
               <strong className="text-text">3-Step Caliper Rule:</strong> 1. Measure Male OD (or Female ID) with calipers · 2. Measure Pitch/TPI with thread gauge · 3. Inspect cone seat angle with angle gauge
             </span>
           </div>
-          <span className="font-mono text-brand-300 text-xs tabular-nums">
+          <span className="font-mono text-brand-700 dark:text-brand-300 text-xs tabular-nums">
             Showing {filteredProfiles.length} verified profile(s)
           </span>
         </div>
@@ -171,10 +171,10 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
                   filteredProfiles.map((prof: ThreadProfileSpec, idx: number) => (
                     <tr key={`${prof.standard}_${prof.dashSize}_${idx}`} className="hover:bg-surface-2/60 transition-colors">
                       <td className="px-3 py-2.5 font-bold text-text whitespace-nowrap">
-                        <span className="text-brand-400 mr-1.5">{prof.dashSize}</span>
+                        <span className="text-brand-700 dark:text-brand-400 mr-1.5">{prof.dashSize}</span>
                         <span>{prof.standard.replace(/_/g, ' ')}</span>
                       </td>
-                      <td className="px-3 py-2.5 text-emerald-300 font-semibold">{prof.threadDesignation}</td>
+                      <td className="px-3 py-2.5 text-emerald-700 dark:text-emerald-300 font-semibold">{prof.threadDesignation}</td>
                       <td className="px-3 py-2.5 text-text">{prof.pitchOrTpi} ({prof.threadForm})</td>
                       <td className="px-3 py-2.5 text-text tabular-nums">
                         {prof.maleOdMm ? `${prof.maleOdMm} mm` : '—'}
@@ -182,13 +182,13 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
                       <td className="px-3 py-2.5 text-text-muted tabular-nums">
                         {prof.femaleIdMm ? `${prof.femaleIdMm} mm` : '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-amber-300">
+                      <td className="px-3 py-2.5 text-amber-700 dark:text-amber-300">
                         {prof.seatAngleDeg !== null ? `${prof.seatAngleDeg}°` : prof.taperRatio || 'Flat'}
                       </td>
                       <td className="px-3 py-2.5 text-text-muted max-w-xs truncate" title={prof.sealingMethod}>
                         {prof.sealingMethod}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-bold text-brand-300 tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-bold text-brand-700 dark:text-brand-300 tabular-nums">
                         {prof.maxRecommendedPsi} PSI
                       </td>
                     </tr>
@@ -199,32 +199,32 @@ export const ThreadGaugeReferenceModal: React.FC<ThreadGaugeReferenceModalProps>
           </div>
 
           {/* Lookalikes Trap Warning */}
-          <div className="p-4 bg-amber-950/25 border border-amber-800/50 rounded-lg space-y-2">
-            <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wide flex items-center gap-1.5 font-mono">
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
+          <div className="p-4 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/50 rounded-lg space-y-2">
+            <h4 className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wide flex items-center gap-1.5 font-mono">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               Critical Workshop Lookalike Traps (Never Cross-Connect!)
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-text-muted">
               <div className="p-2.5 bg-surface-0 border border-line rounded space-y-1">
-                <span className="font-semibold text-rose-300">JIC 37° vs SAE 45° (Dash -04, -05, -08 &amp; -10):</span>
+                <span className="font-semibold text-rose-700 dark:text-rose-300">JIC 37° vs SAE 45° (Dash -04, -05, -08 &amp; -10):</span>
                 <p>
                   Both standards share identical UN/UNF threads in -04 (7/16-20), -05 (1/2-20), -08 (3/4-16), and -10 (7/8-14), while -06 and -12 use different pitches. Mixing 37° and 45° seats crushes the nose cone and leaks under pressure.
                 </p>
               </div>
               <div className="p-2.5 bg-surface-0 border border-line rounded space-y-1">
-                <span className="font-semibold text-rose-300">NPTF 60° vs BSPT 55° (1:16 Taper):</span>
+                <span className="font-semibold text-rose-700 dark:text-rose-300">NPTF 60° vs BSPT 55° (1:16 Taper):</span>
                 <p>
                   Both have 1:16 taper, but NPT uses 60° Sellers flank while BSPT uses 55° Whitworth flank. Screwing them together will bind after 1.5 turns and crack female housings!
                 </p>
               </div>
               <div className="p-2.5 bg-surface-0 border border-line rounded space-y-1">
-                <span className="font-semibold text-rose-300">JIC 37° vs SAE ORFS (Flat Face):</span>
+                <span className="font-semibold text-rose-700 dark:text-rose-300">JIC 37° vs SAE ORFS (Flat Face):</span>
                 <p>
                   JIC seals on a metal cone nose. ORFS seals on an elastomeric O-ring against a flat shoulder. They cannot mate without a certified adapter!
                 </p>
               </div>
               <div className="p-2.5 bg-surface-0 border border-line rounded space-y-1">
-                <span className="font-semibold text-rose-300">DIN 24° Light (L) vs Heavy (S):</span>
+                <span className="font-semibold text-rose-700 dark:text-rose-300">DIN 24° Light (L) vs Heavy (S):</span>
                 <p>
                   For -08 hose, 15L Light uses M22×1.5 while 16S Heavy uses M24×1.5; meanwhile pairs like 15L &amp; 14S (M22×1.5) or 22L &amp; 20S (M30×2.0) share the exact same thread! Never mix L &amp; S cutting rings or DKO cones.
                 </p>

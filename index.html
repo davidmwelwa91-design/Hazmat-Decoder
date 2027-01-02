@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0D0C0B" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('hydraforge_theme');
+          var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+          var root = document.documentElement;
+          if (theme === 'dark') {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', theme === 'dark' ? '#0D0C0B' : '#F6F4EF');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <title>HydraForge — Intelligent Hydraulic Hose &amp; Fittings Designer</title>
     <meta name="description" content="Engineer. Configure. Connect — Intelligent Hydraulic Hose and Fittings Designer with multi-brand fitting translation, AI order decoding, CAD schematics, and verified thread guides." />
     <link rel="icon" type="image/jpeg" href="/src/assets/images/hydraforge_icon_1797743641949.jpg" />
@@ -18,7 +36,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-surface-0 text-text antialiased selection:bg-brand-600/35 selection:text-brand-200">
+  <body class="bg-surface-0 text-text antialiased selection:bg-brand-600/20 dark:selection:bg-brand-600/35 selection:text-brand-900 dark:selection:text-brand-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
