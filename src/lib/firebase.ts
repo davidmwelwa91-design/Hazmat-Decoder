@@ -20,7 +20,7 @@ try {
   dbInstance = initializeFirestore(
     app,
     {
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
@@ -32,7 +32,7 @@ try {
     dbInstance = initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
         localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId
@@ -125,6 +125,7 @@ export function isFirestoreConnectionError(error: unknown): boolean {
     lower.includes('deadline-exceeded') ||
     lower.includes('deadline_exceeded') ||
     lower.includes('client is offline') ||
+    lower.includes('could not reach cloud firestore') ||
     lower.includes('network-request-failed') ||
     lower.includes('failed to fetch') ||
     lower.includes('request time out')
@@ -190,12 +191,15 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firestore client is currently offline; cached/local mode will be used if needed.');
+    if (isFirestoreConnectionError(error)) {
+      console.warn('Firestore client is currently offline; cached/local mode will be used until reconnected.');
       return false;
     }
     // Permission denied, quota exceeded, or missing doc still confirms network path
@@ -205,4 +209,7 @@ export async function testConnection(): Promise<boolean> {
 
 if (typeof window !== 'undefined') {
   void testConnection();
+  window.addEventListener('online', () => {
+    void testConnection();
+  });
 }

@@ -126,8 +126,9 @@ export async function ensureUserProfile(firebaseUser: {
 
   try {
     let snap;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     try {
-      snap = await getDocFromServer(ref);
+      snap = isOffline ? await getDoc(ref) : await getDocFromServer(ref);
     } catch (serverReadErr) {
       if (isPermissionDeniedError(serverReadErr) || isFirestoreQuotaError(serverReadErr)) {
         throw serverReadErr;
