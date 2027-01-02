@@ -24,6 +24,7 @@ import {
 } from './localCache';
 import { DEFAULT_FAST_MOVER_SETTINGS } from './stockClassifier';
 import { isStockEligibleForFittingsCatalogue, stockItemToFittingInput } from './stockToCatalogue';
+import { buildLocalKomatsuWa500Records } from './services/equipmentPartsService';
 
 function shortHash(input: string): string {
   let h = 2166136261;
@@ -404,6 +405,7 @@ export async function buildLocalWorkspaceFallback(): Promise<Omit<CachedWorkspac
     hazmatStock,
     gatesReferences,
     stockItems,
+    equipmentParts: buildLocalKomatsuWa500Records(),
     fastMoverSettings: fmSettings,
     stats: computeStatsFromCatalogue(catalogue),
   };

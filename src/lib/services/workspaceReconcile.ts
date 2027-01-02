@@ -8,7 +8,13 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  db,
+  handleFirestoreError,
+  isFirestoreConnectionError,
+  OperationType,
+  withFirestoreRetry,
+} from '../firebase';
 import {
   CachedWorkspaceSnapshot,
   CollectionWatermark,
@@ -26,6 +32,8 @@ import {
   StockImportHistoryEntry,
   StockItemRecord,
 } from '../../types/fitting';
+import { EquipmentPartRecord } from '../../types/equipmentPart';
+import { fetchEquipmentPartsIndex } from './equipmentPartsService';
 import {
   fetchAppSettings,
   fetchCatalogueSearchIndex,
@@ -66,10 +74,12 @@ export function decideCollectionSyncAction(
 export async function probeCollectionWatermark(path: string): Promise<CollectionWatermark> {
   try {
     const colRef = collection(db, path);
-    const [countSnap, latestSnap] = await Promise.all([
-      getCountFromServer(colRef),
-      getDocs(query(colRef, orderBy('updatedAt', 'desc'), limit(1))),
-    ]);
+    const [countSnap, latestSnap] = await withFirestoreRetry(() =>
+      Promise.all([
+        getCountFromServer(colRef),
+        getDocs(query(colRef, orderBy('updatedAt', 'desc'), limit(1))),
+      ])
+    );
     const count = countSnap.data().count;
     const maxUpdatedAtMs = latestSnap.empty
       ? 0
@@ -93,7 +103,7 @@ async function fetchDeltaDocsSince<T extends { id: string }>(
       orderBy('updatedAt', 'asc'),
       limit(maxDocs)
     );
-    const snap = await getDocs(q);
+    const snap = await withFirestoreRetry(() => getDocs(q));
     if (snap.docs.length >= maxDocs) {
       return null;
     }
@@ -183,6 +193,7 @@ export async function reconcileCollectionWithCloud<T extends { id: string }>(par
 
 export interface WorkspaceReconcileResult {
   changed: boolean;
+  unreachable?: boolean;
   checkedAt: number;
   snapshot: Omit<CachedWorkspaceSnapshot, 'version'>;
   watermarks: WorkspaceWatermarks;
@@ -191,6 +202,7 @@ export interface WorkspaceReconcileResult {
     fittings: 'unchanged' | 'delta' | 'full';
     stockItems: 'unchanged' | 'delta' | 'full';
     hazmatStock: 'unchanged' | 'delta' | 'full';
+    equipmentParts: 'unchanged' | 'delta' | 'full';
     gatesReferences: 'unchanged' | 'full';
     hazmatPrices?: 'unchanged' | 'delta' | 'full';
   };
@@ -202,27 +214,66 @@ export async function reconcileCachedWorkspaceWithCloud(
 ): Promise<WorkspaceReconcileResult> {
   const checkedAt = Date.now();
 
+  // Wave 1: verify core Firestore reachability with a compact probe before opening remaining watermarks
+  let fittingsWm: CollectionWatermark;
+  let remoteAppSettings: Awaited<ReturnType<typeof fetchAppSettings>> | null;
+  let remoteFmSettings: Awaited<ReturnType<typeof fetchFastMoverSettings>>;
+  try {
+    [fittingsWm, remoteAppSettings, remoteFmSettings] = await Promise.all([
+      probeCollectionWatermark('fittings'),
+      fetchAppSettings().catch(() => null),
+      fetchFastMoverSettings().catch(() => cached.fastMoverSettings),
+    ]);
+  } catch (coreProbeErr) {
+    if (isFirestoreConnectionError(coreProbeErr)) {
+      const { version: _v, ...restCached } = cached;
+      return {
+        changed: false,
+        unreachable: true,
+        checkedAt,
+        snapshot: restCached,
+        watermarks:
+          cached.watermarks ??
+          computeWorkspaceWatermarks({
+            catalogue: cached.catalogue,
+            stockItems: cached.stockItems || [],
+            hazmatStock: cached.hazmatStock || [],
+            equipmentParts: cached.equipmentParts,
+            gatesReferences: cached.gatesReferences || [],
+            hazmatPrices: canReadAdminData ? cached.hazmatPrices : undefined,
+            fastMoverSettingsUpdatedAt: cached.fastMoverSettings.updatedAt,
+            catalogueSeedVersion: cached.catalogueSeedVersion,
+          }),
+        collectionModes: {
+          fittings: 'unchanged',
+          stockItems: 'unchanged',
+          hazmatStock: 'unchanged',
+          equipmentParts: 'unchanged',
+          gatesReferences: 'unchanged',
+        },
+      };
+    }
+    throw coreProbeErr;
+  }
+
+  // Wave 2: remaining collection watermarks
   const [
-    fittingsWm,
     stockItemsWm,
     hazmatStockWm,
+    equipmentPartsWm,
     gatesCountSnap,
-    remoteAppSettings,
-    remoteFmSettings,
     hazmatPricesWm,
     importHistoryCountSnap,
   ] = await Promise.all([
-    probeCollectionWatermark('fittings'),
     probeCollectionWatermark('stockItems').catch(() => null),
     probeCollectionWatermark('hazmatStock').catch(() => null),
-    getCountFromServer(collection(db, 'gatesReferences')).catch(() => null),
-    fetchAppSettings().catch(() => null),
-    fetchFastMoverSettings().catch(() => cached.fastMoverSettings),
+    probeCollectionWatermark('equipmentParts').catch(() => null),
+    withFirestoreRetry(() => getCountFromServer(collection(db, 'gatesReferences'))).catch(() => null),
     canReadAdminData
       ? probeCollectionWatermark('hazmatPrices').catch(() => null)
       : Promise.resolve(undefined),
     canReadAdminData
-      ? getCountFromServer(collection(db, 'importHistory')).catch(() => null)
+      ? withFirestoreRetry(() => getCountFromServer(collection(db, 'importHistory'))).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -230,10 +281,12 @@ export async function reconcileCachedWorkspaceWithCloud(
   const gatesNeedFull = gatesCloudCount !== cached.gatesReferences.length;
 
   const hasCachedPrices = canReadAdminData && Array.isArray(cached.hazmatPrices);
+  const hasCachedEquipmentParts = Array.isArray(cached.equipmentParts);
   const [
     fittingsRes,
     stockItemsRes,
     hazmatStockRes,
+    equipmentPartsRes,
     freshGatesRefs,
     hazmatPricesRes,
     freshImportHistory,
@@ -263,6 +316,15 @@ export async function reconcileCachedWorkspaceWithCloud(
       cloudWatermark: hazmatStockWm,
       includeDocId: true,
       fullFetcher: () => fetchHazmatStockIndex().catch(() => cached.hazmatStock || []),
+    }),
+    reconcileCollectionWithCloud<EquipmentPartRecord>({
+      path: 'equipmentParts',
+      cachedItems: hasCachedEquipmentParts ? cached.equipmentParts || [] : [],
+      explicitWatermark: hasCachedEquipmentParts ? cached.watermarks?.equipmentParts : undefined,
+      cloudWatermark: equipmentPartsWm,
+      includeDocId: true,
+      fullFetcher: () => fetchEquipmentPartsIndex().catch(() => cached.equipmentParts || []),
+      postProcess: (items) => [...items].sort((a, b) => a.itemCode.localeCompare(b.itemCode)),
     }),
     gatesNeedFull
       ? fetchGatesReferencesIndex().catch(() => cached.gatesReferences || [])
@@ -315,6 +377,7 @@ export async function reconcileCachedWorkspaceWithCloud(
     catalogue: fittingsRes.items,
     stockItems: stockItemsRes.items,
     hazmatStock: hazmatStockRes.items,
+    equipmentParts: equipmentPartsRes.items,
     gatesReferences: freshGatesRefs,
     hazmatPrices: canReadAdminData ? hazmatPricesRes?.items : undefined,
     appSettingsUpdatedAt: remoteAppSettings?.updatedAt,
@@ -343,6 +406,12 @@ export async function reconcileCachedWorkspaceWithCloud(
       hazmatStockWm.maxUpdatedAtMs
     );
   }
+  if (watermarks.equipmentParts && equipmentPartsWm) {
+    watermarks.equipmentParts.maxUpdatedAtMs = Math.max(
+      watermarks.equipmentParts.maxUpdatedAtMs,
+      equipmentPartsWm.maxUpdatedAtMs
+    );
+  }
   if (watermarks.hazmatPrices && hazmatPricesWm) {
     watermarks.hazmatPrices.maxUpdatedAtMs = Math.max(
       watermarks.hazmatPrices.maxUpdatedAtMs,
@@ -354,6 +423,7 @@ export async function reconcileCachedWorkspaceWithCloud(
     fittingsRes.changed ||
     stockItemsRes.changed ||
     hazmatStockRes.changed ||
+    equipmentPartsRes.changed ||
     gatesNeedFull ||
     Boolean(hazmatPricesRes?.changed) ||
     appSettingsChanged ||
@@ -366,6 +436,7 @@ export async function reconcileCachedWorkspaceWithCloud(
     hazmatStock: hazmatStockRes.items,
     gatesReferences: freshGatesRefs,
     stockItems: stockItemsRes.items,
+    equipmentParts: equipmentPartsRes.items,
     hazmatPrices: canReadAdminData ? hazmatPricesRes?.items : undefined,
     fastMoverSettings: remoteFmSettings,
     defaultPageSize: nextDefaultPageSize,
@@ -384,6 +455,7 @@ export async function reconcileCachedWorkspaceWithCloud(
       fittings: fittingsRes.mode,
       stockItems: stockItemsRes.mode,
       hazmatStock: hazmatStockRes.mode,
+      equipmentParts: equipmentPartsRes.mode,
       gatesReferences: gatesNeedFull ? 'full' : 'unchanged',
       ...(hazmatPricesRes ? { hazmatPrices: hazmatPricesRes.mode } : {}),
     },

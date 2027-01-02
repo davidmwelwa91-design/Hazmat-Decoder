@@ -152,5 +152,20 @@ export const DIRTY_DOZEN_CASES = [
     payload: { id: 'flg_test_2', rawInput: 'UNKNOWN-123', status: 'RESOLVED', reportedBy: 'other_uid' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '20. Standard User Blocked from Creating Equipment Part',
+    path: '/equipmentParts/eqp_F69558_test',
+    op: 'create',
+    auth: { uid: 'user_abc', email: 'tech@hazmat.co', email_verified: true },
+    payload: { id: 'eqp_F69558_test', itemCode: 'F69558', partNumber: '721-32-15131', equipmentMake: 'KOMATSU', equipmentModel: 'WA500' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '21. Shadow Field or Unbounded Alternate PNs Rejected on Equipment Part',
+    path: '/equipmentParts/eqp_F69558_test',
+    op: 'create',
+    auth: { uid: 'admin_uid', email: 'DavidMwelwa91@gmail.com', email_verified: true },
+    payload: { id: 'eqp_F69558_test', itemCode: 'F69558', alternatePartNumbers: new Array(15).fill('X'), extraField: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
-

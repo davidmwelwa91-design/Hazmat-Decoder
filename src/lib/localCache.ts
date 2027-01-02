@@ -6,6 +6,7 @@ import {
   HazmatStockRecord,
   StockItemRecord,
 } from '../types/fitting';
+import { EquipmentPartRecord } from '../types/equipmentPart';
 
 export interface DashboardStatsSnapshot {
   totalCodes: number;
@@ -24,6 +25,7 @@ export interface WorkspaceWatermarks {
   fittings: CollectionWatermark;
   stockItems: CollectionWatermark;
   hazmatStock: CollectionWatermark;
+  equipmentParts?: CollectionWatermark;
   gatesReferencesCount: number;
   hazmatPrices?: CollectionWatermark;
   appSettingsUpdatedAtMs?: number;
@@ -40,6 +42,7 @@ export interface CachedWorkspaceSnapshot {
   hazmatStock: HazmatStockRecord[];
   gatesReferences: GatesReferenceRecord[];
   stockItems: StockItemRecord[];
+  equipmentParts?: EquipmentPartRecord[];
   hazmatPrices?: HazmatPriceRecord[];
   fastMoverSettings: FastMoverSettings;
   defaultPageSize?: number;
@@ -88,6 +91,7 @@ export function computeWorkspaceWatermarks(params: {
   catalogue: FittingRecord[];
   stockItems: StockItemRecord[];
   hazmatStock: HazmatStockRecord[];
+  equipmentParts?: EquipmentPartRecord[];
   gatesReferences: GatesReferenceRecord[];
   hazmatPrices?: HazmatPriceRecord[];
   appSettingsUpdatedAt?: unknown;
@@ -108,6 +112,14 @@ export function computeWorkspaceWatermarks(params: {
       count: params.hazmatStock.length,
       maxUpdatedAtMs: computeMaxUpdatedAtMs(params.hazmatStock),
     },
+    ...(Array.isArray(params.equipmentParts)
+      ? {
+          equipmentParts: {
+            count: params.equipmentParts.length,
+            maxUpdatedAtMs: computeMaxUpdatedAtMs(params.equipmentParts),
+          },
+        }
+      : {}),
     gatesReferencesCount: params.gatesReferences.length,
     ...(Array.isArray(params.hazmatPrices)
       ? {
@@ -261,6 +273,9 @@ export async function saveCachedWorkspaceSnapshot(
     hazmatStock: sanitizeForStructuredClone(snapshot.hazmatStock),
     gatesReferences: sanitizeForStructuredClone(snapshot.gatesReferences),
     stockItems: sanitizeForStructuredClone(snapshot.stockItems),
+    equipmentParts: snapshot.equipmentParts
+      ? sanitizeForStructuredClone(snapshot.equipmentParts)
+      : undefined,
     hazmatPrices: snapshot.hazmatPrices
       ? sanitizeForStructuredClone(snapshot.hazmatPrices)
       : undefined,
@@ -422,3 +437,53 @@ export async function removeCachedHazmatPrice(priceId: string): Promise<void> {
   const next = applyHazmatPriceDeleteToSnapshot(cached, priceId);
   await saveCachedWorkspaceSnapshot(next);
 }
+
+export async function patchCachedEquipmentPart(record: EquipmentPartRecord): Promise<void> {
+  const cached = await loadCachedWorkspaceSnapshot();
+  if (!cached) return;
+  const nowMs = Date.now();
+  const existingParts = Array.isArray(cached.equipmentParts) ? cached.equipmentParts : [];
+  const equipmentParts = mergeRecordsById(existingParts, [record]).sort((a, b) =>
+    a.itemCode.localeCompare(b.itemCode)
+  );
+  const updatedMs = Math.max(
+    cached.watermarks?.equipmentParts?.maxUpdatedAtMs || 0,
+    extractTimestampMillis(record.updatedAt) || extractTimestampMillis(record.createdAt) || nowMs
+  );
+  await saveCachedWorkspaceSnapshot({
+    ...cached,
+    syncedAt: nowMs,
+    equipmentParts,
+    watermarks: cached.watermarks
+      ? {
+          ...cached.watermarks,
+          equipmentParts: {
+            count: equipmentParts.length,
+            maxUpdatedAtMs: updatedMs,
+          },
+        }
+      : undefined,
+  });
+}
+
+export async function removeCachedEquipmentPart(partId: string): Promise<void> {
+  const cached = await loadCachedWorkspaceSnapshot();
+  if (!cached || !Array.isArray(cached.equipmentParts)) return;
+  const nowMs = Date.now();
+  const equipmentParts = cached.equipmentParts.filter((p) => p.id !== partId);
+  await saveCachedWorkspaceSnapshot({
+    ...cached,
+    syncedAt: nowMs,
+    equipmentParts,
+    watermarks: cached.watermarks
+      ? {
+          ...cached.watermarks,
+          equipmentParts: {
+            count: equipmentParts.length,
+            maxUpdatedAtMs: cached.watermarks.equipmentParts?.maxUpdatedAtMs || 0,
+          },
+        }
+      : undefined,
+  });
+}
+

@@ -21,7 +21,14 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, isFirestoreQuotaError, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirestoreConnectionError,
+  isFirestoreQuotaError,
+  OperationType,
+} from './firebase';
 import {
   clearCachedWorkspaceSnapshot,
   patchCachedFitting,
@@ -90,6 +97,7 @@ export * from './services/catalogueCore';
 export * from './services/catalogueMigrations';
 export * from './services/workspaceReconcile';
 export * from './services/flaggedItemsService';
+export * from './services/equipmentPartsService';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'DavidMwelwa91@gmail.com';
 export const CURRENT_CATALOGUE_SEED_VERSION = 8;
@@ -530,7 +538,7 @@ export function subscribeUserSearchHistory(
       callback(items.slice(0, 15));
     },
     (error) => {
-      if (isFirestoreQuotaError(error)) {
+      if (isFirestoreQuotaError(error) || isFirestoreConnectionError(error)) {
         onError?.(error);
         return;
       }
@@ -562,7 +570,7 @@ export function subscribeUserAiHistory(
       callback(items.slice(0, 10));
     },
     (error) => {
-      if (isFirestoreQuotaError(error)) {
+      if (isFirestoreQuotaError(error) || isFirestoreConnectionError(error)) {
         onError?.(error);
         return;
       }

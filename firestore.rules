@@ -443,6 +443,46 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidEquipmentPart(data) {
+      return data.keys().hasAll([
+          'id', 'itemCode', 'partNumber', 'alternatePartNumbers', 'description', 'fullDescription',
+          'equipmentMake', 'equipmentModel', 'machineSeries', 'systemGroup', 'stockGroup',
+          'procurementType', 'brand', 'abcClass', 'cyclicCode', 'movementType',
+          'erpItemType', 'erpClass', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'itemCode', 'partNumber', 'alternatePartNumbers', 'description', 'fullDescription',
+          'equipmentMake', 'equipmentModel', 'machineSeries', 'systemGroup', 'stockGroup',
+          'procurementType', 'brand', 'abcClass', 'cyclicCode', 'movementType',
+          'erpItemType', 'erpClass', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptString(data, 'itemCode', 80) &&
+        isOptString(data, 'partNumber', 80) &&
+        (data.itemCode.size() > 0 || data.partNumber.size() > 0) &&
+        data.alternatePartNumbers is list &&
+        data.alternatePartNumbers.size() <= 10 &&
+        (data.alternatePartNumbers.size() == 0 || data.alternatePartNumbers[0] is string) &&
+        isReqString(data, 'description', 1, 400) &&
+        isReqString(data, 'fullDescription', 1, 500) &&
+        isReqString(data, 'equipmentMake', 1, 80) &&
+        isReqString(data, 'equipmentModel', 1, 80) &&
+        isOptString(data, 'machineSeries', 80) &&
+        isOptString(data, 'systemGroup', 80) &&
+        isOptString(data, 'stockGroup', 80) &&
+        isOptString(data, 'procurementType', 80) &&
+        isOptString(data, 'brand', 80) &&
+        isOptString(data, 'abcClass', 80) &&
+        isOptString(data, 'cyclicCode', 80) &&
+        isOptString(data, 'movementType', 40) &&
+        isOptString(data, 'erpItemType', 20) &&
+        isOptString(data, 'erpClass', 40) &&
+        isOptString(data, 'notes', 500) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Shared Fittings Catalogue (Admin & Main Admin writes, verified signed-in users read)
@@ -790,6 +830,33 @@ service cloud.firestore {
           'resolvedAt', 'updatedAt'
         ]);
       allow delete: if isValidId(logId) && isMainAdmin();
+    }
+
+    // Equipment Maintenance & Service Parts Catalogue (Admin & Main Admin writes, verified signed-in users read)
+    match /equipmentParts/{partId} {
+      allow get: if isValidId(partId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(partId) &&
+        isAdmin() &&
+        isValidEquipmentPart(incoming()) &&
+        incoming().id == partId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(partId) &&
+        isAdmin() &&
+        isValidEquipmentPart(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'itemCode', 'partNumber', 'alternatePartNumbers', 'description', 'fullDescription',
+          'equipmentMake', 'equipmentModel', 'machineSeries', 'systemGroup', 'stockGroup',
+          'procurementType', 'brand', 'abcClass', 'cyclicCode', 'movementType',
+          'erpItemType', 'erpClass', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(partId) && isAdmin();
     }
   }
 }

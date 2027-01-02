@@ -13,7 +13,14 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirestoreConnectionError,
+  OperationType,
+  withFirestoreRetry,
+} from '../firebase';
 import {
   FlaggedItemInput,
   FlaggedItemRecord,
@@ -243,7 +250,7 @@ export async function fetchFlaggedItems(maxDocs = 200): Promise<FlaggedItemRecor
   const path = 'flaggedItems';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(capped));
-    const snap = await getDocs(q);
+    const snap = await withFirestoreRetry(() => getDocs(q));
     return snap.docs.map((d) => ({
       ...(d.data() as FlaggedItemRecord),
       id: d.id,
@@ -260,9 +267,13 @@ export async function fetchOpenFlaggedCount(): Promise<number> {
       collection(db, path),
       where('status', 'in', ['OPEN', 'INVESTIGATING'])
     );
-    const snap = await getCountFromServer(q);
+    const snap = await withFirestoreRetry(() => getCountFromServer(q));
     return snap.data().count;
   } catch (error) {
+    if (isFirestoreConnectionError(error)) {
+      console.warn('Skipping open flagged count while Firestore connection is unavailable.');
+      return 0;
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }

@@ -16,7 +16,7 @@ import {
   writeBatch,
   getDoc,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType, withFirestoreRetry } from '../firebase';
 import { clearCachedWorkspaceSnapshot } from '../localCache';
 import { compactCode } from '../codeNormalization';
 import { normalizeBrandName } from '../brandNormalization';
@@ -214,7 +214,9 @@ export async function fetchCatalogueSearchIndex(maxDocs = 25000): Promise<Fittin
       const batchQuery: Query<DocumentData> = cursor
         ? query(collection(db, path), startAfter(cursor), limit(batchLimit))
         : query(collection(db, path), limit(batchLimit));
-      const snap: QuerySnapshot<DocumentData> = await getDocs(batchQuery);
+      const snap: QuerySnapshot<DocumentData> = await withFirestoreRetry(() =>
+        getDocs(batchQuery)
+      );
       for (const d of snap.docs) {
         results.push({ ...(d.data() as FittingRecord), id: d.id });
       }
@@ -233,7 +235,9 @@ export async function fetchCatalogueSearchIndex(maxDocs = 25000): Promise<Fittin
 export async function fetchHazmatStockIndex(maxDocs = 5000): Promise<HazmatStockRecord[]> {
   const path = 'hazmatStock';
   try {
-    const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
+    const snap = await withFirestoreRetry(() =>
+      getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))))
+    );
     return snap.docs.map((d) => ({ ...(d.data() as HazmatStockRecord), id: d.id }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -243,7 +247,9 @@ export async function fetchHazmatStockIndex(maxDocs = 5000): Promise<HazmatStock
 export async function fetchGatesReferencesIndex(maxDocs = 1000): Promise<GatesReferenceRecord[]> {
   const path = 'gatesReferences';
   try {
-    const snap = await getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))));
+    const snap = await withFirestoreRetry(() =>
+      getDocs(query(collection(db, path), limit(Math.min(maxDocs, 5000))))
+    );
     return snap.docs.map((d) => ({ ...(d.data() as GatesReferenceRecord), id: d.id }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -253,7 +259,7 @@ export async function fetchGatesReferencesIndex(maxDocs = 1000): Promise<GatesRe
 export async function fetchAppSettings(): Promise<AppSettings | null> {
   const path = 'appSettings/global';
   try {
-    const snap = await getDoc(doc(db, 'appSettings', 'global'));
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'appSettings', 'global')));
     return snap.exists() ? (snap.data() as AppSettings) : null;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -263,7 +269,7 @@ export async function fetchAppSettings(): Promise<AppSettings | null> {
 export async function fetchStockItemsIndex(): Promise<StockItemRecord[]> {
   const path = 'stockItems';
   try {
-    const snap = await getDocs(collection(db, path));
+    const snap = await withFirestoreRetry(() => getDocs(collection(db, path)));
     return snap.docs
       .map((d) => ({ ...(d.data() as StockItemRecord), id: d.id }))
       .sort((a, b) => (b.avgMonthlyDemand || 0) - (a.avgMonthlyDemand || 0));
@@ -275,7 +281,7 @@ export async function fetchStockItemsIndex(): Promise<StockItemRecord[]> {
 export async function fetchFastMoverSettings(): Promise<FastMoverSettings> {
   const path = 'fastMoverSettings/global';
   try {
-    const snap = await getDoc(doc(db, 'fastMoverSettings', 'global'));
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'fastMoverSettings', 'global')));
     if (!snap.exists()) {
       return {
         ...DEFAULT_FAST_MOVER_SETTINGS,
@@ -291,8 +297,8 @@ export async function fetchFastMoverSettings(): Promise<FastMoverSettings> {
 export async function fetchStockImportHistory(): Promise<StockImportHistoryEntry[]> {
   const path = 'importHistory';
   try {
-    const snap = await getDocs(
-      query(collection(db, path), orderBy('createdAt', 'desc'), limit(40))
+    const snap = await withFirestoreRetry(() =>
+      getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(40)))
     );
     return snap.docs.map((d) => d.data() as StockImportHistoryEntry);
   } catch (error) {
@@ -316,7 +322,7 @@ export function makeDeterministicHazmatPriceId(hazmatCode: string): string {
 export async function fetchHazmatPrices(): Promise<HazmatPriceRecord[]> {
   const path = 'hazmatPrices';
   try {
-    const snap = await getDocs(collection(db, path));
+    const snap = await withFirestoreRetry(() => getDocs(collection(db, path)));
     return snap.docs
       .map((d) => ({
         id: d.id,

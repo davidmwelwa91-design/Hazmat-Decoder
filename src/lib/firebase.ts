@@ -6,6 +6,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -19,6 +20,7 @@ try {
   dbInstance = initializeFirestore(
     app,
     {
+      experimentalAutoDetectLongPolling: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
@@ -26,8 +28,19 @@ try {
     firebaseConfig.firestoreDatabaseId
   );
 } catch {
-  // Reuse already-initialized Firestore instance during HMR
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  try {
+    dbInstance = initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: memoryLocalCache(),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    // Reuse already-initialized Firestore instance during HMR
+    dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
 }
 
 export const db = dbInstance;
@@ -65,22 +78,82 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function isFirestoreQuotaError(error: unknown): boolean {
+function serializeErrorText(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
   const raw =
     error instanceof Error
       ? `${error.name} ${error.message}`
       : typeof error === 'string'
         ? error
         : JSON.stringify(error || '');
-  const lower = raw.toLowerCase();
+  return `${code} ${raw}`.toLowerCase();
+}
+
+export function isFirestorePermissionError(error: unknown): boolean {
+  const lower = serializeErrorText(error);
+  return (
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied') ||
+    lower.includes('missing or insufficient permissions')
+  );
+}
+
+export function isFirestoreQuotaError(error: unknown): boolean {
+  const lower = serializeErrorText(error);
   return (
     lower.includes('quota limit exceeded') ||
     lower.includes('free daily read units') ||
+    lower.includes('free daily write units') ||
     lower.includes('free quota limits') ||
     lower.includes('resource-exhausted') ||
     lower.includes('resource_exhausted') ||
     lower.includes('quota exceeded')
   );
+}
+
+export function isFirestoreConnectionError(error: unknown): boolean {
+  if (isFirestorePermissionError(error) || isFirestoreQuotaError(error)) {
+    return false;
+  }
+  const lower = serializeErrorText(error);
+  return (
+    lower.includes('connection failed') ||
+    lower.includes('unavailable') ||
+    lower.includes('deadline-exceeded') ||
+    lower.includes('deadline_exceeded') ||
+    lower.includes('client is offline') ||
+    lower.includes('network-request-failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('request time out')
+  );
+}
+
+export async function withFirestoreRetry<T>(
+  operation: () => Promise<T>,
+  maxAttempts = 2,
+  baseDelayMs = 450
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    attempt += 1;
+    try {
+      return await operation();
+    } catch (error) {
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (
+        attempt >= maxAttempts ||
+        !isOnline ||
+        !isFirestoreConnectionError(error)
+      ) {
+        throw error;
+      }
+      const jitter = Math.floor(Math.random() * 150);
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt + jitter));
+    }
+  }
 }
 
 export function handleFirestoreError(
@@ -105,7 +178,14 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (
+    isFirestoreConnectionError(error) &&
+    (operationType === OperationType.GET || operationType === OperationType.LIST)
+  ) {
+    console.warn('Firestore Connection Unavailable: ', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -115,7 +195,7 @@ export async function testConnection(): Promise<boolean> {
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration. Firestore client is offline.');
+      console.warn('Firestore client is currently offline; cached/local mode will be used if needed.');
       return false;
     }
     // Permission denied, quota exceeded, or missing doc still confirms network path

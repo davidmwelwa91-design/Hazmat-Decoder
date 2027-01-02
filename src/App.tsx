@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Ruler,
   Settings,
+  Wrench,
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
@@ -26,19 +27,25 @@ import {
   FIRESTORE_PRICING_URL,
   FIRESTORE_UPGRADE_URL,
   googleProvider,
+  isFirestoreConnectionError,
   isFirestoreQuotaError,
 } from './lib/firebase';
 import { formatAuthError, formatReadableAppError } from './lib/authErrors';
 import {
   auditAndSyncHazmatWithAi,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  buildLocalKomatsuWa500Records,
+  bulkImportEquipmentParts,
+  createEquipmentPart,
   createFitting,
   CURRENT_CATALOGUE_SEED_VERSION,
   DashboardStats,
+  deleteEquipmentPart,
   deleteFitting,
   ensureUserProfile,
   fetchAppSettings,
   fetchCatalogueSearchIndex,
+  fetchEquipmentPartsIndex,
   fetchFastMoverSettings,
   fetchGatesReferencesIndex,
   fetchHazmatPrices,
@@ -53,6 +60,7 @@ import {
   reconcileCachedWorkspaceWithCloud,
   subscribeUserSearchHistory,
   syncAeroquipCatalog,
+  syncDefaultKomatsuWa500Catalogue,
   syncGates24G1CatalogEntry,
   syncGatesAdaptersCatalog,
   syncGatesAndJachrisExpandedCatalog,
@@ -63,6 +71,7 @@ import {
   syncManuliCatalog,
   syncOemAndPeerBrandsCatalog,
   syncStockItemsToFittingsCatalogue,
+  updateEquipmentPart,
   updateFitting,
   upsertHazmatPrice,
 } from './lib/firestoreService';
@@ -100,6 +109,7 @@ import {
   ThreadStandard,
   UserProfile,
 } from './types/fitting';
+import { EquipmentPartInput, EquipmentPartRecord } from './types/equipmentPart';
 import { THREAD_GUIDES } from './data/threadGuides';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -149,6 +159,21 @@ const HoseDesignerWorkspace = lazyWithRetry(() =>
     default: m.HoseDesignerWorkspace,
   }))
 );
+const EquipmentPartsCatalogue = lazyWithRetry(() =>
+  import('./components/EquipmentPartsCatalogue').then((m) => ({
+    default: m.EquipmentPartsCatalogue,
+  }))
+);
+const EquipmentPartFormModal = lazyWithRetry(() =>
+  import('./components/EquipmentPartFormModal').then((m) => ({
+    default: m.EquipmentPartFormModal,
+  }))
+);
+const EquipmentPartDetailModal = lazyWithRetry(() =>
+  import('./components/EquipmentPartDetailModal').then((m) => ({
+    default: m.EquipmentPartDetailModal,
+  }))
+);
 
 const LazyPanelFallback = (
   <div className="min-h-[40vh] flex items-center justify-center text-sm text-text-muted">
@@ -161,6 +186,7 @@ type NavTab =
   | 'home'
   | 'designer'
   | 'fittings'
+  | 'equipment-parts'
   | 'thread-guide'
   | 'fast-movers'
   | 'analytics';
@@ -408,6 +434,8 @@ function AppShell() {
   const [hazmatStock, setHazmatStock] = useState<HazmatStockRecord[]>([]);
   const [gatesReferences, setGatesReferences] = useState<GatesReferenceRecord[]>([]);
   const [stockItems, setStockItems] = useState<StockItemRecord[]>([]);
+  const [equipmentParts, setEquipmentParts] = useState<EquipmentPartRecord[]>([]);
+  const [isEquipmentLocalMode, setIsEquipmentLocalMode] = useState(false);
   const [hazmatPrices, setHazmatPrices] = useState<HazmatPriceRecord[]>([]);
   const [fastMoverSettings, setFastMoverSettings] = useState<FastMoverSettings>({
     ...DEFAULT_FAST_MOVER_SETTINGS,
@@ -437,6 +465,7 @@ function AppShell() {
   const autoImportedRef = useRef(false);
   const autoStockSeededRef = useRef(false);
   const autoStockToCatalogueSyncedRef = useRef(false);
+  const autoEquipmentSeededRef = useRef(false);
   const workspaceSyncGenRef = useRef(0);
   const authStateGenRef = useRef(0);
   const threadGuidesSyncedRef = useRef(false);
@@ -446,8 +475,9 @@ function AppShell() {
   const [quotaBanner, setQuotaBanner] = useState<{
     active: boolean;
     dismissed: boolean;
+    reason: 'quota' | 'connection';
     detail: string;
-  }>({ active: false, dismissed: false, detail: '' });
+  }>({ active: false, dismissed: false, reason: 'quota', detail: '' });
   const [syncError, setSyncError] = useState<string | null>(null);
 
   // Modals state
@@ -464,12 +494,22 @@ function AppShell() {
   const [adminModalInitialTab, setAdminModalInitialTab] = useState<AdminPanelTab>('users');
   const [openFlaggedCount, setOpenFlaggedCount] = useState(0);
 
+  // Equipment Parts Modals state
+  const [eqpFormOpen, setEqpFormOpen] = useState(false);
+  const [eqpFormMode, setEqpFormMode] = useState<'create' | 'edit'>('create');
+  const [editingEqpPart, setEditingEqpPart] = useState<EquipmentPartRecord | null>(null);
+  const [eqpFormDefaults, setEqpFormDefaults] = useState<{
+    equipmentMake?: string;
+    equipmentModel?: string;
+  }>({});
+  const [detailEqpPart, setDetailEqpPart] = useState<EquipmentPartRecord | null>(null);
+
   const capabilities = useMemo(() => getUserCapabilities(userProfile), [userProfile]);
   const isAdmin = capabilities.isCatalogueAdmin;
 
   useEffect(() => {
-    if (!capabilities.isMainAdmin) {
-      setOpenFlaggedCount(0);
+    if (!capabilities.isMainAdmin || dataSourceMode === 'local-fallback') {
+      if (!capabilities.isMainAdmin) setOpenFlaggedCount(0);
       return;
     }
     let cancelled = false;
@@ -483,7 +523,7 @@ function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [capabilities.isMainAdmin]);
+  }, [capabilities.isMainAdmin, dataSourceMode]);
 
   const applyWorkspaceSnapshot = useCallback(
     (snapshot: {
@@ -491,6 +531,7 @@ function AppShell() {
       hazmatStock: HazmatStockRecord[];
       gatesReferences: GatesReferenceRecord[];
       stockItems: StockItemRecord[];
+      equipmentParts?: EquipmentPartRecord[];
       hazmatPrices?: HazmatPriceRecord[];
       fastMoverSettings: FastMoverSettings;
       defaultPageSize?: number;
@@ -503,6 +544,14 @@ function AppShell() {
       setHazmatStock(snapshot.hazmatStock);
       setGatesReferences(snapshot.gatesReferences);
       setStockItems(snapshot.stockItems);
+      const cloudEquipment = Array.isArray(snapshot.equipmentParts) ? snapshot.equipmentParts : [];
+      if (cloudEquipment.length > 0) {
+        setEquipmentParts(cloudEquipment);
+        setIsEquipmentLocalMode(snapshot.source === 'local-fallback');
+      } else {
+        setEquipmentParts(buildLocalKomatsuWa500Records());
+        setIsEquipmentLocalMode(true);
+      }
       setHazmatPrices(allowPrices && Array.isArray(snapshot.hazmatPrices) ? snapshot.hazmatPrices : []);
       setFastMoverSettings(snapshot.fastMoverSettings);
       if (snapshot.defaultPageSize) {
@@ -517,11 +566,19 @@ function AppShell() {
   );
 
   const activateQuotaFallback = useCallback(
-    async (err: unknown) => {
-      const detail = err instanceof Error ? err.message : String(err || 'Firestore daily quota exceeded.');
+    async (err: unknown, explicitReason?: 'quota' | 'connection') => {
+      const reason: 'quota' | 'connection' =
+        explicitReason ?? (isFirestoreQuotaError(err) ? 'quota' : 'connection');
+      const detail =
+        err instanceof Error
+          ? err.message
+          : reason === 'quota'
+            ? 'Firestore daily quota exceeded.'
+            : 'Unable to reach Cloud Firestore.';
       setQuotaBanner((prev) => ({
         active: true,
-        dismissed: prev.active ? prev.dismissed : false,
+        dismissed: prev.active && prev.reason === reason ? prev.dismissed : false,
+        reason,
         detail,
       }));
 
@@ -529,7 +586,8 @@ function AppShell() {
       if (cached && cached.catalogue.length > 0) {
         applyWorkspaceSnapshot(
           cached,
-          cached.source === 'local-fallback' ? 'local-fallback' : 'cached'
+          cached.source === 'local-fallback' ? 'local-fallback' : 'cached',
+          Boolean(cached.hazmatPrices?.length)
         );
         return;
       }
@@ -537,7 +595,10 @@ function AppShell() {
       try {
         setSyncStatus({
           active: true,
-          stage: 'Firestore daily quota reached — loading local multi-brand catalogue...',
+          stage:
+            reason === 'quota'
+              ? 'Firestore daily quota reached — loading local multi-brand catalogue...'
+              : 'Cloud Firestore unreachable — loading local multi-brand catalogue...',
           processed: 0,
           total: 1,
         });
@@ -574,7 +635,8 @@ function AppShell() {
             setQuotaBanner((prev) => ({
               active: true,
               dismissed: prev.dismissed,
-              detail: prev.detail || 'Using local multi-brand fallback until cloud quota resets.',
+              reason: prev.active ? prev.reason : 'quota',
+              detail: prev.detail || 'Using local multi-brand fallback until cloud sync resumes.',
             }));
             return;
           }
@@ -594,6 +656,21 @@ function AppShell() {
                 canReadAdminData
               );
               if (workspaceSyncGenRef.current !== syncGen) return;
+
+              if (reconciled.unreachable) {
+                if (forceCloud) {
+                  applyWorkspaceSnapshot(cached, 'cached', canReadAdminData);
+                } else {
+                  setDataSourceMode('cached');
+                }
+                setQuotaBanner((prev) => ({
+                  active: true,
+                  dismissed: prev.active && prev.reason === 'connection' ? prev.dismissed : false,
+                  reason: 'connection',
+                  detail: 'Cloud Firestore is temporarily unreachable. Using cached workspace data.',
+                }));
+                return;
+              }
 
               if (reconciled.importHistory) {
                 setImportHistory(reconciled.importHistory);
@@ -620,7 +697,7 @@ function AppShell() {
                   void markCatalogueSeedVersion(CURRENT_CATALOGUE_SEED_VERSION).catch(() => {});
                 }
 
-                const finalReconciledSnapshot =
+                let finalReconciledSnapshot =
                   nextSeedVersion !== reconciled.snapshot.catalogueSeedVersion
                     ? {
                         ...reconciled.snapshot,
@@ -634,7 +711,62 @@ function AppShell() {
                       }
                     : reconciled.snapshot;
 
-                if (reconciled.changed) {
+                let seededEquipmentDuringReconcile = false;
+                if (
+                  isMainAdminUser &&
+                  (finalReconciledSnapshot.equipmentParts?.length ?? 0) === 0 &&
+                  !autoEquipmentSeededRef.current
+                ) {
+                  autoEquipmentSeededRef.current = true;
+                  try {
+                    const countSnap = await getCountFromServer(collection(db, 'equipmentParts'));
+                    if (countSnap.data().count === 0 && workspaceSyncGenRef.current === syncGen) {
+                      setSyncStatus({
+                        active: true,
+                        stage: 'Seeding KOMATSU WA500 Equipment Parts Catalogue...',
+                        processed: 0,
+                        total: 500,
+                      });
+                      await syncDefaultKomatsuWa500Catalogue([], (stage, processed, total) =>
+                        setSyncStatus({ active: true, stage, processed, total })
+                      );
+                      const freshEquipment = await fetchEquipmentPartsIndex().catch(
+                        () => [] as EquipmentPartRecord[]
+                      );
+                      if (freshEquipment.length > 0 && workspaceSyncGenRef.current === syncGen) {
+                        seededEquipmentDuringReconcile = true;
+                        finalReconciledSnapshot = {
+                          ...finalReconciledSnapshot,
+                          equipmentParts: freshEquipment,
+                          watermarks: computeWorkspaceWatermarks({
+                            catalogue: finalReconciledSnapshot.catalogue,
+                            stockItems: finalReconciledSnapshot.stockItems,
+                            hazmatStock: finalReconciledSnapshot.hazmatStock,
+                            equipmentParts: freshEquipment,
+                            gatesReferences: finalReconciledSnapshot.gatesReferences,
+                            hazmatPrices: canReadAdminData
+                              ? finalReconciledSnapshot.hazmatPrices
+                              : undefined,
+                            appSettingsUpdatedAt:
+                              finalReconciledSnapshot.watermarks?.appSettingsUpdatedAtMs,
+                            catalogueSeedVersion: finalReconciledSnapshot.catalogueSeedVersion,
+                            fastMoverSettingsUpdatedAt:
+                              finalReconciledSnapshot.fastMoverSettings.updatedAt,
+                            importHistoryCount: canReadAdminData
+                              ? finalReconciledSnapshot.watermarks?.importHistoryCount
+                              : undefined,
+                          }),
+                        };
+                      }
+                    }
+                  } catch {
+                    // Non-fatal; local WA500 reference dataset remains active
+                  } finally {
+                    setSyncStatus(null);
+                  }
+                }
+
+                if (reconciled.changed || seededEquipmentDuringReconcile) {
                   applyWorkspaceSnapshot(finalReconciledSnapshot, 'firestore', canReadAdminData);
                 } else {
                   setDataSourceMode('firestore');
@@ -644,12 +776,14 @@ function AppShell() {
                     setDefaultPageSize(finalReconciledSnapshot.defaultPageSize);
                   }
                 }
-                setQuotaBanner({ active: false, dismissed: false, detail: '' });
+                setQuotaBanner({ active: false, dismissed: false, reason: 'quota', detail: '' });
 
                 const shouldPersistUpdatedCache =
                   reconciled.changed ||
+                  seededEquipmentDuringReconcile ||
                   nextSeedVersion !== reconciled.snapshot.catalogueSeedVersion ||
                   !cached.watermarks ||
+                  !Array.isArray(cached.equipmentParts) ||
                   (canReadAdminData && !Array.isArray(cached.hazmatPrices));
                 if (shouldPersistUpdatedCache) {
                   void saveCachedWorkspaceSnapshot(finalReconciledSnapshot);
@@ -675,19 +809,28 @@ function AppShell() {
 
               preloadedFromReconcile = reconciled;
             } catch (reconcileErr) {
-              if (!forceCloud) {
-                if (isFirestoreQuotaError(reconcileErr)) {
+              const isQuota = isFirestoreQuotaError(reconcileErr);
+              const isConn = isFirestoreConnectionError(reconcileErr);
+              if (!forceCloud || isQuota || isConn) {
+                if (forceCloud) {
+                  applyWorkspaceSnapshot(cached, 'cached', canReadAdminData);
+                }
+                if (isQuota || isConn) {
+                  const reason: 'quota' | 'connection' = isQuota ? 'quota' : 'connection';
                   const detail =
                     reconcileErr instanceof Error
                       ? reconcileErr.message
-                      : 'Firestore daily quota exceeded.';
+                      : isQuota
+                        ? 'Firestore daily quota exceeded.'
+                        : 'Unable to reach Cloud Firestore.';
                   setQuotaBanner((prev) => ({
                     active: true,
-                    dismissed: prev.active ? prev.dismissed : false,
+                    dismissed: prev.active && prev.reason === reason ? prev.dismissed : false,
+                    reason,
                     detail,
                   }));
                 }
-                // Keep already-applied cached workspace active
+                // Keep cached workspace active
                 return;
               }
               throw reconcileErr;
@@ -701,6 +844,7 @@ function AppShell() {
         let stockRecords: HazmatStockRecord[];
         let gatesRecords: GatesReferenceRecord[];
         let loadedStockItems: StockItemRecord[];
+        let loadedEquipmentParts: EquipmentPartRecord[];
         let loadedFmSettings: FastMoverSettings;
         let loadedHazmatPrices: HazmatPriceRecord[];
         let loadedImportHistory: StockImportHistoryEntry[];
@@ -708,12 +852,14 @@ function AppShell() {
         let loadedAppSettingsUpdatedAt: unknown;
         let loadedCatalogueSeedVersion: number | undefined;
         let stockItemsFetchSucceeded = Boolean(preloadedFromReconcile);
+        let equipmentPartsFetchSucceeded = Boolean(preloadedFromReconcile);
 
         if (preloadedFromReconcile) {
           indexRecords = preloadedFromReconcile.snapshot.catalogue;
           stockRecords = preloadedFromReconcile.snapshot.hazmatStock;
           gatesRecords = preloadedFromReconcile.snapshot.gatesReferences;
           loadedStockItems = preloadedFromReconcile.snapshot.stockItems;
+          loadedEquipmentParts = preloadedFromReconcile.snapshot.equipmentParts || [];
           loadedFmSettings = preloadedFromReconcile.snapshot.fastMoverSettings;
           loadedHazmatPrices = preloadedFromReconcile.snapshot.hazmatPrices || [];
           loadedDefaultPageSize = preloadedFromReconcile.snapshot.defaultPageSize;
@@ -731,6 +877,7 @@ function AppShell() {
             fetchedGates,
             settings,
             fetchedStockItems,
+            fetchedEquipmentParts,
             fetchedFmSettings,
             fetchedImportHistory,
             fetchedHazmatPrices,
@@ -745,6 +892,12 @@ function AppShell() {
                 return items;
               })
               .catch(() => [] as StockItemRecord[]),
+            fetchEquipmentPartsIndex()
+              .then((items) => {
+                equipmentPartsFetchSucceeded = true;
+                return items;
+              })
+              .catch(() => [] as EquipmentPartRecord[]),
             fetchFastMoverSettings().catch(() => ({
               ...DEFAULT_FAST_MOVER_SETTINGS,
               updatedBy: '',
@@ -763,6 +916,7 @@ function AppShell() {
           loadedCatalogueSeedVersion = settings?.catalogueSeedVersion;
           loadedAppSettingsUpdatedAt = settings?.updatedAt;
           loadedStockItems = fetchedStockItems;
+          loadedEquipmentParts = fetchedEquipmentParts;
           loadedFmSettings = fetchedFmSettings;
           loadedImportHistory = fetchedImportHistory;
           loadedHazmatPrices = fetchedHazmatPrices;
@@ -780,6 +934,7 @@ function AppShell() {
         let finalHazmatStock = stockRecords;
         let finalGatesRefs = gatesRecords;
         let activeStockItems = loadedStockItems;
+        let activeEquipmentParts = loadedEquipmentParts;
 
         const {
           needsInitialDatabaseImport,
@@ -886,7 +1041,7 @@ function AppShell() {
             finalHazmatStock = freshStock;
             finalGatesRefs = freshGates;
           } catch (syncErr) {
-            if (isFirestoreQuotaError(syncErr)) throw syncErr;
+            if (isFirestoreQuotaError(syncErr) || isFirestoreConnectionError(syncErr)) throw syncErr;
             setSyncError(
               syncErr instanceof Error
                 ? `Initial catalogue sync could not complete: ${syncErr.message}`
@@ -1175,7 +1330,7 @@ function AppShell() {
               finalHazmatStock = freshStock;
             }
           } catch (syncErr) {
-            if (isFirestoreQuotaError(syncErr)) throw syncErr;
+            if (isFirestoreQuotaError(syncErr) || isFirestoreConnectionError(syncErr)) throw syncErr;
             setSyncError(
               syncErr instanceof Error
                 ? `Background catalogue sync could not complete: ${syncErr.message}`
@@ -1285,6 +1440,47 @@ function AppShell() {
           }
         }
 
+        // Automatically seed KOMATSU WA500 parts catalogue (500 rows) when Main Admin signs in and equipmentParts is genuinely empty
+        if (
+          workspaceSyncGenRef.current === syncGen &&
+          isMainAdminUser &&
+          activeEquipmentParts.length === 0 &&
+          !autoEquipmentSeededRef.current
+        ) {
+          autoEquipmentSeededRef.current = true;
+          let confirmedEqpEmpty = equipmentPartsFetchSucceeded;
+          try {
+            const countSnap = await getCountFromServer(collection(db, 'equipmentParts'));
+            confirmedEqpEmpty = countSnap.data().count === 0;
+          } catch {
+            confirmedEqpEmpty = false;
+          }
+
+          if (confirmedEqpEmpty && workspaceSyncGenRef.current === syncGen) {
+            try {
+              setSyncStatus({
+                active: true,
+                stage: 'Seeding KOMATSU WA500 Equipment Parts Catalogue...',
+                processed: 0,
+                total: 500,
+              });
+              await syncDefaultKomatsuWa500Catalogue([], (stage, processed, total) =>
+                setSyncStatus({ active: true, stage, processed, total })
+              );
+              const freshEqp = await fetchEquipmentPartsIndex().catch(
+                () => [] as EquipmentPartRecord[]
+              );
+              if (freshEqp.length > 0) {
+                activeEquipmentParts = freshEqp;
+              }
+            } catch {
+              // Non-fatal; local WA500 dataset remains active and Admin can trigger manual sync
+            } finally {
+              setSyncStatus(null);
+            }
+          }
+        }
+
         if (workspaceSyncGenRef.current !== syncGen) return;
 
         let effectiveSeedVersion = loadedCatalogueSeedVersion;
@@ -1305,6 +1501,7 @@ function AppShell() {
             hazmatStock: finalHazmatStock,
             gatesReferences: finalGatesRefs,
             stockItems: activeStockItems,
+            equipmentParts: activeEquipmentParts,
             hazmatPrices: loadedHazmatPrices,
             fastMoverSettings: loadedFmSettings,
             defaultPageSize: loadedDefaultPageSize,
@@ -1315,13 +1512,14 @@ function AppShell() {
           'firestore',
           canReadAdminData
         );
-        setQuotaBanner({ active: false, dismissed: false, detail: '' });
+        setQuotaBanner({ active: false, dismissed: false, reason: 'quota', detail: '' });
 
         // Persist full snapshot + watermarks to IndexedDB for fast startup & delta checks
         const watermarks = computeWorkspaceWatermarks({
           catalogue: finalCatalogue,
           stockItems: activeStockItems,
           hazmatStock: finalHazmatStock,
+          equipmentParts: activeEquipmentParts,
           gatesReferences: finalGatesRefs,
           hazmatPrices: canReadAdminData ? loadedHazmatPrices : undefined,
           appSettingsUpdatedAt: loadedAppSettingsUpdatedAt,
@@ -1336,6 +1534,7 @@ function AppShell() {
           hazmatStock: finalHazmatStock,
           gatesReferences: finalGatesRefs,
           stockItems: activeStockItems,
+          equipmentParts: activeEquipmentParts,
           hazmatPrices: canReadAdminData ? loadedHazmatPrices : undefined,
           fastMoverSettings: loadedFmSettings,
           defaultPageSize: loadedDefaultPageSize,
@@ -1356,8 +1555,8 @@ function AppShell() {
           // Verified static THREAD_GUIDES remains active
         }
       } catch (err) {
-        if (isFirestoreQuotaError(err)) {
-          await activateQuotaFallback(err);
+        if (isFirestoreQuotaError(err) || isFirestoreConnectionError(err)) {
+          await activateQuotaFallback(err, isFirestoreQuotaError(err) ? 'quota' : 'connection');
           return;
         }
         throw err;
@@ -1384,7 +1583,10 @@ function AppShell() {
         });
       } catch (profileErr) {
         if (authStateGenRef.current !== gen) return;
-        if (isFirestoreQuotaError(profileErr)) {
+        const isQuota = isFirestoreQuotaError(profileErr);
+        const isConn = isFirestoreConnectionError(profileErr);
+        if (isQuota || isConn) {
+          const reason: 'quota' | 'connection' = isQuota ? 'quota' : 'connection';
           const isBootstrapAdmin =
             (user.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
           profile = {
@@ -1397,11 +1599,14 @@ function AppShell() {
           };
           setQuotaBanner((prev) => ({
             active: true,
-            dismissed: prev.active ? prev.dismissed : false,
+            dismissed: prev.active && prev.reason === reason ? prev.dismissed : false,
+            reason,
             detail:
               profileErr instanceof Error
                 ? formatReadableAppError(profileErr)
-                : 'Firestore daily quota exceeded.',
+                : isQuota
+                  ? 'Firestore daily quota exceeded.'
+                  : 'Unable to reach Cloud Firestore.',
           }));
         } else {
           setUserProfile(null);
@@ -1422,8 +1627,11 @@ function AppShell() {
           await loadWorkspaceData(profile);
         } catch (loadErr) {
           if (authStateGenRef.current !== gen) return;
-          if (isFirestoreQuotaError(loadErr)) {
-            await activateQuotaFallback(loadErr);
+          if (isFirestoreQuotaError(loadErr) || isFirestoreConnectionError(loadErr)) {
+            await activateQuotaFallback(
+              loadErr,
+              isFirestoreQuotaError(loadErr) ? 'quota' : 'connection'
+            );
             return;
           }
           setSyncError(
@@ -1449,11 +1657,13 @@ function AppShell() {
         setHazmatStock([]);
         setGatesReferences([]);
         setStockItems([]);
+        setEquipmentParts([]);
+        setIsEquipmentLocalMode(false);
         setHazmatPrices([]);
         setImportHistory([]);
         setSearchHistory([]);
         setClientStockAnalysis(null);
-        setQuotaBanner({ active: false, dismissed: false, detail: '' });
+        setQuotaBanner({ active: false, dismissed: false, reason: 'quota', detail: '' });
         setAuthReady(true);
         return;
       }
@@ -1482,8 +1692,16 @@ function AppShell() {
       if (isFirestoreQuotaError(err)) {
         setQuotaBanner((prev) => ({
           active: true,
-          dismissed: prev.active ? prev.dismissed : false,
+          dismissed: prev.active && prev.reason === 'quota' ? prev.dismissed : false,
+          reason: 'quota',
           detail: prev.detail || 'Firestore daily quota exceeded during history sync.',
+        }));
+      } else if (isFirestoreConnectionError(err)) {
+        setQuotaBanner((prev) => ({
+          active: true,
+          dismissed: prev.active && prev.reason === 'connection' ? prev.dismissed : false,
+          reason: 'connection',
+          detail: prev.detail || 'Cloud Firestore connection interrupted during history sync.',
         }));
       }
     });
@@ -1496,7 +1714,7 @@ function AppShell() {
     try {
       await loadWorkspaceData(userProfile, forceCloud);
     } catch (err) {
-      if (!isFirestoreQuotaError(err)) {
+      if (!isFirestoreQuotaError(err) && !isFirestoreConnectionError(err)) {
         setSyncError(formatReadableAppError(err, 'Unable to refresh workspace from cloud.'));
       }
     }
@@ -1616,6 +1834,64 @@ function AppShell() {
     await refreshCatalogue();
   };
 
+  const handleSaveEquipmentPart = async (input: EquipmentPartInput, editId?: string) => {
+    if (editId) {
+      await updateEquipmentPart(editId, input);
+    } else {
+      await createEquipmentPart(input);
+    }
+    const fresh = await fetchEquipmentPartsIndex().catch(() => null);
+    if (fresh && fresh.length > 0) {
+      setEquipmentParts(fresh);
+      setIsEquipmentLocalMode(false);
+    } else {
+      await refreshCatalogue(true);
+    }
+  };
+
+  const handleDeleteEquipmentPart = async (record: EquipmentPartRecord) => {
+    await deleteEquipmentPart(record.id);
+    setEquipmentParts((prev) => prev.filter((p) => p.id !== record.id));
+    setDetailEqpPart((prev) => (prev?.id === record.id ? null : prev));
+  };
+
+  const handleBulkImportEquipmentParts = async (inputs: EquipmentPartInput[]) => {
+    const cloudExisting = isEquipmentLocalMode ? [] : equipmentParts;
+    setSyncStatus({
+      active: true,
+      stage: 'Importing Equipment Parts CSV to Firestore...',
+      processed: 0,
+      total: inputs.length,
+    });
+    try {
+      const res = await bulkImportEquipmentParts(inputs, cloudExisting, (stage, processed, total) =>
+        setSyncStatus({ active: true, stage, processed, total })
+      );
+      await refreshCatalogue(true);
+      return res;
+    } finally {
+      setSyncStatus(null);
+    }
+  };
+
+  const handleSyncDefaultKomatsuParts = async () => {
+    setSyncStatus({
+      active: true,
+      stage: 'Syncing verified KOMATSU WA500 parts catalogue to Cloud Firestore...',
+      processed: 0,
+      total: 500,
+    });
+    try {
+      const cloudExisting = isEquipmentLocalMode ? [] : equipmentParts;
+      await syncDefaultKomatsuWa500Catalogue(cloudExisting, (stage, processed, total) =>
+        setSyncStatus({ active: true, stage, processed, total })
+      );
+      await refreshCatalogue(true);
+    } finally {
+      setSyncStatus(null);
+    }
+  };
+
   const findHazmatPriceForFitting = useCallback(
     (rec: FittingRecord | null | undefined): HazmatPriceRecord | null => {
       if (!rec || !capabilities.canViewPrices || hazmatPrices.length === 0) return null;
@@ -1669,10 +1945,16 @@ function AppShell() {
 
   const navItems: Array<{ id: NavTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
     { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="w-4 h-4 shrink-0" /> },
+    { id: 'fittings', label: 'Catalogue', shortLabel: 'Catalogue', icon: <Layers className="w-4 h-4 shrink-0" /> },
+    {
+      id: 'equipment-parts',
+      label: 'Equipment Parts',
+      shortLabel: 'Equip. Parts',
+      icon: <Wrench className="w-4 h-4 shrink-0" />,
+    },
     ...(capabilities.canAccessWorkbench
       ? [{ id: 'designer' as NavTab, label: 'Workbench', shortLabel: 'Workbench', icon: <Ruler className="w-4 h-4 shrink-0" /> }]
       : []),
-    { id: 'fittings', label: 'Catalogue', shortLabel: 'Catalogue', icon: <Layers className="w-4 h-4 shrink-0" /> },
     ...(capabilities.canViewFastMovers
       ? [{ id: 'fast-movers' as NavTab, label: 'Fast Movers', shortLabel: 'Movers', icon: <Flame className="w-4 h-4 shrink-0" /> }]
       : []),
@@ -2042,44 +2324,52 @@ function AppShell() {
             <div className="mb-5 p-4 bg-amber-950/35 border border-amber-700/60 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 text-sm text-amber-100">
                 <div className="font-semibold text-amber-300">
-                  Firestore Daily Read Quota Exceeded — Running in Local / Cached Mode
+                  {quotaBanner.reason === 'connection'
+                    ? 'Cloud Firestore Unreachable — Running in Cached / Local Mode'
+                    : 'Firestore Daily Read Quota Exceeded — Running in Local / Cached Mode'}
                 </div>
                 <p className="text-xs sm:text-sm text-amber-200/90 leading-relaxed">
-                  Your free-tier Firestore daily read limit (50,000 read units/day) was reached and resets tomorrow. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.
+                  {quotaBanner.reason === 'connection'
+                    ? 'Unable to reach Cloud Firestore due to a network or connection interruption. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.'
+                    : 'Your free-tier Firestore daily read limit (50,000 read units/day) was reached and resets tomorrow. Multi-brand decoding, lookup, and catalogue browsing remain fully active from local data.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <a
-                  href={FIRESTORE_UPGRADE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-md transition-colors"
-                >
-                  Upgrade Plan
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <a
-                  href={FIRESTORE_PRICING_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md transition-colors"
-                >
-                  Quota Info
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                {quotaBanner.reason === 'quota' && (
+                  <>
+                    <a
+                      href={FIRESTORE_UPGRADE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-md transition-colors"
+                    >
+                      Upgrade Plan
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <a
+                      href={FIRESTORE_PRICING_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-text border border-line rounded-md transition-colors"
+                    >
+                      Quota Info
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </>
+                )}
                 <button
                   type="button"
-                  disabled={statsLoading}
+                  disabled={statsLoading || reconcilingCloud}
                   onClick={() => void refreshCatalogue(true)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-surface-2 hover:bg-line text-amber-200 border border-amber-700/50 rounded-md cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
-                  Retry Sync
+                  <RefreshCw className={`w-3.5 h-3.5 ${statsLoading || reconcilingCloud ? 'animate-spin' : ''}`} />
+                  {quotaBanner.reason === 'connection' ? 'Retry Cloud Sync' : 'Retry Sync'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuotaBanner((prev) => ({ ...prev, dismissed: true }))}
-                  aria-label="Dismiss quota notice"
+                  aria-label="Dismiss sync notice"
                   className="p-1 text-amber-300 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -2355,6 +2645,37 @@ function AppShell() {
                   />
                 )}
 
+                {activeTab === 'equipment-parts' && (
+                  <EquipmentPartsCatalogue
+                    parts={equipmentParts}
+                    defaultPageSize={defaultPageSize}
+                    isAdmin={isAdmin}
+                    isLocalReferenceMode={isEquipmentLocalMode}
+                    loading={statsLoading}
+                    errorMessage={syncError}
+                    onRetry={() => void refreshCatalogue(true)}
+                    onAddPart={(defaults) => {
+                      setEqpFormMode('create');
+                      setEditingEqpPart(null);
+                      setEqpFormDefaults(defaults || {});
+                      setEqpFormOpen(true);
+                    }}
+                    onViewPart={(rec) => setDetailEqpPart(rec)}
+                    onEditPart={(rec) => {
+                      setEqpFormMode('edit');
+                      setEditingEqpPart(rec);
+                      setEqpFormDefaults({
+                        equipmentMake: rec.equipmentMake,
+                        equipmentModel: rec.equipmentModel,
+                      });
+                      setEqpFormOpen(true);
+                    }}
+                    onDeletePart={handleDeleteEquipmentPart}
+                    onBulkImportParts={handleBulkImportEquipmentParts}
+                    onSyncDefaultKomatsu={handleSyncDefaultKomatsuParts}
+                  />
+                )}
+
                 {activeTab === 'fast-movers' && capabilities.canViewFastMovers && (
                   <FastMoversDashboard
                     stockItems={stockItems}
@@ -2546,6 +2867,38 @@ function AppShell() {
               setActiveTab('fittings');
             }}
             onFlaggedCountChanged={setOpenFlaggedCount}
+          />
+        )}
+
+        {eqpFormOpen && (
+          <EquipmentPartFormModal
+            isOpen={eqpFormOpen}
+            mode={eqpFormMode}
+            initialRecord={editingEqpPart}
+            defaultMake={eqpFormDefaults.equipmentMake}
+            defaultModel={eqpFormDefaults.equipmentModel}
+            onClose={() => setEqpFormOpen(false)}
+            onSubmit={handleSaveEquipmentPart}
+          />
+        )}
+
+        {detailEqpPart && (
+          <EquipmentPartDetailModal
+            record={detailEqpPart}
+            allParts={equipmentParts}
+            isAdmin={isAdmin}
+            onClose={() => setDetailEqpPart(null)}
+            onSelectPart={(rec) => setDetailEqpPart(rec)}
+            onEdit={(rec) => {
+              setEqpFormMode('edit');
+              setEditingEqpPart(rec);
+              setEqpFormDefaults({
+                equipmentMake: rec.equipmentMake,
+                equipmentModel: rec.equipmentModel,
+              });
+              setEqpFormOpen(true);
+            }}
+            onDelete={handleDeleteEquipmentPart}
           />
         )}
       </Suspense>

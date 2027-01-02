@@ -649,6 +649,45 @@
         "resolvedBy", "resolvedAt", "reportedBy", "reportedByEmail",
         "createdAt", "updatedAt"
       ]
+    },
+    "EquipmentPart": {
+      "title": "EquipmentPart",
+      "description": "Machine-specific maintenance and service spare part record mapping Item Code, OEM/reference Part Number, machine make/model/series, and procurement metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemCode": { "type": "string", "maxLength": 80 },
+        "partNumber": { "type": "string", "maxLength": 80 },
+        "alternatePartNumbers": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "maxLength": 80 }
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "fullDescription": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "equipmentMake": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "equipmentModel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "machineSeries": { "type": "string", "maxLength": 80 },
+        "systemGroup": { "type": "string", "maxLength": 80 },
+        "stockGroup": { "type": "string", "maxLength": 80 },
+        "procurementType": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "abcClass": { "type": "string", "maxLength": 80 },
+        "cyclicCode": { "type": "string", "maxLength": 80 },
+        "movementType": { "type": "string", "maxLength": 40 },
+        "erpItemType": { "type": "string", "maxLength": 20 },
+        "erpClass": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemCode", "partNumber", "alternatePartNumbers", "description", "fullDescription",
+        "equipmentMake", "equipmentModel", "machineSeries", "systemGroup", "stockGroup",
+        "procurementType", "brand", "abcClass", "cyclicCode", "movementType",
+        "erpItemType", "erpClass", "notes", "createdBy", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -707,6 +746,10 @@
     "/appSettings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSetting" },
       "description": "Application configuration documents."
+    },
+    "/equipmentParts/{partId}": {
+      "schema": { "$ref": "#/entities/EquipmentPart" },
+      "description": "Equipment maintenance and service spare parts catalogue documents."
     }
   }
 }
